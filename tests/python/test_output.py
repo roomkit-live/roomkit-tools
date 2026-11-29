@@ -179,7 +179,7 @@ class OutputTests(unittest.IsolatedAsyncioTestCase):
                 await wait_for(
                     store, lambda entries: all(e["finished"] for e in entries), owner=owner
                 )
-            # A third owner's output is kept: the archives that finished first,
+            # A third owner's output is kept: the oldest finished archives,
             # another owner's, make room.
             third = (await session.start("true", owner="c"))["data"]
             self.assertIsNone(third["stdout_archive"]["error"])

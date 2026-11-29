@@ -114,7 +114,8 @@ impl Drop for Inner {
 /// apart from every named owner, `"default"` included.
 /// Clones share a store.
 /// Copies survive process-record deletion until explicit forget, release at a
-/// quota (an owner's oldest finished archive goes first) or store close.
+/// quota (the oldest finished archive: an owner's own at its quota, any
+/// owner's at the store's) or store close.
 /// The last store reference requests writer cleanup; prefer explicit close.
 /// No restart persistence, fsync durability, sandbox or arbitrary file access.
 #[derive(Clone, Debug)]

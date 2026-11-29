@@ -365,22 +365,12 @@ async fn a_full_store_releases_its_owner_s_oldest_finished_archive() {
     };
     assert_eq!(text(ids[1].clone()).await, "two");
     assert_eq!(text(ids[2].clone()).await, "three");
-    // Another owner's commands keep their output too: once the store is
-    // full, the archive that finished first goes, whoever owns it.
-    for text in ["mine", "more"] {
-        let input = ShellInput::new(format!("printf {text}"));
-        let named = shell.shell_owned("a", input, &cancel).await.unwrap();
-        assert!(named.data.stdout.archive.unwrap().archive_id.is_some());
-    }
-    assert_eq!(store.list(Some("a"), &cancel).await.unwrap().len(), 2);
-    assert_eq!(store.list(None, &cancel).await.unwrap().len(), 1);
-    assert_eq!(text(ids[2].clone()).await, "three");
     assert!(store.close().await);
 }
 
 /// The finished archives of other owners never keep a command's output
-/// from being kept: at the store's limit the archive that finished first
-/// is released, whoever owns it.
+/// from being kept: at the store's limit the oldest finished archive is
+/// released, whoever owns it.
 #[tokio::test]
 async fn at_the_store_s_limit_other_owners_finished_archives_make_room() {
     let root = tempfile::tempdir().unwrap();
@@ -407,7 +397,7 @@ async fn at_the_store_s_limit_other_owners_finished_archives_make_room() {
         let archive = archive.unwrap();
         assert!(archive.complete, "{archive:?}");
     }
-    // The first owner's two, which finished first, made room.
+    // The first owner's two, the oldest, made room.
     assert_eq!(store.list(Some("a"), &cancel).await.unwrap().len(), 0);
     assert_eq!(store.list(Some("b"), &cancel).await.unwrap().len(), 2);
     assert_eq!(store.list(Some("c"), &cancel).await.unwrap().len(), 2);

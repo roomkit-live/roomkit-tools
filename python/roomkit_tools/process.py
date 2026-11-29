@@ -66,7 +66,8 @@ class ProcessSession:
         total quota to the whole session. Neither is global across sessions.
         At its owner's quota, a new job releases that owner's record that
         finished first; at the total quota, the record that finished first
-        whoever owns it. A running job is never released; archives stay.
+        whoever owns it. A running job is never released; a released
+        record's archives stay until the output store needs their room.
         All bounds must be positive, per-owner quota <= total quota, stdin
         deadline <= 60 s, default lifetime <= maximum lifetime <= 24 h, and
         longest read wait <= 24 h.

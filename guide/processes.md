@@ -199,7 +199,8 @@ room: at its owner's quota, a new job first releases the record of that owner
 that finished first; at the session's quota, the record that finished first
 whoever owns it, so finished jobs of other owners never keep a job from
 starting. A running job is never released, and a released record's archives
-stay in the output store. Only when every job of the owner still runs, or
+stay in the output store until that store needs their room. Only when every
+job of the owner still runs, or
 every job of the session, is a start refused, in words that say which.
 A record released at a quota or forgotten is refused to its owner as such
 (`p1 was released: a finished process makes room at the quota or when
@@ -371,9 +372,9 @@ store, never arbitrary host files. stdout and stderr are separate; their global
 ordering is not reconstructed. A shell stream kept whole has no archive: its
 copy would hold nothing the result lacks, so it is released when the command
 ends, unless the call was cancelled and returned no result. Persistent jobs
-archive every stream. An ID may be absent when a record quota is full and none
-of the owner's archives can be released: each is still written by a running
-job or call, or other owners fill the store's total.
+archive every stream. An ID may be absent when a record quota is full and no
+archive can be released: at the owner's quota each of the owner's, at the
+store's each of the store's, is still written by a running job or call.
 
 `complete` means the source reached EOF (or, for a shell command moved to the
 background, the move), the writer finished without errors, and every observed

@@ -511,37 +511,13 @@ async fn at_its_quota_an_owner_s_oldest_finished_job_makes_room() {
         "process quota of 2 reached: every process of this conversation still runs; \
          stop one with process_stop"
     );
-    // The session is full: the job that finished first makes room, whoever
-    // owns it, and its owner is told so.
-    let theirs = start("b", "true").await.unwrap().data.process_id;
-    finished(&manager, "b", &theirs).await;
-    start("c", "sleep 30").await.unwrap();
-    assert_eq!(retained(&manager, "b").await, Vec::<String>::new());
-    let read = manager
-        .read(Some("b"), ProcessReadInput::new(&theirs), &token)
-        .await;
-    let Err(ToolError::AccessRefused(message)) = read else {
-        panic!("a released job was read");
-    };
-    assert!(
-        message.starts_with(&format!("{theirs} was released: ")),
-        "{message}"
-    );
-    // Every job of the session runs: refused in words that say so.
-    let Err(ToolError::LimitExceeded(message)) = start("d", "true").await else {
-        panic!("a running job was released");
-    };
-    assert_eq!(
-        message,
-        "session process quota of 3 reached: every process of the session still runs"
-    );
     assert!(manager.close().await);
     assert!(outputs.close().await);
 }
 
 /// The finished jobs of other owners never keep a new owner from starting
 /// one: at the session's quota the job that finished first is released,
-/// whoever owns it, and each owner keeps its latest end.
+/// whoever owns it, and its owner is told so.
 #[tokio::test]
 async fn at_the_session_s_quota_other_owners_finished_jobs_make_room() {
     let root = tempfile::tempdir().unwrap();
@@ -574,6 +550,44 @@ async fn at_the_session_s_quota_other_owners_finished_jobs_make_room() {
     assert_eq!(retained(&manager, "a").await, Vec::<String>::new());
     assert_eq!(retained(&manager, "b").await, held[2..]);
     assert_eq!(retained(&manager, "c").await.len(), 2);
+    let read = ProcessReadInput::new(&held[0]);
+    let Err(ToolError::AccessRefused(message)) = manager.read(Some("a"), read, &token).await else {
+        panic!("a released job was read");
+    };
+    let told = format!("{} was released: ", held[0]);
+    assert!(message.starts_with(&told), "{message}");
+    assert!(manager.close().await);
+}
+
+/// A session whose every job still runs has no record to release: a start
+/// is refused in words that say so.
+#[tokio::test]
+async fn a_session_full_of_running_jobs_refuses_a_start() {
+    let root = tempfile::tempdir().unwrap();
+    let limits = ProcessLimits {
+        max_processes: 2,
+        max_processes_per_owner: 1,
+        ..ProcessLimits::default()
+    };
+    let manager = ProcessSession::new(root.path())
+        .await
+        .unwrap()
+        .with_limits(limits)
+        .unwrap();
+    let token = CancellationToken::new();
+    for owner in ["a", "b"] {
+        let input = ProcessStartInput::new("sleep 30");
+        manager.start(Some(owner), input, &token).await.unwrap();
+    }
+    let input = ProcessStartInput::new("true");
+    let Err(ToolError::LimitExceeded(message)) = manager.start(Some("c"), input, &token).await
+    else {
+        panic!("a running job was released");
+    };
+    assert_eq!(
+        message,
+        "session process quota of 2 reached: every process of the session still runs"
+    );
     assert!(manager.close().await);
 }
 

@@ -21,7 +21,8 @@ part of an existing published preview.
   starting a process until the session closed, refused with `session process
   quota of 32 reached: every process still runs or is another conversation's`.
   An owner whose record was released for another's job is told so when it
-  names it, as for its own quota, and the record's archives stay. A start is
+  names it, as for its own quota, and the record's archives stay until the
+  output store needs their room. A start is
   now refused at the session's quota only when every job of the session still
   runs: `session process quota of 32 reached: every process of the session
   still runs`.
