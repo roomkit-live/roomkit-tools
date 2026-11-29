@@ -122,7 +122,8 @@ impl ProcessStopInput {
 #[derive(Clone, Copy, Debug)]
 pub struct ProcessLimits {
     /// Maximum retained processes across all owners, including finished ones (32).
-    /// At a quota, a new process releases its owner's one that finished first.
+    /// At this quota, a new process releases the one that finished first,
+    /// whoever owns it; at an owner's, that owner's.
     pub max_processes: usize,
     /// Maximum retained processes for one owner (8), finished ones included
     /// until a new one needs their room.

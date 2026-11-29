@@ -195,10 +195,12 @@ the maximum (at most 24 hours). A requested lifetime above the maximum is
 refused with `InvalidInputError`, whose message gives the maximum.
 Completed jobs retain output and count against the quotas until
 `stop(..., forget=True)`, session shutdown, or a new job that needs their
-room: at a quota, a new job first releases the record of its owner that
-finished first, never a running one nor another owner's, and its archives stay
-in the output store. Only when every job of the owner still runs, or the session is full of
-running jobs and other owners', is a start refused, in words that say which.
+room: at its owner's quota, a new job first releases the record of that owner
+that finished first; at the session's quota, the record that finished first
+whoever owns it, so finished jobs of other owners never keep a job from
+starting. A running job is never released, and a released record's archives
+stay in the output store. Only when every job of the owner still runs, or
+every job of the session, is a start refused, in words that say which.
 A record released at a quota or forgotten is refused to its owner as such
 (`p1 was released: a finished process makes room at the quota or when
 forgotten; its archives, if any, remain readable with output_read`); to any

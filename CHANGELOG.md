@@ -6,6 +6,18 @@ part of an existing published preview.
 
 ## Unreleased
 
+- At the session's process quota (32 by default), a new process, or a shell
+  command moved to the background, releases the record that finished first
+  whoever owns it, where only its own owner's finished records made room.
+  Four rooms holding eight finished jobs each kept every other room from
+  starting a process until the session closed, refused with `session process
+  quota of 32 reached: every process still runs or is another conversation's`.
+  An owner whose record was released for another's job is told so when it
+  names it, as for its own quota, and the record's archives stay. A start is
+  now refused at the session's quota only when every job of the session still
+  runs: `session process quota of 32 reached: every process of the session
+  still runs`.
+
 - The `memory` tool searches, reads, saves and forgets notes in a host-bound namespace. Rust and Python both support a custom backend or quota-limited Markdown files.
 
 - **Breaking (Python):** the `roomkit` extra requires `roomkit>=0.112,<0.113`,

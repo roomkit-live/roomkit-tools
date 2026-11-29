@@ -307,6 +307,25 @@ class ProcessTests(unittest.IsolatedAsyncioTestCase):
             third = (await session.start("true"))["data"]["process_id"]
             self.assertNotIn(third, (first, second))
 
+    async def test_at_the_session_quota_the_job_that_finished_first_makes_room(self) -> None:
+        async with ProcessSession(self.root, max_processes=2, max_processes_per_owner=1) as session:
+            first = (await session.start("true", owner="a"))["data"]["process_id"]
+            await wait_status(session, first, owner="a", state="finished")
+            second = (await session.start("true", owner="b"))["data"]["process_id"]
+            await wait_status(session, second, owner="b", state="finished")
+            # A third owner's job releases the first finished one, another owner's.
+            await session.start("sleep 30", owner="c")
+            with self.assertRaisesRegex(AccessRefusedError, f"{first} was released: "):
+                await session.read(first, owner="a")
+            self.assertEqual(len((await session.status(owner="b"))["data"]["processes"]), 1)
+            await session.start("sleep 30", owner="d")
+            # Every job of the session runs: no record makes room.
+            with self.assertRaisesRegex(
+                LimitExceededError,
+                "session process quota of 2 reached: every process of the session still runs",
+            ):
+                await session.start("true", owner="e")
+
     async def test_all_host_limits_and_model_argument_types_are_validated_in_rust(self) -> None:
         fields = [
             "max_processes",

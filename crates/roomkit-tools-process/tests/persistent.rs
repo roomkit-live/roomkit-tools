@@ -511,19 +511,70 @@ async fn at_its_quota_an_owner_s_oldest_finished_job_makes_room() {
         "process quota of 2 reached: every process of this conversation still runs; \
          stop one with process_stop"
     );
-    // The session is full: another owner's finished job is not released.
+    // The session is full: the job that finished first makes room, whoever
+    // owns it, and its owner is told so.
     let theirs = start("b", "true").await.unwrap().data.process_id;
     finished(&manager, "b", &theirs).await;
-    let Err(ToolError::LimitExceeded(message)) = start("c", "true").await else {
-        panic!("another owner's job was released");
+    start("c", "sleep 30").await.unwrap();
+    assert_eq!(retained(&manager, "b").await, Vec::<String>::new());
+    let read = manager
+        .read(Some("b"), ProcessReadInput::new(&theirs), &token)
+        .await;
+    let Err(ToolError::AccessRefused(message)) = read else {
+        panic!("a released job was read");
+    };
+    assert!(
+        message.starts_with(&format!("{theirs} was released: ")),
+        "{message}"
+    );
+    // Every job of the session runs: refused in words that say so.
+    let Err(ToolError::LimitExceeded(message)) = start("d", "true").await else {
+        panic!("a running job was released");
     };
     assert_eq!(
         message,
-        "session process quota of 3 reached: every process still runs or is another \
-         conversation's"
+        "session process quota of 3 reached: every process of the session still runs"
     );
     assert!(manager.close().await);
     assert!(outputs.close().await);
+}
+
+/// The finished jobs of other owners never keep a new owner from starting
+/// one: at the session's quota the job that finished first is released,
+/// whoever owns it, and each owner keeps its latest end.
+#[tokio::test]
+async fn at_the_session_s_quota_other_owners_finished_jobs_make_room() {
+    let root = tempfile::tempdir().unwrap();
+    let limits = ProcessLimits {
+        max_processes: 4,
+        max_processes_per_owner: 2,
+        ..ProcessLimits::default()
+    };
+    let manager = ProcessSession::new(root.path())
+        .await
+        .unwrap()
+        .with_limits(limits)
+        .unwrap();
+    let token = CancellationToken::new();
+    let mut held = Vec::new();
+    for owner in ["a", "b"] {
+        for _ in 0..2 {
+            let input = ProcessStartInput::new("true");
+            let id = manager.start(Some(owner), input, &token).await.unwrap();
+            let id = id.data.process_id;
+            finished(&manager, owner, &id).await;
+            held.push(id);
+        }
+    }
+    // A third owner starts two jobs: the two that finished first go.
+    for _ in 0..2 {
+        let input = ProcessStartInput::new("sleep 30");
+        manager.start(Some("c"), input, &token).await.unwrap();
+    }
+    assert_eq!(retained(&manager, "a").await, Vec::<String>::new());
+    assert_eq!(retained(&manager, "b").await, held[2..]);
+    assert_eq!(retained(&manager, "c").await.len(), 2);
+    assert!(manager.close().await);
 }
 
 /// A session holding two processes per owner.

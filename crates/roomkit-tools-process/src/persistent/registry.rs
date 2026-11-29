@@ -131,28 +131,38 @@ impl Registry {
             .count()
     }
 
-    /// The records of `owner` to release for one more job to fit the quotas,
+    /// The records to release for one more job of `owner` to fit the quotas,
     /// as `forget` would, their archives kept: those that finished first.
-    /// The latest end is the one a model goes back to, told of it. A job
-    /// still running is never released, nor another owner's.
+    /// At the owner's quota they are the owner's own; at the session's, the
+    /// session's, whoever owns them, so that the finished jobs of other
+    /// owners never keep a new one from starting. The latest end is the one
+    /// a model goes back to, told of it. A job still running is never
+    /// released.
     fn room_for(&self, owner: Option<&str>, limits: ProcessLimits) -> Vec<String> {
         let mut finished: Vec<_> = self
             .entries
             .iter()
-            .filter(|(_, entry)| entry.owner.as_deref() == owner)
-            .filter_map(|(id, entry)| Some((entry.finished_at()?, id)))
+            .filter_map(|(id, entry)| Some((entry.finished_at()?, id, entry)))
             .collect();
-        finished.sort_unstable();
-        let (mut held, mut total) = (self.held(owner), self.entries.len());
-        let mut releasing = Vec::new();
-        for (_, id) in finished {
-            if held < limits.max_processes_per_owner && total < limits.max_processes {
-                break;
-            }
-            releasing.push(id.clone());
-            held -= 1;
-            total -= 1;
-        }
+        finished.sort_unstable_by_key(|(at, id, _)| (*at, *id));
+        let over_its_own = self.held(owner) + 1;
+        let over_its_own = over_its_own.saturating_sub(limits.max_processes_per_owner);
+        // The owner's own first: they make room in the session too.
+        let own = finished
+            .iter()
+            .filter(|(_, _, entry)| entry.owner.as_deref() == owner);
+        let mut releasing: Vec<String> = own
+            .take(over_its_own)
+            .map(|(_, id, _)| (*id).clone())
+            .collect();
+        let over_the_session = self.entries.len() + 1 - releasing.len();
+        let over_the_session = over_the_session.saturating_sub(limits.max_processes);
+        let others = finished
+            .iter()
+            .map(|(_, id, _)| *id)
+            .filter(|id| !releasing.contains(id));
+        let others: Vec<String> = others.take(over_the_session).cloned().collect();
+        releasing.extend(others);
         releasing
     }
 
@@ -165,7 +175,12 @@ impl Registry {
         limits: ProcessLimits,
     ) -> Result<(u64, Vec<String>), ToolError> {
         let releasing = self.room_for(owner, limits);
-        if self.held(owner) - releasing.len() >= limits.max_processes_per_owner {
+        let own = |id: &&String| {
+            let entry = self.entries.get(*id);
+            entry.is_some_and(|entry| entry.owner.as_deref() == owner)
+        };
+        let own = releasing.iter().filter(own).count();
+        if self.held(owner) - own >= limits.max_processes_per_owner {
             return Err(ToolError::LimitExceeded(format!(
                 "process quota of {} reached: every process of this conversation still runs; \
                  stop one with process_stop",
@@ -174,8 +189,7 @@ impl Registry {
         }
         if self.entries.len() - releasing.len() >= limits.max_processes {
             return Err(ToolError::LimitExceeded(format!(
-                "session process quota of {} reached: every process still runs or is another \
-                 conversation's",
+                "session process quota of {} reached: every process of the session still runs",
                 limits.max_processes
             )));
         }
