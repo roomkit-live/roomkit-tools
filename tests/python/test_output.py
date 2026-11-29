@@ -169,6 +169,24 @@ class OutputTests(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(forgotten["data"]["forgotten"])
             self.assertEqual(await store.list(owner="host-a"), [])
 
+    async def test_at_the_store_quota_the_oldest_finished_archive_makes_room(self) -> None:
+        async with (
+            OutputStore(self.parent, max_archives=4, max_archives_per_owner=2) as store,
+            ProcessSession(self.root, outputs=store) as session,
+        ):
+            for owner in ("a", "b"):
+                await session.start("true", owner=owner)
+                await wait_for(
+                    store, lambda entries: all(e["finished"] for e in entries), owner=owner
+                )
+            # A third owner's output is kept: the archives that finished first,
+            # another owner's, make room.
+            third = (await session.start("true", owner="c"))["data"]
+            self.assertIsNone(third["stdout_archive"]["error"])
+            self.assertIsNone(third["stderr_archive"]["error"])
+            self.assertEqual(await store.list(owner="a"), [])
+            self.assertEqual(len(await store.list(owner="b")), 2)
+
     async def test_the_standalone_owner_is_apart_from_an_owner_named_default(self) -> None:
         async with (
             OutputStore(self.parent, max_archives_per_owner=2) as store,

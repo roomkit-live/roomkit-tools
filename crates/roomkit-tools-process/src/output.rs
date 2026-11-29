@@ -483,9 +483,12 @@ impl OutputStore {
         }
     }
 
-    /// Release `owner`'s oldest finished archives while a new one would pass a
-    /// limit: the most recent output is the one a model goes back to. An
-    /// archive still being written is never released, nor another owner's.
+    /// Release the oldest finished archives while a new one of `owner` would
+    /// pass a limit: at the owner's limit its own, at the store's the
+    /// store's, whoever owns them, so that the finished archives of other
+    /// owners never keep an output from being kept. The most recent output
+    /// is the one a model goes back to. An archive still being written is
+    /// never released.
     fn make_room(&self, registry: &mut Registry, owner: Option<&str>) {
         let limits = &self.inner.limits;
         loop {
@@ -494,14 +497,14 @@ impl OutputStore {
                 .values()
                 .filter(|r| r.owner.as_deref() == owner)
                 .count();
-            if registry.entries.len() < limits.max_archives && held < limits.max_archives_per_owner
-            {
+            let over_its_own = held >= limits.max_archives_per_owner;
+            if registry.entries.len() < limits.max_archives && !over_its_own {
                 return;
             }
             let oldest = registry
                 .entries
                 .iter()
-                .filter(|(_, r)| r.owner.as_deref() == owner && r.finished())
+                .filter(|(_, r)| r.finished() && (!over_its_own || r.owner.as_deref() == owner))
                 .min_by_key(|(id, _)| sequence(id))
                 .map(|(id, _)| id.clone());
             let Some(record) = oldest.and_then(|id| registry.entries.remove(&id)) else {

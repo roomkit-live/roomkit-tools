@@ -406,9 +406,11 @@ for queue capacity can slow capture up to the configured deadline; command
 timeouts still apply. Quota, file creation, write or queue errors disable copying
 with explicit metadata while pipe draining and bounded previews continue.
 Reservations include queued bytes and stay charged after failed writes until
-forget/close or eviction. At a record quota, a new record releases its owner's
-oldest finished archives first, never another owner's nor one still being
-written: the most recent output is the one a model goes back to. Reading a
+forget/close or eviction. At its owner's record quota, a new record first
+releases that owner's oldest finished archives; at the store's quota, the
+oldest finished archives whoever owns them, so the finished archives of other
+owners never keep an output from being kept. One still being written is never
+released: the most recent output is the one a model goes back to. Reading a
 released ID is refused as for a forgotten one. There is no unlimited queue.
 
 Completed logs survive process `forget` and `ProcessSession.close()`, until

@@ -6,6 +6,14 @@ part of an existing published preview.
 
 ## Unreleased
 
+- At the output store's record quota (64 by default), a new archive releases
+  the oldest finished one whoever owns it, as a process does at the session's
+  quota, where only its own owner's finished archives made room. Once other
+  owners' archives filled the store (four rooms holding sixteen each), every
+  other owner's output was kept nowhere, `archive_limit` in its metadata. An
+  owner at its own quota (16) still releases its own oldest first, and an
+  archive still being written is never released.
+
 - At the session's process quota (32 by default), a new process, or a shell
   command moved to the background, releases the record that finished first
   whoever owns it, where only its own owner's finished records made room.

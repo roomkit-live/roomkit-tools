@@ -9,9 +9,11 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug)]
 pub struct OutputLimits {
     /// Maximum retained streams, including empty and failed copies; at the
-    /// limit an owner's oldest finished archive is released. Default: 64.
+    /// limit the oldest finished archive is released, whoever owns it.
+    /// Default: 64.
     pub max_archives: usize,
-    /// Maximum retained streams for one owner. Default: 16.
+    /// Maximum retained streams for one owner; at the limit that owner's
+    /// oldest finished archive is released. Default: 16.
     pub max_archives_per_owner: usize,
     /// Maximum prefix retained for one stream. Default: 8 MiB.
     pub max_stream_bytes: u64,
