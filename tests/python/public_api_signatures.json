@@ -62,6 +62,36 @@
     "definition": ["staticmethod"],
     "outline": ["async def", "path", "*", "language=None", "offset=1", "limit=None", "expected_revision=None", "timeout_ms=None"]
   },
+  "roomkit_tools.ComputerBackend": {
+    "inspect_window": ["async def", "arguments"],
+    "list_windows": ["async def", "arguments"]
+  },
+  "roomkit_tools.ComputerInspectWindow": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
+  "roomkit_tools.ComputerInspectWindowTool": {
+    "__init__": ["def", "backend"],
+    "call": ["async def", "arguments"],
+    "definition": ["classmethod"]
+  },
+  "roomkit_tools.ComputerListWindows": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
+  "roomkit_tools.ComputerListWindowsTool": {
+    "__init__": ["def", "backend"],
+    "call": ["async def", "arguments"],
+    "definition": ["classmethod"]
+  },
+  "roomkit_tools.CuaDriver": {
+    "__bases__": ["bases", "roomkit_tools.ComputerBackend"],
+    "__init__": ["def", "program", "args"],
+    "inspect_window": ["async def", "arguments"],
+    "list_windows": ["async def", "arguments"]
+  },
   "roomkit_tools.DelegateTask": {
     "__init__": ["def", "tool"],
     "definition": ["property"],

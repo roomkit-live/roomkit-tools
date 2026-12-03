@@ -12,6 +12,12 @@
     "CancelTaskTool",
     "CodeOutline",
     "CodeOutlineTool",
+    "ComputerBackend",
+    "ComputerInspectWindow",
+    "ComputerInspectWindowTool",
+    "ComputerListWindows",
+    "ComputerListWindowsTool",
+    "CuaDriver",
     "DEFAULT_INHERITED_ENV",
     "DelegateTask",
     "DelegateTaskTool",
@@ -102,6 +108,12 @@
   "roomkit_tools.code": [
     "CodeOutlineTool"
   ],
+  "roomkit_tools.computer": [
+    "ComputerBackend",
+    "ComputerInspectWindowTool",
+    "ComputerListWindowsTool",
+    "CuaDriver"
+  ],
   "roomkit_tools.docs": [
     "DocsBackend",
     "DocsListTool",
@@ -155,6 +167,8 @@
     "AgentSend",
     "CancelTask",
     "CodeOutline",
+    "ComputerInspectWindow",
+    "ComputerListWindows",
     "DelegateTask",
     "Diff",
     "DocsList",
@@ -208,6 +222,10 @@
     "ProcessWrite",
     "Shell",
     "roomkit_owner"
+  ],
+  "roomkit_tools.roomkit.computer": [
+    "ComputerInspectWindow",
+    "ComputerListWindows"
   ],
   "roomkit_tools.roomkit.docs": [
     "DocsList",

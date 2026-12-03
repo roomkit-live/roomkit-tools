@@ -11,6 +11,8 @@ license = "MIT"
 repository = "https://github.com/roomkit-live/roomkit-tools"
 
 [workspace.dependencies]
+roomkit-tools-computer-use = { version = "0.2.0", path = "crates/roomkit-tools-computer-use" }
+rmcp = { version = "3.12", default-features = false }
 roomkit-tools-docs = { version = "0.2.0", path = "crates/roomkit-tools-docs", default-features = false }
 roomkit-tools-plans = { version = "0.2.0", path = "crates/roomkit-tools-plans" }
 roomkit-tools-agents = { version = "0.2.0", path = "crates/roomkit-tools-agents" }

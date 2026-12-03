@@ -1,0 +1,73 @@
+"""Window observations on a desktop selected by the host."""
+
+from __future__ import annotations
+
+import json
+from abc import ABC, abstractmethod
+from typing import Any, ClassVar
+
+from . import _native
+
+
+class ComputerBackend(ABC):
+    """A host-selected desktop that returns bounded data and text for each observation."""
+
+    @abstractmethod
+    async def list_windows(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        """Return visible windows and their handles."""
+
+    @abstractmethod
+    async def inspect_window(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        """Return accessibility text and any requested screenshot."""
+
+
+class CuaDriver(ComputerBackend):
+    """Command and arguments that launch Cua Driver over stdio on the chosen desktop."""
+
+    def __init__(self, program: str, args: list[str]) -> None:
+        self._native = _native._CuaDriver(program, args)
+
+    async def _call(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        """Observe the desktop with the same cancellation and limits as Rust."""
+        token = _native._Cancellation()
+        try:
+            body = await self._native.call(name, json.dumps(arguments, allow_nan=False), token)
+            return json.loads(body)
+        finally:
+            token.cancel()
+
+    async def list_windows(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        return await self._call("computer_list_windows", arguments)
+
+    async def inspect_window(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        return await self._call("computer_inspect_window", arguments)
+
+
+class _Observation:
+    _name: ClassVar[str]
+
+    def __init__(self, backend: ComputerBackend) -> None:
+        self._backend = backend
+
+    @classmethod
+    def definition(cls) -> dict[str, Any]:
+        """Return fresh schemas derived from the Rust contracts."""
+        return json.loads(_native._CuaDriver.definition_json(cls._name))
+
+
+class ComputerListWindowsTool(_Observation):
+    """List visible windows, including their application, title and handle."""
+
+    _name = "computer_list_windows"
+
+    async def call(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        return await self._backend.list_windows(arguments)
+
+
+class ComputerInspectWindowTool(_Observation):
+    """Read a window's accessibility tree and optionally its screenshot."""
+
+    _name = "computer_inspect_window"
+
+    async def call(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        return await self._backend.inspect_window(arguments)

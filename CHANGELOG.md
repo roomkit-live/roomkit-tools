@@ -6,6 +6,9 @@ part of an existing published preview.
 
 ## Unreleased
 
+- Added desktop window listing and inspection tools backed by Cua Driver.
+  Window inspection returns accessibility text and can include a screenshot.
+
 - At the output store's record quota (64 by default), a new archive releases
   the oldest finished one whoever owns it, as a process does at the session's
   quota, where only its own owner's finished archives made room. Once other

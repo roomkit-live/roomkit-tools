@@ -15,6 +15,7 @@ use serde::Deserialize;
 use tokio_util::sync::CancellationToken;
 
 mod agents;
+mod computer;
 mod docs;
 mod ends;
 mod fork;
@@ -385,6 +386,7 @@ rooted_binding!(
 
 #[pymodule]
 fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_class::<computer::PythonCuaDriver>()?;
     module.add_class::<agents::PythonAgentContract>()?;
     module.add_class::<docs::PythonDocsContract>()?;
     module.add_class::<docs::PythonFileDocs>()?;

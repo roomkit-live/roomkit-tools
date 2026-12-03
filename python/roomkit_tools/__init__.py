@@ -20,6 +20,7 @@ from .agents import (
     TaskStatusTool,
 )
 from .code import CodeOutlineTool
+from .computer import ComputerBackend, ComputerInspectWindowTool, ComputerListWindowsTool, CuaDriver
 from .docs import DocsBackend, DocsListTool, DocsReadTool, DocsSearchTool, FileDocs
 from .fs import DiffTool, EditTool, GlobTool, GrepTool, ListTool, PatchTool, ReadTool, WriteTool
 from .image import ViewImageTool
@@ -42,6 +43,8 @@ from .roomkit import (
     AgentSend,
     CancelTask,
     CodeOutline,
+    ComputerInspectWindow,
+    ComputerListWindows,
     DelegateTask,
     Diff,
     DocsList,
@@ -82,6 +85,12 @@ from .web import WebFetchTool
 from .workspace import Workspace
 
 __all__ = [
+    "ComputerBackend",
+    "ComputerInspectWindow",
+    "ComputerListWindows",
+    "ComputerInspectWindowTool",
+    "ComputerListWindowsTool",
+    "CuaDriver",
     "FileMemory",
     "MemoryBackend",
     "MemoryTool",

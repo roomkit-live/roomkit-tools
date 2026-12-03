@@ -117,6 +117,7 @@ standalone owner, as Python's `owner=None`, apart from every named owner,
 | Capability | Native Rust tool | RoomKit Rust adapter |
 | --- | --- | --- |
 | Files, outlines, shell/processes, output, web/search | Implemented | Implemented |
+| Desktop windows | Cua Driver over MCP stdio | `ComputerListWindows`, `ComputerInspectWindow` with the `computer-use` feature |
 | `view_image` | Implemented | Implemented with optional `image` feature |
 | Documentation | Implemented, file backend with `files` feature | Implemented with optional `docs` feature |
 | Plan CRUD | Implemented | Implemented with optional `plans` feature |

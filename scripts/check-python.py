@@ -61,6 +61,7 @@ REFERENCES = [
 # Test files of the installation without RoomKit, in order, with the reference
 # each one compares with.
 CORE_TESTS = [
+    ("test_computer.py", None),
     ("test_docs.py", "ROOMKIT_DOCS_RESULTS"),
     ("test_memory.py", None),
     ("test_read.py", None),

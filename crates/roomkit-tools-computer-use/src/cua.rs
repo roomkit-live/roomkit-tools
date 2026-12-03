@@ -1,0 +1,365 @@
+use std::{io, process::Stdio, time::Duration};
+
+use base64::{Engine, engine::general_purpose::STANDARD};
+use rmcp::{
+    ServiceExt,
+    model::{CallToolRequestParams, CallToolResult, ClientConfig, ContentBlock, ProtocolVersion},
+};
+use roomkit_tools_core::{Output, ToolError};
+use roomkit_tools_image::{ImageMime, ImagePayload};
+use serde::{Deserialize, de::DeserializeOwned};
+use serde_json::{Map, Value};
+use tokio::process::Command;
+use tokio_util::sync::CancellationToken;
+
+use crate::{
+    ComputerBackend, ComputerFuture, ComputerInspectWindowInput, ComputerInspectWindowResult,
+    ComputerListWindowsInput, ComputerListWindowsResult, ComputerWindow,
+};
+
+const MAX_TEXT: usize = 100_000;
+const MAX_WINDOWS: usize = 256;
+const MAX_IMAGE: usize = 4 * 1024 * 1024;
+
+#[derive(Deserialize)]
+struct Listed {
+    windows: Vec<DriverWindow>,
+}
+#[derive(Deserialize)]
+struct DriverWindow {
+    pid: u64,
+    window_id: u64,
+    app_name: Option<String>,
+    title: String,
+}
+#[derive(Deserialize)]
+struct State {
+    pid: u64,
+    window_id: u64,
+    tree_markdown: String,
+    #[serde(default)]
+    truncated: bool,
+}
+
+/// Host-owned command and argument vector for Cua Driver over stdio.
+/// Each observation opens a short-lived MCP session on that desktop.
+#[derive(Clone)]
+pub struct CuaDriver {
+    program: String,
+    args: Vec<String>,
+}
+
+impl std::fmt::Debug for CuaDriver {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CuaDriver").finish_non_exhaustive()
+    }
+}
+
+impl CuaDriver {
+    /// Configure a local driver or a wrapper that starts it on a particular desktop.
+    /// For a local installation use program `cua-driver` and arguments `["mcp"]`.
+    pub fn new(program: String, args: Vec<String>) -> Self {
+        Self { program, args }
+    }
+
+    async fn call(
+        &self,
+        name: &'static str,
+        arguments: Map<String, Value>,
+        cancel: &CancellationToken,
+    ) -> Result<CallToolResult, ToolError> {
+        let run = async {
+            let mut command = Command::new(&self.program);
+            command
+                .args(&self.args)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .kill_on_drop(true);
+            let mut child = command.spawn().map_err(|source| ToolError::Io {
+                operation: "start Cua Driver",
+                source,
+            })?;
+            let stdout = child
+                .stdout
+                .take()
+                .ok_or_else(|| invalid("missing driver stdout"))?;
+            let stdin = child
+                .stdin
+                .take()
+                .ok_or_else(|| invalid("missing driver stdin"))?;
+            let mut config = ClientConfig::default();
+            config.protocol_version = ProtocolVersion::V_2025_06_18;
+            let client = config
+                .serve((stdout, stdin))
+                .await
+                .map_err(|e| failure("connect to Cua Driver", e))?;
+            let response = client
+                .call_tool(CallToolRequestParams::new(name).with_arguments(arguments))
+                .await
+                .map_err(|e| failure("call Cua Driver", e))?;
+            client
+                .cancel()
+                .await
+                .map_err(|e| failure("close Cua Driver connection", e))?;
+            if response.is_error == Some(true) {
+                let message = response
+                    .content
+                    .iter()
+                    .find_map(|p| p.as_text())
+                    .map_or("observation failed", |p| p.text.as_str());
+                return Err(ToolError::UnsupportedResource(
+                    message.chars().take(512).collect(),
+                ));
+            }
+            Ok(response)
+        };
+        tokio::select! {
+            biased;
+            () = cancel.cancelled() => Err(ToolError::Cancelled),
+            result = tokio::time::timeout(Duration::from_secs(30),run) =>
+                result.map_err(|_| ToolError::LimitExceeded("Cua Driver observation exceeded 30 seconds".into()))?,
+        }
+    }
+}
+
+impl ComputerBackend for CuaDriver {
+    fn list_windows<'a>(
+        &'a self,
+        _arguments: ComputerListWindowsInput,
+        cancel: &'a CancellationToken,
+    ) -> ComputerFuture<'a, ComputerListWindowsResult> {
+        Box::pin(async move {
+            let response = self
+                .call(
+                    "list_windows",
+                    Map::from_iter([("on_screen_only".into(), true.into())]),
+                    cancel,
+                )
+                .await?;
+            window_list(response)
+        })
+    }
+
+    fn inspect_window<'a>(
+        &'a self,
+        arguments: ComputerInspectWindowInput,
+        cancel: &'a CancellationToken,
+    ) -> ComputerFuture<'a, ComputerInspectWindowResult> {
+        Box::pin(async move {
+            let (pid, wid) = window_key(&arguments.window_id)?;
+            let args = Map::from_iter([
+                ("pid".into(), pid.into()),
+                ("window_id".into(), wid.into()),
+                ("include_accessibility_tree".into(), true.into()),
+                (
+                    "include_screenshot".into(),
+                    arguments.include_screenshot.into(),
+                ),
+            ]);
+            let response = self.call("get_window_state", args, cancel).await?;
+            observation(arguments, (pid, wid), response)
+        })
+    }
+}
+
+fn window_list(response: CallToolResult) -> Result<Output<ComputerListWindowsResult>, ToolError> {
+    let listed: Listed = structured(response.structured_content)?;
+    let mut truncated = listed.windows.len() > MAX_WINDOWS;
+    let mut windows = Vec::new();
+    let mut lines = Vec::new();
+    let mut bytes = 0;
+    for w in listed.windows.into_iter().take(MAX_WINDOWS) {
+        let window = ComputerWindow {
+            window_id: format!("{}:{}", w.pid, w.window_id),
+            application: w.app_name,
+            title: w.title,
+        };
+        let line = serde_json::to_string(&window).map_err(|e| failure("encode window list", e))?;
+        bytes += line.len() + 1;
+        if bytes > MAX_TEXT {
+            truncated = true;
+            break;
+        }
+        lines.push(line);
+        windows.push(window);
+    }
+    if windows.is_empty() && !truncated {
+        lines.push("No visible windows.".into());
+    }
+    if truncated {
+        lines.push("[window list truncated]".into());
+    }
+    Ok(Output::new(
+        ComputerListWindowsResult { windows, truncated },
+        lines.join("\n"),
+    ))
+}
+
+fn observation(
+    input: ComputerInspectWindowInput,
+    key: (u64, u64),
+    response: CallToolResult,
+) -> Result<Output<ComputerInspectWindowResult>, ToolError> {
+    let state: State = structured(response.structured_content)?;
+    if (state.pid, state.window_id) != key {
+        return Err(invalid(
+            "driver returned a different window; list windows again",
+        ));
+    }
+    let mut tree = state.tree_markdown;
+    let truncated = state.truncated || tree.len() > MAX_TEXT;
+    tree.truncate(tree.floor_char_boundary(MAX_TEXT));
+    let text = if truncated {
+        format!("{tree}\n[accessibility tree truncated]")
+    } else {
+        tree.clone()
+    };
+    let screenshot = if input.include_screenshot {
+        Some(screenshot(response.content)?)
+    } else {
+        None
+    };
+    Ok(Output::new(
+        ComputerInspectWindowResult {
+            window_id: input.window_id,
+            accessibility_tree: tree,
+            truncated,
+            screenshot,
+        },
+        text,
+    ))
+}
+
+fn window_key(id: &str) -> Result<(u64, u64), ToolError> {
+    id.split_once(':')
+        .and_then(|(p, w)| Some((p.parse().ok()?, w.parse().ok()?)))
+        .ok_or_else(|| ToolError::InvalidInput("use a window_id from computer_list_windows".into()))
+}
+
+fn screenshot(parts: Vec<ContentBlock>) -> Result<ImagePayload, ToolError> {
+    let image = parts
+        .into_iter()
+        .find_map(|part| {
+            if let ContentBlock::Image(image) = part {
+                Some(image)
+            } else {
+                None
+            }
+        })
+        .ok_or_else(|| invalid("driver did not return the requested screenshot"))?;
+    if image.data.len() > MAX_IMAGE.div_ceil(3) * 4 {
+        return Err(ToolError::LimitExceeded(
+            "window screenshot exceeds 4 MiB".into(),
+        ));
+    }
+    let image_bytes = STANDARD
+        .decode(&image.data)
+        .map_err(|_| invalid("invalid screenshot encoding"))?;
+    if image_bytes.len() > MAX_IMAGE {
+        return Err(ToolError::LimitExceeded(
+            "window screenshot exceeds 4 MiB".into(),
+        ));
+    }
+    if image.mime_type != "image/png" || !image_bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return Err(invalid("expected a PNG window screenshot"));
+    }
+    Ok(ImagePayload {
+        mime_type: ImageMime::Png,
+        base64: image.data,
+    })
+}
+
+fn structured<T: DeserializeOwned>(body: Option<Value>) -> Result<T, ToolError> {
+    serde_json::from_value(body.unwrap_or(Value::Null))
+        .map_err(|e| failure("read structured Cua Driver observation", e))
+}
+
+fn invalid(message: &str) -> ToolError {
+    ToolError::UnsupportedResource(message.into())
+}
+fn failure(operation: &'static str, err: impl std::fmt::Display) -> ToolError {
+    ToolError::Io {
+        operation,
+        source: io::Error::other(err.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn response(state: Value, content: Vec<Value>) -> CallToolResult {
+        let mut result = CallToolResult::structured(state);
+        result.content = serde_json::from_value(Value::Array(content)).unwrap();
+        result
+    }
+
+    fn inspect_input(capture: bool) -> ComputerInspectWindowInput {
+        ComputerInspectWindowInput {
+            window_id: "12:34".into(),
+            include_screenshot: capture,
+        }
+    }
+
+    #[test]
+    fn listing_exposes_handles_and_reports_clipping() {
+        let windows = vec![
+            json!({"window_id":34,"pid":12,"app_name":"Editor","title":"draft"});
+            MAX_WINDOWS + 1
+        ];
+        let list = window_list(response(json!({"windows":windows}), vec![])).unwrap();
+        assert_eq!(list.data.windows.len(), MAX_WINDOWS);
+        assert!(list.data.truncated);
+        let first = list.data.windows.first().unwrap();
+        assert_eq!(first.window_id, "12:34");
+        assert_eq!(window_key(&first.window_id).unwrap(), (12, 34));
+        assert!(window_key("nonnumeric").is_err());
+    }
+
+    #[test]
+    fn observation_checks_window_and_capture_choice() {
+        let state = json!({"pid":12,"window_id":34,"tree_markdown":"selected: draft"});
+        let unexpected = json!({"type":"image","mimeType":"image/png","data":"bad image"});
+        let read = observation(
+            inspect_input(false),
+            (12, 34),
+            response(state.clone(), vec![unexpected]),
+        )
+        .unwrap();
+        assert_eq!(read.text, "selected: draft");
+        assert!(read.data.screenshot.is_none());
+        assert!(
+            observation(
+                inspect_input(true),
+                (12, 34),
+                response(state.clone(), vec![])
+            )
+            .is_err()
+        );
+        assert!(observation(inspect_input(false), (12, 35), response(state, vec![])).is_err());
+    }
+
+    #[test]
+    fn long_tree_is_clipped_on_a_character_boundary() {
+        let tree = format!("{}é", "x".repeat(MAX_TEXT - 1));
+        let state = json!({"pid":12,"window_id":34,"tree_markdown":tree});
+        let read = observation(inspect_input(false), (12, 34), response(state, vec![])).unwrap();
+        assert!(read.data.truncated);
+        assert_eq!(read.data.accessibility_tree.len(), MAX_TEXT - 1);
+    }
+
+    #[tokio::test]
+    async fn cancelled_call_does_not_start_driver() {
+        let cancel = CancellationToken::new();
+        cancel.cancel();
+        let driver = CuaDriver::new("unavailable-test-driver".into(), vec![]);
+        assert!(matches!(
+            driver
+                .list_windows(ComputerListWindowsInput {}, &cancel)
+                .await,
+            Err(ToolError::Cancelled)
+        ));
+    }
+}

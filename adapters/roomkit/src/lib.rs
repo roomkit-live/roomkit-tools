@@ -21,6 +21,12 @@
 //! `Shell`, `ProcessStart`, ...). Where `std::io::Read` or `std::io::Write`
 //! is in scope, name the adapter by path, `roomkit_tools_roomkit::Read`.
 
+#[cfg(feature = "computer-use")]
+mod computer;
+#[cfg(feature = "computer-use")]
+pub use computer::ComputerInspectWindow;
+#[cfg(feature = "computer-use")]
+use roomkit_tools_computer_use::ComputerListWindowsTool;
 mod ask;
 mod bridge;
 #[cfg(feature = "plans")]
@@ -107,6 +113,12 @@ macro_rules! adapter {
         }
     };
 }
+
+#[cfg(feature = "computer-use")]
+adapter!(
+    /// List windows on the configured desktop.
+    ComputerListWindows, ComputerListWindowsTool, call, "computer_list_windows"
+);
 
 adapter!(
     /// Analyze Rust or Python syntax without executing code or following imports.

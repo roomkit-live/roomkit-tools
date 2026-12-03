@@ -1,0 +1,26 @@
+[package]
+name = "roomkit-tools-computer-use"
+description = "Observe desktop windows through Cua Driver"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+
+[dependencies]
+roomkit-tools-core.workspace = true
+roomkit-tools-image.workspace = true
+rmcp = { workspace = true, features = ["client", "transport-async-rw"] }
+base64.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true
+tokio = { workspace = true, features = ["macros", "io-util", "process", "time"] }
+tokio-util.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+
+[lints]
+workspace = true

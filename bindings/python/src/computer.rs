@@ -1,0 +1,69 @@
+//! Python bindings for the same two native desktop observations.
+use pyo3::prelude::*;
+use roomkit_tools_computer_use::{ComputerInspectWindowTool, ComputerListWindowsTool, CuaDriver};
+use std::sync::Arc;
+
+use super::{Cancellation, InvalidInputError, ToolError, tool_error};
+
+#[pyclass(name = "_CuaDriver", frozen, module = "roomkit_tools._native")]
+#[derive(Clone, Debug)]
+pub(super) struct PythonCuaDriver {
+    backend: Arc<CuaDriver>,
+}
+
+#[pymethods]
+impl PythonCuaDriver {
+    #[new]
+    fn new(program: String, args: Vec<String>) -> Self {
+        Self {
+            backend: Arc::new(CuaDriver::new(program, args)),
+        }
+    }
+
+    #[staticmethod]
+    fn definition_json(name: &str) -> PyResult<String> {
+        let definition = match name {
+            "computer_list_windows" => ComputerListWindowsTool::definition(),
+            "computer_inspect_window" => ComputerInspectWindowTool::definition(),
+            _ => return Err(InvalidInputError::new_err("unknown computer tool")),
+        };
+        serde_json::to_string(&definition).map_err(|e| ToolError::new_err(e.to_string()))
+    }
+
+    fn call<'py>(
+        &self,
+        py: Python<'py>,
+        name: String,
+        arguments_json: String,
+        cancellation: &Cancellation,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let token = cancellation.token.clone();
+        let backend = Arc::clone(&self.backend);
+        let guard = token.clone().drop_guard();
+        crate::runtime::future_into_py(py, async move {
+            let _guard = guard;
+            match name.as_str() {
+                "computer_list_windows" => {
+                    let input = serde_json::from_str(&arguments_json)
+                        .map_err(|e| InvalidInputError::new_err(e.to_string()))?;
+                    let result = ComputerListWindowsTool::new(backend)
+                        .call(input, &token)
+                        .await
+                        .map_err(|e| tool_error(&e))?;
+                    serde_json::to_string(&result)
+                }
+                "computer_inspect_window" => {
+                    let input = serde_json::from_str(&arguments_json)
+                        .map_err(|e| InvalidInputError::new_err(e.to_string()))?;
+                    let result = ComputerInspectWindowTool::new(backend)
+                        .call(input, &token)
+                        .await
+                        .map_err(|e| tool_error(&e))?;
+                    serde_json::to_string(&result)
+                }
+                _ => return Err(InvalidInputError::new_err("unknown computer tool")),
+            }
+            .map_err(|e| ToolError::new_err(e.to_string()))
+        })
+    }
+}

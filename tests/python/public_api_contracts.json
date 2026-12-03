@@ -25,6 +25,16 @@
    "input": "CodeOutlineInput",
    "output": "CodeOutlinePage"
   },
+  "computer_inspect_window": {
+   "class": "roomkit_tools.ComputerInspectWindowTool",
+   "input": "ComputerInspectWindowInput",
+   "output": "ComputerInspectWindowResult"
+  },
+  "computer_list_windows": {
+   "class": "roomkit_tools.ComputerListWindowsTool",
+   "input": "ComputerListWindowsInput",
+   "output": "ComputerListWindowsResult"
+  },
   "delegate_task": {
    "class": "roomkit_tools.DelegateTaskTool",
    "input": "DelegateTaskInput",
@@ -290,6 +300,36 @@
     "signature",
     "signature_truncated",
     "start_line"
+   ]
+  },
+  "ComputerInspectWindowInput": {
+   "fields": [
+    "include_screenshot",
+    "window_id"
+   ]
+  },
+  "ComputerInspectWindowResult": {
+   "fields": [
+    "accessibility_tree",
+    "screenshot",
+    "truncated",
+    "window_id"
+   ]
+  },
+  "ComputerListWindowsInput": {
+   "fields": []
+  },
+  "ComputerListWindowsResult": {
+   "fields": [
+    "truncated",
+    "windows"
+   ]
+  },
+  "ComputerWindow": {
+   "fields": [
+    "application",
+    "title",
+    "window_id"
    ]
   },
   "DelegateTaskInput": {

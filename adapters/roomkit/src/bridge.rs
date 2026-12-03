@@ -59,7 +59,7 @@ where
 /// its data goes to the host as the current call's structured content,
 /// `{"data": ...}`, which the model never reads. Outside a RoomKit tool call
 /// nobody reads the data.
-fn text_for_model<T: Serialize>(output: Output<T>) -> Result<ToolResult, ToolError> {
+pub(crate) fn text_for_model<T: Serialize>(output: Output<T>) -> Result<ToolResult, ToolError> {
     let Output { data, text, .. } = output;
     if let Some(call) = current_tool_call() {
         let data = serde_json::to_value(data).map_err(|error| ToolError::raised(&error))?;
