@@ -19,8 +19,9 @@ use crate::{CommandEnv, ProcessEnd, ProcessLimits, ProcessState, ProcessStatus};
 
 /// A spawned command with its output pipes, ready for a session to adopt.
 pub(crate) struct Spawned {
-    pub(crate) child: Child,
+    // Drop the group before the child can be reaped by Tokio.
     pub(crate) group: Group,
+    pub(crate) child: Child,
     pub(crate) stdout: ChildStdout,
     pub(crate) stderr: ChildStderr,
     /// When it started: its lifetime and its elapsed time count from then.
@@ -168,7 +169,7 @@ async fn run(
 ) {
     let Spawned {
         mut child,
-        group,
+        mut group,
         stdout,
         stderr,
         ..
@@ -188,7 +189,7 @@ async fn run(
         }
         () = entry.stop.cancelled() => (ProcessEnd::Stopped, Ok(())),
         () = tokio::time::sleep_until(deadline) => (ProcessEnd::TimedOut, Ok(())),
-        status = child.wait() => (ProcessEnd::Exited, status.map(|_| ())),
+        status = group.wait_exit(&mut child) => (ProcessEnd::Exited, status),
         () = capture_failed.cancelled() => (ProcessEnd::Failed, Err(std::io::Error::other("capture failed"))),
     };
     // A shell command's jobs outlive a shell that exits on its own when kept.
@@ -219,11 +220,15 @@ async fn clean_up(
 ) {
     // Release any pending stdin writer.
     entry.stop.cancel();
-    let stopped = if kept.is_some() { Ok(()) } else { group.stop() };
+    let pgid = kept.as_ref().and_then(|_| group.release());
+    let (stopped, reaped) = if kept.is_some() {
+        (Ok(()), Some(child.wait().await))
+    } else {
+        group.stop_and_reap(child).await
+    };
     entry.stdin.lock().await.take();
-    let reaped = group.reap_shell(child).await;
     let drained = finish_capture(capture, kept.is_some()).await;
-    if let (Some(jobs), Some(pgid)) = (kept, group.release()) {
+    if let (Some(jobs), Some(pgid)) = (kept, pgid) {
         let cwd = entry.record.lock().await.status.cwd.clone();
         let end = crate::shell_jobs::left_running(entry.owner.clone(), entry.command.clone(), cwd);
         jobs.follow(pgid, end, entry.started);

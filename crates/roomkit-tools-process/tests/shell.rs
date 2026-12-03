@@ -2,6 +2,7 @@
 #![cfg(unix)]
 
 use std::path::Path;
+#[cfg(target_os = "linux")]
 use std::time::Duration;
 
 use roomkit_tools_core::ToolError;
@@ -380,6 +381,7 @@ async fn successful_shell_exit_also_terminates_its_background_jobs() {
 }
 
 /// A shell that keeps the background jobs of a command that exits on its own.
+#[cfg(target_os = "linux")]
 #[expect(clippy::unwrap_used, reason = "fixture failures must fail the test")]
 async fn keeping(root: &Path) -> ShellTool {
     ShellTool::new(root)
@@ -567,6 +569,7 @@ async fn counted(path: &Path, at_least: u64) -> u64 {
 }
 
 /// A job writing a line to its stdout every 20 ms, counting them in `count`.
+#[cfg(target_os = "linux")]
 const WRITER: &str = "(i=0; while :; do echo line; i=$((i+1)); echo $i > count; sleep 0.02; done) & echo $! > pid; exit 0";
 
 #[cfg(target_os = "linux")]
@@ -611,13 +614,16 @@ async fn a_cancellation_after_the_shell_exits_still_stops_kept_jobs() {
     let input = ShellInput::new("sleep 60 & printf '%s %s' $$ $! > pids; exit 0");
     let canceller = async {
         let ids = pids(&root.path().join("pids")).await;
-        assert!(reaped(ids[0]).await);
+        // The shell has exited, but the runner still owns its PID during
+        // the output drain so cancellation can safely stop its group.
+        stopped(&ids[..1]).await;
         cancel.cancel();
         ids
     };
     let (result, ids) = tokio::join!(tool.shell(input, &cancel), canceller);
     assert!(matches!(result, Err(ToolError::Cancelled)), "{result:?}");
     stopped(&ids).await;
+    assert!(reaped(ids[0]).await, "cancelled shell was not reaped");
 }
 
 /// The text of `path` once it holds some.

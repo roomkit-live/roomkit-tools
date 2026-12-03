@@ -92,16 +92,69 @@ impl Group {
         }
     }
 
+    /// Observe exit while the kernel still holds the leader PID for this
+    /// child. The subsequent group cleanup can safely use that identity.
+    pub(crate) async fn wait_exit(&mut self, child: &mut Child) -> std::io::Result<()> {
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        {
+            let pid = child
+                .id()
+                .and_then(|id| i32::try_from(id).ok())
+                .and_then(Pid::from_raw)
+                .ok_or_else(|| std::io::Error::other("missing child PID"))?;
+            loop {
+                match observed_exit(pid) {
+                    Ok(true) => return Ok(()),
+                    Ok(false) | Err(rustix::io::Errno::INTR) => {
+                        tokio::time::sleep(Duration::from_millis(5)).await;
+                    }
+                    Err(error) => {
+                        if error == rustix::io::Errno::CHILD {
+                            self.release();
+                        }
+                        return Err(error.into());
+                    }
+                }
+            }
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        child.wait().await.map(drop)
+    }
+
+    pub(crate) async fn stop_and_reap(
+        &mut self,
+        child: &mut Child,
+    ) -> (std::io::Result<()>, Option<std::io::Result<ExitStatus>>) {
+        let stopped = self.stop();
+        // Disarm Drop before wait can reap the child, including on errors or
+        // cancellation. A numeric PGID is no longer ours after the reap.
+        #[cfg(not(target_os = "macos"))]
+        self.release();
+        #[cfg(target_os = "macos")]
+        let verify = self.release().filter(|&pid| {
+            stopped
+                .as_ref()
+                .is_err_and(|error| error.kind() == std::io::ErrorKind::PermissionDenied)
+                && observed_exit(pid) == Ok(true)
+        });
+        let reaped = self.reap_shell(child).await;
+        #[cfg(target_os = "macos")]
+        if let Some(pid) = verify
+            && reaped.as_ref().is_some_and(Result::is_ok)
+            && group_disappeared(pid).await
+        {
+            return (Ok(()), reaped);
+        }
+        (stopped, reaped)
+    }
+
     /// Send SIGKILL to the shell, if still running, and reap it.
     ///
     /// A shell that refuses the signal, such as one replaced by `sudo` and
     /// running under other credentials, is awaited [`REAP_GRACE`] at most:
     /// `None` then means it runs on outside cleanup, and the runtime reaps it
     /// whenever it exits.
-    pub(crate) async fn reap_shell(
-        &self,
-        child: &mut Child,
-    ) -> Option<std::io::Result<ExitStatus>> {
+    async fn reap_shell(&self, child: &mut Child) -> Option<std::io::Result<ExitStatus>> {
         let refused = (self.kill_shell)(child)
             .is_err_and(|error| error.kind() == std::io::ErrorKind::PermissionDenied);
         if refused {
@@ -126,6 +179,32 @@ impl Group {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn observed_exit(pid: Pid) -> rustix::io::Result<bool> {
+    use rustix::process::{WaitId, WaitIdOptions, waitid};
+    waitid(
+        WaitId::Pid(pid),
+        WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT,
+    )
+    .map(|status| status.is_some())
+}
+
+#[cfg(target_os = "macos")]
+async fn group_disappeared(pid: Pid) -> bool {
+    // XNU can return EPERM when the only member is a zombie. After reaping
+    // the leader, only ESRCH clears that error. Probe without sending a signal.
+    let deadline = tokio::time::Instant::now() + REAP_GRACE;
+    loop {
+        if rustix::process::test_kill_process_group(pid) == Err(rustix::io::Errno::SRCH) {
+            return true;
+        }
+        if tokio::time::Instant::now() >= deadline {
+            return false;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
     }
 }
 
@@ -189,7 +268,7 @@ pub(crate) async fn run(
 /// How the wait for a foreground command ended.
 enum Waited {
     /// The shell exited on its own.
-    Exited(ExitStatus),
+    Exited,
     TimedOut,
     Cancelled,
 }
@@ -205,6 +284,7 @@ async fn wait(
 ) -> std::io::Result<Waited> {
     let Spawned {
         child,
+        group,
         stdout,
         stderr,
         ..
@@ -213,7 +293,7 @@ async fn wait(
         biased;
         () = cancel.cancelled() => Ok(Waited::Cancelled),
         () = tokio::time::sleep(Duration::from_millis(timeout_ms)) => Ok(Waited::TimedOut),
-        status = child.wait() => status.map(Waited::Exited),
+        status = group.wait_exit(child) => status.map(|()| Waited::Exited),
         error = async {
             tokio::try_join!(out.drain(stdout), err.drain(stderr))?;
             // EOF is not process exit: a command can close both streams and run on.
@@ -290,13 +370,9 @@ async fn stop(
     let timed_out = matches!(waited, Ok(Waited::TimedOut));
     let cancelled = matches!(waited, Ok(Waited::Cancelled));
     // A shell that ended on its own may leave its background jobs running.
-    let exited = match &waited {
-        Ok(Waited::Exited(status)) => Some(*status),
-        _ => None,
-    };
-    let kept = foreground.limits.keep_background_jobs && exited.is_some();
-    let status = if kept {
-        exited
+    let kept = foreground.limits.keep_background_jobs && matches!(waited, Ok(Waited::Exited));
+    let mut status = if kept {
+        None
     } else {
         stop_and_reap(&mut command.group, &mut command.child).await?
     };
@@ -310,7 +386,15 @@ async fn stop(
         return Err(ToolError::Cancelled);
     }
     if kept {
-        if let Some(pgid) = command.group.release() {
+        let pgid = command.group.release();
+        status = Some(
+            command
+                .child
+                .wait()
+                .await
+                .map_err(|source| io("reap shell", source))?,
+        );
+        if let Some(pgid) = pgid {
             follow(foreground, pgid);
         }
         // A job still holding a pipe writes to a drainer from now on.
@@ -395,10 +479,8 @@ async fn stop_and_reap(
     group: &mut Group,
     child: &mut Child,
 ) -> Result<Option<ExitStatus>, ToolError> {
-    drop(group.stop());
-    group
-        .reap_shell(child)
-        .await
+    let (_, reaped) = group.stop_and_reap(child).await;
+    reaped
         .transpose()
         .map_err(|source| io("reap shell", source))
 }
@@ -519,6 +601,44 @@ mod tests {
 
     pub(super) fn refuse(_: Pid, _: Signal) -> rustix::io::Result<()> {
         Err(rustix::io::Errno::PERM)
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[tokio::test]
+    async fn a_normal_exit_is_still_owned_while_stopping_and_never_signalled_after_reap() {
+        let mut command = Command::new("/bin/sh");
+        command.args(["-c", "exit 7"]);
+        let (mut child, mut group) = spawn(command, "start test shell").unwrap();
+        group.wait_exit(&mut child).await.unwrap();
+        assert_eq!(observed_exit(group.pid().unwrap()), Ok(true));
+        group.kill = refuse;
+        let (stopped, reaped) = group.stop_and_reap(&mut child).await;
+        #[cfg(target_os = "macos")]
+        assert!(stopped.is_ok());
+        #[cfg(target_os = "linux")]
+        assert_eq!(
+            stopped.unwrap_err().kind(),
+            std::io::ErrorKind::PermissionDenied
+        );
+        assert_eq!(reaped.unwrap().unwrap().code(), Some(7));
+        group.kill = |_, _| panic!("signalled a group after reaping its leader");
+        drop(group);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    async fn an_exited_leader_cannot_mask_a_permission_error_for_remaining_members() {
+        let mut command = Command::new("/bin/sh");
+        command.args(["-c", "sleep 2 >/dev/null 2>&1 & exit 0"]);
+        let (mut child, mut group) = spawn(command, "start test shell").unwrap();
+        group.wait_exit(&mut child).await.unwrap();
+        group.kill = refuse;
+        let (stopped, reaped) = group.stop_and_reap(&mut child).await;
+        assert_eq!(reaped.unwrap().unwrap().code(), Some(0));
+        assert_eq!(
+            stopped.unwrap_err().kind(),
+            std::io::ErrorKind::PermissionDenied
+        );
     }
 
     #[tokio::test]
