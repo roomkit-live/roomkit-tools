@@ -24,6 +24,10 @@ class ComputerBackend(ABC):
     async def inspect_window(self, arguments: dict[str, Any]) -> dict[str, Any]:
         """Return accessibility text and any requested screenshot."""
 
+    async def act(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        """Apply one action if this backend supports control."""
+        raise _native.UnsupportedResourceError("This desktop backend only supports observation.")
+
 
 class CuaDriver(ComputerBackend):
     """Command and arguments that launch Cua Driver over stdio on the chosen desktop."""
@@ -66,8 +70,11 @@ class CuaDriver(ComputerBackend):
     async def inspect_window(self, arguments: dict[str, Any]) -> dict[str, Any]:
         return await self._call("computer_inspect_window", arguments)
 
+    async def act(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        return await self._call("computer_act", arguments)
 
-class _Observation:
+
+class _DesktopTool:
     _name: ClassVar[str]
 
     def __init__(self, backend: ComputerBackend) -> None:
@@ -79,7 +86,7 @@ class _Observation:
         return json.loads(_native._CuaDriver.definition_json(cls._name))
 
 
-class ComputerListWindowsTool(_Observation):
+class ComputerListWindowsTool(_DesktopTool):
     """List visible windows, including their application, title and handle."""
 
     _name = "computer_list_windows"
@@ -88,10 +95,19 @@ class ComputerListWindowsTool(_Observation):
         return await self._backend.list_windows(arguments)
 
 
-class ComputerInspectWindowTool(_Observation):
+class ComputerInspectWindowTool(_DesktopTool):
     """Read a window's accessibility tree and optionally its screenshot."""
 
     _name = "computer_inspect_window"
 
     async def call(self, arguments: dict[str, Any]) -> dict[str, Any]:
         return await self._backend.inspect_window(arguments)
+
+
+class ComputerActTool(_DesktopTool):
+    """Send one window-targeted mouse, keyboard or frame action."""
+
+    _name = "computer_act"
+
+    async def call(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        return await self._backend.act(arguments)

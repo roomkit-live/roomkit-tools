@@ -62,7 +62,18 @@
     "definition": ["staticmethod"],
     "outline": ["async def", "path", "*", "language=None", "offset=1", "limit=None", "expected_revision=None", "timeout_ms=None"]
   },
+  "roomkit_tools.ComputerAct": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
+  "roomkit_tools.ComputerActTool": {
+    "__init__": ["def", "backend"],
+    "call": ["async def", "arguments"],
+    "definition": ["classmethod"]
+  },
   "roomkit_tools.ComputerBackend": {
+    "act": ["async def", "arguments"],
     "inspect_window": ["async def", "arguments"],
     "is_available": ["def"],
     "list_windows": ["async def", "arguments"]
@@ -90,6 +101,7 @@
   "roomkit_tools.CuaDriver": {
     "__bases__": ["bases", "roomkit_tools.ComputerBackend"],
     "__init__": ["def", "program", "args"],
+    "act": ["async def", "arguments"],
     "detect_local": ["classmethod"],
     "for_space": ["classmethod", "space"],
     "inspect_window": ["async def", "arguments"],

@@ -14,7 +14,7 @@ use tokio_util::sync::CancellationToken;
 /// counts start again from them, so a test rerun after an edit is no loop. A
 /// shell command may change files too, but marking it would restart the counts
 /// at each command, and two commands alternating in a loop would go unnoticed.
-const CHANGES_STATE: [&str; 3] = ["write", "edit", "patch"];
+const CHANGES_STATE: [&str; 4] = ["write", "edit", "patch", "computer_act"];
 
 /// The native definition as RoomKit declares it: its input schema, unchanged,
 /// as the tool's parameters.

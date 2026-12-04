@@ -26,7 +26,7 @@ mod computer;
 #[cfg(feature = "computer-use")]
 pub use computer::ComputerInspectWindow;
 #[cfg(feature = "computer-use")]
-use roomkit_tools_computer_use::ComputerListWindowsTool;
+use roomkit_tools_computer_use::{ComputerActTool, ComputerListWindowsTool};
 mod ask;
 mod bridge;
 #[cfg(feature = "plans")]
@@ -113,6 +113,12 @@ macro_rules! adapter {
         }
     };
 }
+
+#[cfg(feature = "computer-use")]
+adapter!(
+    /// Operate one window on the selected desktop.
+    ComputerAct, ComputerActTool, call, "computer_act"
+);
 
 #[cfg(feature = "computer-use")]
 adapter!(

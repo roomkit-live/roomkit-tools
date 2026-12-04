@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..computer import ComputerInspectWindowTool, ComputerListWindowsTool
+from ..computer import ComputerActTool, ComputerInspectWindowTool, ComputerListWindowsTool
 from ._adapter import _mapped, _structured, _ToolAdapter
 
 
@@ -36,3 +36,9 @@ class ComputerInspectWindow(_ToolAdapter[ComputerInspectWindowTool]):
             AITextPart(text=text),
             AIImagePart(url=f"data:{mime};base64,{image['base64']}", mime_type=mime),
         ]
+
+
+class ComputerAct(_ToolAdapter[ComputerActTool]):
+    """Apply one input to the target desktop window."""
+
+    _tool_type = ComputerActTool

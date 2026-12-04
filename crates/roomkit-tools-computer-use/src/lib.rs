@@ -1,6 +1,8 @@
-//! Two desktop observation tools backed by a host-selected Cua Driver MCP command.
+//! Desktop observation and input tools backed by a host-selected Cua Driver MCP command.
 #![forbid(unsafe_code)]
 
+mod action;
+pub use action::{ComputerActInput, ComputerActResult, ComputerActTool, ComputerAction};
 mod cua;
 mod types;
 
@@ -26,6 +28,19 @@ pub trait ComputerBackend: Debug + Send + Sync {
     /// Backends supplied directly by the host are available by default.
     fn is_available(&self) -> bool {
         true
+    }
+
+    /// Apply one action. Observation-only implementations keep their existing behavior.
+    fn act<'a>(
+        &'a self,
+        _input: ComputerActInput,
+        _cancel: &'a CancellationToken,
+    ) -> ComputerFuture<'a, ComputerActResult> {
+        Box::pin(async {
+            Err(ToolError::UnsupportedResource(
+                "This desktop backend only supports observation.".into(),
+            ))
+        })
     }
 
     /// List windows on this desktop.

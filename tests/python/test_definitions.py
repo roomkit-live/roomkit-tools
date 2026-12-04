@@ -16,7 +16,11 @@ from roomkit_tools.agents import (
     TaskStatusTool,
 )
 from roomkit_tools.code import CodeOutlineTool
-from roomkit_tools.computer import ComputerInspectWindowTool, ComputerListWindowsTool
+from roomkit_tools.computer import (
+    ComputerActTool,
+    ComputerInspectWindowTool,
+    ComputerListWindowsTool,
+)
 from roomkit_tools.docs import DocsListTool, DocsReadTool, DocsSearchTool
 from roomkit_tools.fs import (
     DiffTool,
@@ -69,6 +73,7 @@ def definitions() -> list[dict]:
         AskUserTool,
         CancelTaskTool,
         CodeOutlineTool,
+        ComputerActTool,
         ComputerInspectWindowTool,
         ComputerListWindowsTool,
         DelegateTaskTool,

@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from roomkit_tools import (
+    ComputerActTool,
     ComputerInspectWindowTool,
     ComputerListWindowsTool,
     CuaDriver,
@@ -33,14 +34,29 @@ for line in sys.stdin:
             assert args == {"on_screen_only": True}
             window = {"pid": 12, "window_id": 34, "app_name": "Notes", "title": "Draft"}
             data = {"windows": [window]}
+        elif params["name"] in ("press_key", "click"):
+            assert args["window_id"] == 34 and args["pid"] == 12
+            if params["name"] == "click" and "x" in args:
+                assert args == {"pid":12,"window_id":34,"x":10,"y":20,"capture_id":"frame"}
+                assert observed
+            elif params["name"] == "click":
+                assert args == {"pid":12,"window_id":34,"element_token":"s00000009:3"}
+                assert observed
+            else:
+                assert args["key"] == "enter"
+            data = {"effect":"unverifiable","summary":"Input sent."}
         else:
             assert params["name"] == "get_window_state"
             assert args["pid"] == 12 and args["window_id"] == 34
-            assert args["include_accessibility_tree"] is True
+            assert args["include_accessibility_tree"] is True or args["include_screenshot"] is True
             if args["include_screenshot"]:
                 content = [{"type": "image", "mimeType": "image/png", "data":
                   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+kWQAAAABJRU5ErkJggg=="}]
-            data = {"pid": 12, "window_id": 34, "tree_markdown": "selected: Notes"}
+            observed = True
+            data = {"pid":12, "window_id":34, "tree_markdown":"selected: Notes"}
+            if "row-fixture" in sys.argv:
+                data["capture_id"] = "frame"
+                data.update(snapshot_id="s00000009", tree_markdown='- [3] button "Total"')
         out = {"structuredContent": data, "content": content}
     else:
         raise ValueError(method)
@@ -49,6 +65,18 @@ for line in sys.stdin:
 
 
 class DesktopTools(unittest.IsolatedAsyncioTestCase):
+    async def test_click_and_key_target_one_window_and_detect_a_changed_row(self) -> None:
+        tool = ComputerActTool(CuaDriver(sys.executable, ["-c", PEER, "row-fixture"]))
+        target = {"window_id": "12:34"}
+        click = {"type": "click_element", "row": 3, "name": "Total"}
+        receipt = await tool.call({**target, "action": click})
+        self.assertEqual(receipt["data"]["effect"], "unverifiable")
+        self.assertEqual(receipt["text"], "Input sent.")
+        await tool.call({**target, "action": {"type": "click", "x": 10, "y": 20}})
+        with self.assertRaises(InvalidInputError):
+            await tool.call({**target, "action": {**click, "name": "Other"}})
+        await tool.call({**target, "action": {"type": "press_key", "key": "enter"}})
+
     def test_discovery_finds_a_launcher_without_executing_it(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

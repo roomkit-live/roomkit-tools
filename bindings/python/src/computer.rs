@@ -1,7 +1,7 @@
 //! Python bindings for the same two native desktop observations.
 use pyo3::prelude::*;
 use roomkit_tools_computer_use::{
-    ComputerBackend, ComputerInspectWindowTool, ComputerListWindowsTool, CuaDriver,
+    ComputerActTool, ComputerBackend, ComputerInspectWindowTool, ComputerListWindowsTool, CuaDriver,
 };
 use std::sync::Arc;
 
@@ -44,6 +44,7 @@ impl PythonCuaDriver {
     fn definition_json(name: &str) -> PyResult<String> {
         let definition = match name {
             "computer_list_windows" => ComputerListWindowsTool::definition(),
+            "computer_act" => ComputerActTool::definition(),
             "computer_inspect_window" => ComputerInspectWindowTool::definition(),
             _ => return Err(InvalidInputError::new_err("unknown computer tool")),
         };
@@ -63,6 +64,15 @@ impl PythonCuaDriver {
         crate::runtime::future_into_py(py, async move {
             let _guard = guard;
             match name.as_str() {
+                "computer_act" => {
+                    let input = serde_json::from_str(&arguments_json)
+                        .map_err(|e| InvalidInputError::new_err(e.to_string()))?;
+                    let result = ComputerActTool::new(backend)
+                        .call(input, &token)
+                        .await
+                        .map_err(|e| tool_error(&e))?;
+                    serde_json::to_string(&result)
+                }
                 "computer_list_windows" => {
                     let input = serde_json::from_str(&arguments_json)
                         .map_err(|e| InvalidInputError::new_err(e.to_string()))?;

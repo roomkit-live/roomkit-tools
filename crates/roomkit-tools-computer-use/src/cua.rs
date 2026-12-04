@@ -18,8 +18,9 @@ use tokio::process::Command;
 use tokio_util::sync::CancellationToken;
 
 use crate::{
-    ComputerBackend, ComputerFuture, ComputerInspectWindowInput, ComputerInspectWindowResult,
-    ComputerListWindowsInput, ComputerListWindowsResult, ComputerWindow,
+    ComputerActInput, ComputerActResult, ComputerBackend, ComputerFuture,
+    ComputerInspectWindowInput, ComputerInspectWindowResult, ComputerListWindowsInput,
+    ComputerListWindowsResult, ComputerWindow,
 };
 
 const MAX_TEXT: usize = 100_000;
@@ -112,7 +113,7 @@ impl CuaDriver {
     async fn call(
         &self,
         name: &'static str,
-        arguments: Map<String, Value>,
+        mut arguments: Map<String, Value>,
         cancel: &CancellationToken,
     ) -> Result<CallToolResult, ToolError> {
         let run = async {
@@ -141,23 +142,51 @@ impl CuaDriver {
                 .serve((stdout, stdin))
                 .await
                 .map_err(|e| failure("connect to Cua Driver", e))?;
+            // The driver's window geometry and accessibility tokens live in its MCP session.
+            if matches!(name, "click" | "drag") {
+                let row = arguments.remove("row");
+                let pixels = row.is_none();
+                let query = serde_json::json!({
+                    "pid": arguments.get("pid"), "window_id": arguments.get("window_id"),
+                    "include_screenshot": pixels, "include_accessibility_tree": !pixels
+                });
+                let snapshot = client
+                    .call_tool(
+                        CallToolRequestParams::new("get_window_state")
+                            .with_arguments(object(query)?),
+                    )
+                    .await
+                    .map_err(|e| failure("read target window before input", e))?;
+                let state = checked(snapshot)?
+                    .structured_content
+                    .ok_or_else(|| invalid("Missing window snapshot"))?;
+                if state.get("pid") != arguments.get("pid")
+                    || state.get("window_id") != arguments.get("window_id")
+                {
+                    return Err(invalid(
+                        "The driver returned a different window. List windows again.",
+                    ));
+                }
+                if let Some(row) = row {
+                    let label = arguments.remove("name");
+                    let token =
+                        element(&state, row.as_u64(), label.as_ref().and_then(Value::as_str))?;
+                    arguments.insert("element_token".into(), token.into());
+                } else if name == "click"
+                    && let Some(id) = state.get("capture_id").and_then(Value::as_str)
+                {
+                    arguments.insert("capture_id".into(), id.into());
+                }
+            }
             let response = client
                 .call_tool(CallToolRequestParams::new(name).with_arguments(arguments))
                 .await
                 .map_err(|e| failure("call Cua Driver", e))?;
-            client
-                .cancel()
-                .await
-                .map_err(|e| failure("close Cua Driver connection", e))?;
-            if response.is_error == Some(true) {
-                let message = response
-                    .content
-                    .iter()
-                    .find_map(|p| p.as_text())
-                    .map_or("observation failed", |p| p.text.as_str());
-                return Err(ToolError::UnsupportedResource(
-                    message.chars().take(512).collect(),
-                ));
+            // Dispatch may already have taken effect when the peer closes.
+            let response = checked(response)?;
+            let closed = client.cancel().await;
+            if matches!(name, "list_windows" | "get_window_state") {
+                closed.map_err(|e| failure("close Cua Driver connection", e))?;
             }
             Ok(response)
         };
@@ -165,7 +194,7 @@ impl CuaDriver {
             biased;
             () = cancel.cancelled() => Err(ToolError::Cancelled),
             result = tokio::time::timeout(Duration::from_secs(30),run) =>
-                result.map_err(|_| ToolError::LimitExceeded("Cua Driver observation exceeded 30 seconds".into()))?,
+                result.map_err(|_| ToolError::LimitExceeded("Cua Driver exceeded 30 seconds. Inspect the window before repeating an action.".into()))?,
         }
     }
 }
@@ -173,6 +202,47 @@ impl CuaDriver {
 impl ComputerBackend for CuaDriver {
     fn is_available(&self) -> bool {
         find_launcher(&self.program).is_some()
+    }
+
+    fn act<'a>(
+        &'a self,
+        input: ComputerActInput,
+        cancel: &'a CancellationToken,
+    ) -> ComputerFuture<'a, ComputerActResult> {
+        Box::pin(async move {
+            let (pid, wid) = window_key(&input.window_id)?;
+            let (method, fields) = input.action.request()?;
+            let mut args = object(fields)?;
+            args.insert("pid".into(), pid.into());
+            args.insert("window_id".into(), wid.into());
+            let response = self.call(method, args, cancel).await?;
+            let data = response.structured_content.as_ref();
+            let field = |name: &str| data.and_then(|v| v[name].as_str());
+            let effect = field("effect").map(|s| s.chars().take(100).collect());
+            let summary = field("summary")
+                .or_else(|| {
+                    response
+                        .content
+                        .iter()
+                        .find_map(|p| p.as_text())
+                        .map(|p| p.text.as_str())
+                })
+                .unwrap_or("Action sent.");
+            let message: String = [summary, field("hint").unwrap_or("")]
+                .join(" ")
+                .trim()
+                .chars()
+                .take(1024)
+                .collect();
+            Ok(Output::new(
+                ComputerActResult {
+                    window_id: input.window_id,
+                    effect,
+                    message: message.clone(),
+                },
+                message,
+            ))
+        })
     }
 
     fn list_windows<'a>(
@@ -212,6 +282,64 @@ impl ComputerBackend for CuaDriver {
             observation(arguments, (pid, wid), response)
         })
     }
+}
+
+fn checked(response: CallToolResult) -> Result<CallToolResult, ToolError> {
+    if response.is_error == Some(true) {
+        let message = response
+            .content
+            .iter()
+            .find_map(|part| part.as_text())
+            .map_or("Desktop call failed", |part| part.text.as_str());
+        return Err(ToolError::UnsupportedResource(
+            message.chars().take(512).collect(),
+        ));
+    }
+    Ok(response)
+}
+
+fn object(v: Value) -> Result<Map<String, Value>, ToolError> {
+    if let Value::Object(map) = v {
+        Ok(map)
+    } else {
+        Err(invalid("Invalid desktop arguments"))
+    }
+}
+
+fn element(state: &Value, row: Option<u64>, name: Option<&str>) -> Result<String, ToolError> {
+    let changed = || {
+        ToolError::InvalidInput(
+            "The accessibility row or its name changed. Inspect the window again before clicking."
+                .into(),
+        )
+    };
+    let row = row.ok_or_else(changed)?;
+    let name = name.ok_or_else(changed)?;
+    let prefix = format!("[{row}] ");
+    let matches = state["tree_markdown"]
+        .as_str()
+        .unwrap_or_default()
+        .lines()
+        .any(|line| {
+            let Some(label) = line
+                .trim_start()
+                .strip_prefix("- ")
+                .unwrap_or(line.trim_start())
+                .strip_prefix(&prefix)
+                .and_then(|rest| rest.find('"').and_then(|i| rest.get(i..)))
+            else {
+                return false;
+            };
+            serde_json::Deserializer::from_str(label)
+                .into_iter::<String>()
+                .next()
+                .is_some_and(|v| v.is_ok_and(|n| n == name))
+        });
+    if !matches {
+        return Err(changed());
+    }
+    let snapshot = state["snapshot_id"].as_str().ok_or_else(changed)?;
+    Ok(format!("{snapshot}:{row}"))
 }
 
 fn installed(program: &str) -> Option<PathBuf> {

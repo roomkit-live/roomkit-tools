@@ -65,7 +65,7 @@ their own, without RoomKit or a model.
 | Persistent processes | `process_start`, `process_status`, `process_read`, `process_write`, `process_stop` | [Processes](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/processes.md) |
 | Output archives | `output_read`, `output_forget` | [Processes](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/processes.md#optional-command-output-retention) |
 | Web | `web_fetch`, `web_search` | [Web](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/web.md) |
-| Desktop windows | `computer_list_windows`, `computer_inspect_window` | [Computer use](https://github.com/roomkit-live/roomkit-tools/blob/main/crates/roomkit-tools-computer-use/README.md) |
+| Desktop windows | `computer_list_windows`, `computer_inspect_window`, `computer_act` | [Computer use](https://github.com/roomkit-live/roomkit-tools/blob/main/crates/roomkit-tools-computer-use/README.md) |
 | Images | `view_image` for PNG, JPEG and WebP | [Images](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/images.md) |
 | Text recognition | `ocr`, with a separately installed local engine | [OCR](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/ocr.md) |
 | Documentation | `docs_list`, `docs_search`, `docs_read` | [Documentation](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/documentation.md) |

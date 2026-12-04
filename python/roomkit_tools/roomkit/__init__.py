@@ -19,7 +19,7 @@ from .commands import (
     Shell,
     roomkit_owner,
 )
-from .computer import ComputerInspectWindow, ComputerListWindows
+from .computer import ComputerAct, ComputerInspectWindow, ComputerListWindows
 from .docs import DocsList, DocsRead, DocsSearch
 from .ends import notify_job_ends
 from .files import CodeOutline, Diff, Glob, Grep, List, Read
@@ -30,6 +30,7 @@ from .plans import PlanCreate, PlanDelete, PlanList, PlanRead, PlanUpdate
 from .web import WebFetch, WebSearch
 
 __all__ = [
+    "ComputerAct",
     "ComputerInspectWindow",
     "ComputerListWindows",
     "AgentFollowup",

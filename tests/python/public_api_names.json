@@ -12,6 +12,8 @@
     "CancelTaskTool",
     "CodeOutline",
     "CodeOutlineTool",
+    "ComputerAct",
+    "ComputerActTool",
     "ComputerBackend",
     "ComputerInspectWindow",
     "ComputerInspectWindowTool",
@@ -109,6 +111,7 @@
     "CodeOutlineTool"
   ],
   "roomkit_tools.computer": [
+    "ComputerActTool",
     "ComputerBackend",
     "ComputerInspectWindowTool",
     "ComputerListWindowsTool",
@@ -167,6 +170,7 @@
     "AgentSend",
     "CancelTask",
     "CodeOutline",
+    "ComputerAct",
     "ComputerInspectWindow",
     "ComputerListWindows",
     "DelegateTask",
@@ -224,6 +228,7 @@
     "roomkit_owner"
   ],
   "roomkit_tools.roomkit.computer": [
+    "ComputerAct",
     "ComputerInspectWindow",
     "ComputerListWindows"
   ],

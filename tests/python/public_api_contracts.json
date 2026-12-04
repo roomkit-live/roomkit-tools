@@ -25,6 +25,11 @@
    "input": "CodeOutlineInput",
    "output": "CodeOutlinePage"
   },
+  "computer_act": {
+   "class": "roomkit_tools.ComputerActTool",
+   "input": "ComputerActInput",
+   "output": "ComputerActResult"
+  },
   "computer_inspect_window": {
    "class": "roomkit_tools.ComputerInspectWindowTool",
    "input": "ComputerInspectWindowInput",
@@ -301,6 +306,51 @@
     "signature_truncated",
     "start_line"
    ]
+  },
+  "ComputerActInput": {
+   "fields": [
+    "action",
+    "window_id"
+   ]
+  },
+  "ComputerActResult": {
+   "fields": [
+    "effect",
+    "message",
+    "window_id"
+   ]
+  },
+  "ComputerAction": {
+   "tag": "type",
+   "variants": {
+    "click_element": [
+     "name",
+     "row"
+    ],
+    "click": [
+     "x",
+     "y"
+    ],
+    "drag": [
+     "from_x",
+     "from_y",
+     "to_x",
+     "to_y"
+    ],
+    "type_text": [
+     "text"
+    ],
+    "press_key": [
+     "key",
+     "modifiers"
+    ],
+    "set_window_frame": [
+     "height",
+     "width",
+     "x",
+     "y"
+    ]
+   }
   },
   "ComputerInspectWindowInput": {
    "fields": [
