@@ -52,7 +52,7 @@ pub enum ComputerAction {
     },
     /// Send one key, optionally with modifier keys such as ctrl, shift, alt or cmd.
     PressKey {
-        /// Key name or a single character.
+        /// Key name or a single character. For a shifted symbol, send the base key with the modifier for the desktop keyboard layout (e.g. shift and = for + on US keyboards).
         key: String,
         /// Modifier keys held during this keypress.
         #[serde(default)]
@@ -98,7 +98,7 @@ impl ComputerActTool {
     pub fn definition() -> Definition {
         Definition::new::<ComputerActInput, ComputerActResult>(
             "computer_act",
-            "Operate a listed window. Send one click, click_element, drag, type_text, press_key or set_window_frame action. For click_element use the inspected row and exact name. Click and drag use window-local screenshot pixels. Inspect after input to check its effect before repeating.",
+            "Operate a listed window. Send one click, click_element, drag, type_text, press_key or set_window_frame action. For click_element use the inspected row and exact name. Use the pixel bounds from the latest window screenshot for clicks and drags. The driver translates to the desktop. Inspect after input. If the expected change is missing, check the target and preceding steps before retrying.",
         )
     }
 

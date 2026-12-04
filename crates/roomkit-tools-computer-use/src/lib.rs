@@ -106,7 +106,7 @@ impl ComputerInspectWindowTool {
     pub fn definition() -> Definition {
         Definition::new::<ComputerInspectWindowInput, ComputerInspectWindowResult>(
             "computer_inspect_window",
-            "Read the accessibility tree of the window_id from computer_list_windows. Set include_screenshot to true to also request an image.",
+            "Read the accessibility tree of the window_id from computer_list_windows. Set include_screenshot to true to see the window and its local pixel bounds, including controls missing from the accessibility tree.",
         )
     }
 

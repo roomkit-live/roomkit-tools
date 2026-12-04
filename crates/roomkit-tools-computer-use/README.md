@@ -8,7 +8,7 @@ A host can instead launch the driver inside a Space under its desktop user.
 Enable each desktop tool independently. `computer_list_windows` returns
 window IDs, applications and titles. Pass an ID from the same desktop to
 `computer_inspect_window` for its accessibility tree. Window IDs are transient.
-Set `include_screenshot` to true for a PNG alongside the tree. Text-only
+Set `include_screenshot` to true for a PNG and its exact window-local pixel bounds alongside the tree. A partial tree can omit visible controls. Click their centers in the latest image. Cua translates the coordinates to the desktop. Text-only
 clients can leave it false.
 
 `computer_act` applies one mouse, keyboard or frame action to a listed window. For example, send `{"window_id":"12:34","action":{"type":"press_key","key":"2"}}` to a calculator. A text-only model can click a named accessibility row using `{"type":"click_element","row":3,"name":"OK"}`. Inspect again to verify the effect before repeating an input.

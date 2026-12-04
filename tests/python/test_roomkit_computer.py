@@ -31,7 +31,8 @@ class DesktopAdapters(unittest.IsolatedAsyncioTestCase):
             "computer_inspect_window", {**arguments, "include_screenshot": True}
         )
         self.assertIsInstance(text, AITextPart)
-        self.assertEqual(text.text, "selected: Notes")
+        self.assertIn("1 x 1 pixels", text.text)
+        self.assertIn("selected: Notes", text.text)
         self.assertIsInstance(image, AIImagePart)
         self.assertEqual(image.mime_type, "image/png")
         self.assertTrue(image.url.startswith("data:image/png;base64,iVBOR"))

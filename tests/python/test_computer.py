@@ -102,7 +102,8 @@ class DesktopTools(unittest.IsolatedAsyncioTestCase):
             if capture:
                 arguments["include_screenshot"] = True
             result = await inspect.call(arguments)
-            self.assertEqual(result["text"], "selected: Notes")
+            self.assertIn("selected: Notes", result["text"])
+            self.assertEqual("1 x 1 pixels" in result["text"], capture)
             self.assertEqual(result["data"]["screenshot"] is not None, capture)
         with self.assertRaises(InvalidInputError):
             await inspect.call({"window_id": window["window_id"], "pid": 42})

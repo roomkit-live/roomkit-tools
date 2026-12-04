@@ -1,3 +1,6 @@
+mod capture;
+use capture::PixelSize;
+
 use std::{
     io,
     path::{Path, PathBuf},
@@ -43,6 +46,9 @@ struct State {
     pid: u64,
     window_id: u64,
     tree_markdown: String,
+    #[serde(default)]
+    degraded: bool,
+    elements_complete: Option<bool>,
     #[serde(default)]
     truncated: bool,
 }
@@ -172,10 +178,15 @@ impl CuaDriver {
                     let token =
                         element(&state, row.as_u64(), label.as_ref().and_then(Value::as_str))?;
                     arguments.insert("element_token".into(), token.into());
-                } else if name == "click"
-                    && let Some(id) = state.get("capture_id").and_then(Value::as_str)
-                {
-                    arguments.insert("capture_id".into(), id.into());
+                } else {
+                    if let Some(size) = PixelSize::reported(&state) {
+                        size.check_points(&arguments)?;
+                    }
+                    if name == "click"
+                        && let Some(id) = state.get("capture_id").and_then(Value::as_str)
+                    {
+                        arguments.insert("capture_id".into(), id.into());
+                    }
                 }
             }
             let response = client
@@ -436,16 +447,24 @@ fn observation(
     let mut tree = state.tree_markdown;
     let truncated = state.truncated || tree.len() > MAX_TEXT;
     tree.truncate(tree.floor_char_boundary(MAX_TEXT));
-    let text = if truncated {
-        format!("{tree}\n[accessibility tree truncated]")
-    } else {
-        tree.clone()
-    };
+    let mut notes = Vec::new();
     let screenshot = if input.include_screenshot {
-        Some(screenshot(response.content)?)
+        let (image, size) = screenshot(response.content)?;
+        notes.push(size.guidance());
+        Some(image)
     } else {
         None
     };
+    if state.degraded || state.elements_complete == Some(false) {
+        notes.push(
+            "Partial accessibility tree. Some visible controls may have no named row.".into(),
+        );
+    }
+    notes.push(tree.clone());
+    if truncated {
+        notes.push("[accessibility tree truncated]".into());
+    }
+    let text = notes.join("\n");
     Ok(Output::new(
         ComputerInspectWindowResult {
             window_id: input.window_id,
@@ -463,7 +482,7 @@ fn window_key(id: &str) -> Result<(u64, u64), ToolError> {
         .ok_or_else(|| ToolError::InvalidInput("use a window_id from computer_list_windows".into()))
 }
 
-fn screenshot(parts: Vec<ContentBlock>) -> Result<ImagePayload, ToolError> {
+fn screenshot(parts: Vec<ContentBlock>) -> Result<(ImagePayload, PixelSize), ToolError> {
     let image = parts
         .into_iter()
         .find_map(|part| {
@@ -487,13 +506,18 @@ fn screenshot(parts: Vec<ContentBlock>) -> Result<ImagePayload, ToolError> {
             "window screenshot exceeds 4 MiB".into(),
         ));
     }
-    if image.mime_type != "image/png" || !image_bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+    if image.mime_type != "image/png" {
         return Err(invalid("expected a PNG window screenshot"));
     }
-    Ok(ImagePayload {
-        mime_type: ImageMime::Png,
-        base64: image.data,
-    })
+    let size =
+        PixelSize::png(&image_bytes).ok_or_else(|| invalid("missing PNG screenshot dimensions"))?;
+    Ok((
+        ImagePayload {
+            mime_type: ImageMime::Png,
+            base64: image.data,
+        },
+        size,
+    ))
 }
 
 fn structured<T: DeserializeOwned>(body: Option<Value>) -> Result<T, ToolError> {
@@ -565,6 +589,41 @@ mod tests {
             .is_err()
         );
         assert!(observation(inspect_input(false), (12, 35), response(state, vec![])).is_err());
+    }
+
+    #[test]
+    fn screenshot_geometry_and_partial_tree_reach_model_text() {
+        let state = json!({"pid":12,"window_id":34,"tree_markdown":"window","elements_complete":false,
+            "window_bounds":{"x":100,"y":56,"width":150,"height":215}});
+        // The encoded screenshot can have more pixels than there are desktop units.
+        let mut header = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+        header.extend(300u32.to_be_bytes());
+        header.extend(430u32.to_be_bytes());
+        let image = json!({"type":"image","mimeType":"image/png","data":STANDARD.encode(&header)});
+        let result =
+            observation(inspect_input(true), (12, 34), response(state, vec![image])).unwrap();
+        assert!(
+            result
+                .text
+                .contains("300 x 430 pixels (x=0..299, y=0..429)")
+        );
+        assert!(result.text.contains("Partial accessibility tree"));
+        assert_eq!(result.data.accessibility_tree, "window");
+    }
+
+    #[test]
+    fn last_pixel_is_valid_and_off_window_drag_names_the_current_bounds() {
+        let size =
+            PixelSize::reported(&json!({"screenshot_width":300,"screenshot_height":400})).unwrap();
+        assert!(
+            size.check_points(&object(json!({"x":299,"y":399})).unwrap())
+                .is_ok()
+        );
+        let error = size
+            .check_points(&object(json!({"from_x":1,"from_y":2,"to_x":270,"to_y":405})).unwrap())
+            .unwrap_err();
+        assert!(error.to_string().contains("(270, 405)"));
+        assert!(error.to_string().contains("x=0..299, y=0..399"));
     }
 
     #[test]
