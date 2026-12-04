@@ -400,7 +400,7 @@ fn checked(response: CallToolResult) -> Result<CallToolResult, ToolError> {
             == Some("background_unavailable")
         {
             return Err(ToolError::UnsupportedResource(
-                "This control cannot receive this input in the background. Retry computer_act on the same window with delivery_mode set to foreground alongside window_id. This brings the window forward. For a Chromium address bar, use foreground press_key for Ctrl+L on Linux/Windows (Cmd+L on macOS), then foreground type_text.".into(),
+                "This control cannot receive this input in the background. Retry computer_act on the same window with delivery_mode set to foreground alongside window_id. This brings the window forward.".into(),
             ));
         }
         let message = response

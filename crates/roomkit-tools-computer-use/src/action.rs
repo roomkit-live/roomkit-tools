@@ -17,7 +17,6 @@ pub struct ComputerActInput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delivery_mode: Option<ComputerDeliveryMode>,
     /// Return the target window's accessibility tree or a screenshot with the tree after this action.
-    /// Omit for intermediate inputs whose result you do not need to read yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub observe: Option<ComputerObservation>,
     /// One input or change to the window frame.
@@ -99,7 +98,7 @@ pub enum ComputerAction {
     },
 }
 
-/// Driver receipt. Inspect the window to verify the effect.
+/// Driver receipt with optional window state after the action.
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
 pub struct ComputerActResult {
     /// Window to which the input was directed.
@@ -129,7 +128,7 @@ impl ComputerActTool {
     pub fn definition() -> Definition {
         Definition::new::<ComputerActInput, ComputerActResult>(
             "computer_act",
-            "Operate a listed window. Send one click, click_element, drag, type_text, press_key or set_window_frame action. For click_element use the inspected row and exact name. Use the pixel bounds from the latest window screenshot for clicks and drags. For Chromium address bars and text fields, set delivery_mode to foreground alongside window_id to focus the window for each key, text or pointer action. When you need to see the result, set observe to tree or screenshot on this action. Use it at meaningful checkpoints, such as a complete value before submitting and the final result. Leave observe out between known intermediate inputs.",
+            "Send one input or frame change to a listed desktop window. Click and drag coordinates are window-local pixels.",
         )
     }
 
