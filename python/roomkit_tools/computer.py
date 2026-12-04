@@ -41,6 +41,13 @@ class CuaDriver(ComputerBackend):
         backend._native = driver
         return backend
 
+    @classmethod
+    def for_space(cls, space: str) -> CuaDriver:
+        """Use the installed Cua Driver in a Linux desktop Space."""
+        backend = cls.__new__(cls)
+        backend._native = _native._CuaDriver.for_space(space)
+        return backend
+
     def is_available(self) -> bool:
         return self._native.is_available()
 

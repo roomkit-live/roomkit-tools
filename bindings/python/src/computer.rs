@@ -29,6 +29,13 @@ impl PythonCuaDriver {
         })
     }
 
+    #[staticmethod]
+    fn for_space(space: &str) -> PyResult<Self> {
+        Ok(Self {
+            backend: Arc::new(CuaDriver::for_space(space).map_err(|e| tool_error(&e))?),
+        })
+    }
+
     fn is_available(&self) -> bool {
         self.backend.is_available()
     }

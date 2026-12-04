@@ -65,14 +65,42 @@ impl CuaDriver {
     /// Pin the executable found so a GUI launch can use it even with a limited PATH.
     #[must_use]
     pub fn detect_local() -> Option<Self> {
-        let name = format!("cua-driver{}", std::env::consts::EXE_SUFFIX);
-        let path = find_launcher(&name).or_else(|| {
-            let path = PathBuf::from(std::env::var_os("HOME")?)
-                .join(".local/bin")
-                .join(name);
-            (path.is_absolute() && executable(&path)).then_some(path)
-        })?;
+        let path = installed("cua-driver")?;
         Some(Self::new(path.to_str()?.to_owned(), vec!["mcp".into()]))
+    }
+
+    /// Connect to a Linux Cua desktop Space with Cua Driver installed inside.
+    /// The Cua CLI transports MCP over stdin/stdout as an argument vector.
+    ///
+    /// # Errors
+    /// Returns invalid input for an empty or malformed Space reference.
+    pub fn for_space(space: &str) -> Result<Self, ToolError> {
+        if space.is_empty()
+            || space.len() > 160
+            || space.starts_with('-')
+            || !space
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"._:-/".contains(&c))
+        {
+            return Err(ToolError::InvalidInput(
+                "Enter a Cua Space name or reference, for example local:ubuntu".into(),
+            ));
+        }
+        let launcher = installed("cua")
+            .and_then(|p| p.into_os_string().into_string().ok())
+            .unwrap_or_else(|| "cua".into());
+        let args = [
+            "sb",
+            "exec",
+            "-i",
+            space,
+            "--",
+            "/opt/cua/desktop/desktop-env.sh",
+            "cua-driver",
+            "mcp",
+            "--direct",
+        ];
+        Ok(Self::new(launcher, args.map(str::to_owned).into()))
     }
 
     /// Configure a local driver or a wrapper that starts it on a particular desktop.
@@ -184,6 +212,16 @@ impl ComputerBackend for CuaDriver {
             observation(arguments, (pid, wid), response)
         })
     }
+}
+
+fn installed(program: &str) -> Option<PathBuf> {
+    let name = format!("{program}{}", std::env::consts::EXE_SUFFIX);
+    find_launcher(&name).or_else(|| {
+        let path = PathBuf::from(std::env::var_os("HOME")?)
+            .join(".local/bin")
+            .join(name);
+        (path.is_absolute() && executable(&path)).then_some(path)
+    })
 }
 
 fn executable(path: &Path) -> bool {

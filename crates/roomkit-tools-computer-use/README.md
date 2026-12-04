@@ -56,7 +56,9 @@ if let Some(window) = windows.data.windows.first() {
 local driver. Any `ComputerBackend` can report its availability with
 `is_available()`. Discovery inspects the launcher without starting a process or
 reading the desktop. A configured remote launcher still needs a live connection
-test to establish that the remote desktop is ready.
+test to establish that the remote desktop is ready. For a Linux Cua desktop Space
+with its guest driver installed, use `CuaDriver::for_space("local:ubuntu")`
+(Python: `CuaDriver.for_space("local:ubuntu")`).
 
 Open a window on the test desktop and set `CUA_TEST_WINDOW_TITLE` to part of
 its title. With `cua-driver` on `PATH`, run this from the repository root. The
