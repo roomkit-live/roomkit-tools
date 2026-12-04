@@ -13,6 +13,7 @@ roomkit-tools-core.workspace = true
 roomkit-tools-image.workspace = true
 rmcp = { workspace = true, features = ["client", "transport-async-rw"] }
 base64.workspace = true
+image.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 schemars.workspace = true

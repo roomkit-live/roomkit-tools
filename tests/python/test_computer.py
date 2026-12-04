@@ -51,7 +51,7 @@ for line in sys.stdin:
             assert args["include_accessibility_tree"] is True or args["include_screenshot"] is True
             if args["include_screenshot"]:
                 content = [{"type": "image", "mimeType": "image/png", "data":
-                  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+kWQAAAABJRU5ErkJggg=="}]
+                  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"}]
             observed = True
             data = {"pid":12, "window_id":34, "tree_markdown":"selected: Notes"}
             if "row-fixture" in sys.argv:
@@ -105,5 +105,12 @@ class DesktopTools(unittest.IsolatedAsyncioTestCase):
             self.assertIn("selected: Notes", result["text"])
             self.assertEqual("1 x 1 pixels" in result["text"], capture)
             self.assertEqual(result["data"]["screenshot"] is not None, capture)
+        grid = await inspect.call(
+            {**arguments, "include_screenshot": True, "coordinate_grid": True}
+        )
+        self.assertIn("grid labels", grid["text"])
+        self.assertNotEqual(grid["data"]["screenshot"], result["data"]["screenshot"])
+        with self.assertRaisesRegex(InvalidInputError, "include_screenshot"):
+            await inspect.call({"window_id": window["window_id"], "coordinate_grid": True})
         with self.assertRaises(InvalidInputError):
             await inspect.call({"window_id": window["window_id"], "pid": 42})

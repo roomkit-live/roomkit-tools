@@ -106,7 +106,7 @@ impl ComputerInspectWindowTool {
     pub fn definition() -> Definition {
         Definition::new::<ComputerInspectWindowInput, ComputerInspectWindowResult>(
             "computer_inspect_window",
-            "Read the accessibility tree of the window_id from computer_list_windows. Set include_screenshot to true to see the window and its local pixel bounds, including controls missing from the accessibility tree.",
+            "Read the accessibility tree of the window_id from computer_list_windows. Set include_screenshot to true to see the window and its local pixel bounds, including controls missing from the accessibility tree. Add coordinate_grid=true to locate a button using labeled pixel guides.",
         )
     }
 
@@ -119,6 +119,11 @@ impl ComputerInspectWindowTool {
         arguments: ComputerInspectWindowInput,
         cancel: &CancellationToken,
     ) -> Result<Output<ComputerInspectWindowResult>, ToolError> {
+        if arguments.coordinate_grid && !arguments.include_screenshot {
+            return Err(ToolError::InvalidInput(
+                "A coordinate grid requires include_screenshot=true.".into(),
+            ));
+        }
         self.backend.inspect_window(arguments, cancel).await
     }
 }

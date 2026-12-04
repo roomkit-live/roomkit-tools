@@ -1,4 +1,5 @@
 mod capture;
+mod grid;
 use capture::PixelSize;
 
 use std::{
@@ -290,7 +291,16 @@ impl ComputerBackend for CuaDriver {
                 ),
             ]);
             let response = self.call("get_window_state", args, cancel).await?;
-            observation(arguments, (pid, wid), response)
+            if arguments.coordinate_grid {
+                tokio::select! {
+                    biased;
+                    () = cancel.cancelled() => Err(ToolError::Cancelled),
+                    result = tokio::task::spawn_blocking(move || observation(arguments, (pid, wid), response)) =>
+                        result.map_err(|e| failure("render window coordinate grid", e))?,
+                }
+            } else {
+                observation(arguments, (pid, wid), response)
+            }
         })
     }
 }
@@ -449,8 +459,13 @@ fn observation(
     tree.truncate(tree.floor_char_boundary(MAX_TEXT));
     let mut notes = Vec::new();
     let screenshot = if input.include_screenshot {
-        let (image, size) = screenshot(response.content)?;
+        let (image, size) = screenshot(response.content, input.coordinate_grid)?;
         notes.push(size.guidance());
+        if input.coordinate_grid {
+            notes.push("Use the grid labels for click coordinates. Follow the target down to read x and across to the right to read y. The rulers lie outside the window.".into());
+        } else if state.degraded || state.elements_complete == Some(false) {
+            notes.push("For aiming at a visible control, inspect with include_screenshot=true and coordinate_grid=true.".into());
+        }
         Some(image)
     } else {
         None
@@ -482,7 +497,10 @@ fn window_key(id: &str) -> Result<(u64, u64), ToolError> {
         .ok_or_else(|| ToolError::InvalidInput("use a window_id from computer_list_windows".into()))
 }
 
-fn screenshot(parts: Vec<ContentBlock>) -> Result<(ImagePayload, PixelSize), ToolError> {
+fn screenshot(
+    parts: Vec<ContentBlock>,
+    grid: bool,
+) -> Result<(ImagePayload, PixelSize), ToolError> {
     let image = parts
         .into_iter()
         .find_map(|part| {
@@ -514,7 +532,11 @@ fn screenshot(parts: Vec<ContentBlock>) -> Result<(ImagePayload, PixelSize), Too
     Ok((
         ImagePayload {
             mime_type: ImageMime::Png,
-            base64: image.data,
+            base64: if grid {
+                STANDARD.encode(grid::render(&image_bytes, &size)?)
+            } else {
+                image.data
+            },
         },
         size,
     ))
@@ -550,6 +572,7 @@ mod tests {
         ComputerInspectWindowInput {
             window_id: "12:34".into(),
             include_screenshot: capture,
+            coordinate_grid: false,
         }
     }
 

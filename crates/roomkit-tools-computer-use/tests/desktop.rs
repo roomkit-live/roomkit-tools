@@ -34,6 +34,7 @@ async fn inspect_a_real_window() {
                 ComputerInspectWindowInput {
                     window_id: window.window_id.clone(),
                     include_screenshot,
+                    coordinate_grid: false,
                 },
                 &cancel,
             )

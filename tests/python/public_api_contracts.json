@@ -354,6 +354,7 @@
   },
   "ComputerInspectWindowInput": {
    "fields": [
+    "coordinate_grid",
     "include_screenshot",
     "window_id"
    ]

@@ -1474,6 +1474,7 @@ name = "roomkit-tools-computer-use"
 version = "0.2.0"
 dependencies = [
  "base64",
+ "image",
  "rmcp",
  "roomkit-tools-core",
  "roomkit-tools-image",

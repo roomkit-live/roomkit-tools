@@ -36,6 +36,9 @@ pub struct ComputerInspectWindowInput {
     /// Include window pixels as a separate payload. Defaults to false.
     #[serde(default)]
     pub include_screenshot: bool,
+    /// Label a requested screenshot with window-local pixel rulers for aiming a click or drag.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub coordinate_grid: bool,
 }
 
 /// An observation of one window.

@@ -3,8 +3,8 @@ use roomkit_tools_core::ToolError;
 use serde_json::{Map, Value};
 
 pub(super) struct PixelSize {
-    width: u32,
-    height: u32,
+    pub(super) width: u32,
+    pub(super) height: u32,
 }
 
 impl PixelSize {
@@ -38,7 +38,7 @@ impl PixelSize {
 
     pub(super) fn guidance(&self) -> String {
         format!(
-            "The window screenshot is {}. The origin is the top left. Click or drag in these image coordinates. The driver converts them to desktop coordinates (screen_point).",
+            "The native window area is {}. The origin is the top left. Click or drag in these image coordinates. The driver converts them to desktop coordinates (screen_point).",
             self.bounds()
         )
     }
