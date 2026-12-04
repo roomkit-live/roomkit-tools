@@ -21,6 +21,13 @@ pub type ComputerFuture<'a, T> =
 /// A host-selected desktop. Implementations bound their results, honour cancellation,
 /// and include pixels only when requested. Handles belong to their own desktop.
 pub trait ComputerBackend: Debug + Send + Sync {
+    /// Whether the host can offer this configured backend. Discovery must not
+    /// start a process, connect to a desktop or read any window content.
+    /// Backends supplied directly by the host are available by default.
+    fn is_available(&self) -> bool {
+        true
+    }
+
     /// List windows on this desktop.
     fn list_windows<'a>(
         &'a self,

@@ -1,6 +1,8 @@
 //! Python bindings for the same two native desktop observations.
 use pyo3::prelude::*;
-use roomkit_tools_computer_use::{ComputerInspectWindowTool, ComputerListWindowsTool, CuaDriver};
+use roomkit_tools_computer_use::{
+    ComputerBackend, ComputerInspectWindowTool, ComputerListWindowsTool, CuaDriver,
+};
 use std::sync::Arc;
 
 use super::{Cancellation, InvalidInputError, ToolError, tool_error};
@@ -18,6 +20,17 @@ impl PythonCuaDriver {
         Self {
             backend: Arc::new(CuaDriver::new(program, args)),
         }
+    }
+
+    #[staticmethod]
+    fn detect_local() -> Option<Self> {
+        CuaDriver::detect_local().map(|driver| Self {
+            backend: Arc::new(driver),
+        })
+    }
+
+    fn is_available(&self) -> bool {
+        self.backend.is_available()
     }
 
     #[staticmethod]

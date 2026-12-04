@@ -12,6 +12,10 @@ from . import _native
 class ComputerBackend(ABC):
     """A host-selected desktop that returns bounded data and text for each observation."""
 
+    def is_available(self) -> bool:
+        """Report availability without starting a process or observing the desktop."""
+        return True
+
     @abstractmethod
     async def list_windows(self, arguments: dict[str, Any]) -> dict[str, Any]:
         """Return visible windows and their handles."""
@@ -26,6 +30,19 @@ class CuaDriver(ComputerBackend):
 
     def __init__(self, program: str, args: list[str]) -> None:
         self._native = _native._CuaDriver(program, args)
+
+    @classmethod
+    def detect_local(cls) -> CuaDriver | None:
+        """Return the installed local driver, if discoverable."""
+        driver = _native._CuaDriver.detect_local()
+        if driver is None:
+            return None
+        backend = cls.__new__(cls)
+        backend._native = driver
+        return backend
+
+    def is_available(self) -> bool:
+        return self._native.is_available()
 
     async def _call(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         """Observe the desktop with the same cancellation and limits as Rust."""

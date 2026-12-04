@@ -64,6 +64,7 @@
   },
   "roomkit_tools.ComputerBackend": {
     "inspect_window": ["async def", "arguments"],
+    "is_available": ["def"],
     "list_windows": ["async def", "arguments"]
   },
   "roomkit_tools.ComputerInspectWindow": {
@@ -89,7 +90,9 @@
   "roomkit_tools.CuaDriver": {
     "__bases__": ["bases", "roomkit_tools.ComputerBackend"],
     "__init__": ["def", "program", "args"],
+    "detect_local": ["classmethod"],
     "inspect_window": ["async def", "arguments"],
+    "is_available": ["def"],
     "list_windows": ["async def", "arguments"]
   },
   "roomkit_tools.DelegateTask": {

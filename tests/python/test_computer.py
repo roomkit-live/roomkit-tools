@@ -1,7 +1,11 @@
 """Both desktop tools over a real stdio exchange with a deterministic Cua peer."""
 
+import os
 import sys
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 from roomkit_tools import (
     ComputerInspectWindowTool,
@@ -45,6 +49,20 @@ for line in sys.stdin:
 
 
 class DesktopTools(unittest.IsolatedAsyncioTestCase):
+    def test_discovery_finds_a_launcher_without_executing_it(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.dict(os.environ, {"PATH": directory, "HOME": directory}):
+                self.assertIsNone(CuaDriver.detect_local())
+                launcher = root / ("cua-driver.exe" if os.name == "nt" else "cua-driver")
+                launcher.write_text("not an executable program")
+                launcher.chmod(0o700)
+                driver = CuaDriver.detect_local()
+                assert driver is not None
+                self.assertTrue(driver.is_available())
+                launcher.unlink()
+                self.assertFalse(driver.is_available())
+
     async def test_windows_and_optional_image(self):
         driver = CuaDriver(sys.executable, ["-u", "-c", PEER])
         windows = await ComputerListWindowsTool(driver).call({})

@@ -1,4 +1,9 @@
-use std::{io, process::Stdio, time::Duration};
+use std::{
+    io,
+    path::{Path, PathBuf},
+    process::Stdio,
+    time::Duration,
+};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use rmcp::{
@@ -56,6 +61,20 @@ impl std::fmt::Debug for CuaDriver {
 }
 
 impl CuaDriver {
+    /// Find the installed local driver on PATH or in the user's Cua install directory.
+    /// Pin the executable found so a GUI launch can use it even with a limited PATH.
+    #[must_use]
+    pub fn detect_local() -> Option<Self> {
+        let name = format!("cua-driver{}", std::env::consts::EXE_SUFFIX);
+        let path = find_launcher(&name).or_else(|| {
+            let path = PathBuf::from(std::env::var_os("HOME")?)
+                .join(".local/bin")
+                .join(name);
+            (path.is_absolute() && executable(&path)).then_some(path)
+        })?;
+        Some(Self::new(path.to_str()?.to_owned(), vec!["mcp".into()]))
+    }
+
     /// Configure a local driver or a wrapper that starts it on a particular desktop.
     /// For a local installation use program `cua-driver` and arguments `["mcp"]`.
     pub fn new(program: String, args: Vec<String>) -> Self {
@@ -124,6 +143,10 @@ impl CuaDriver {
 }
 
 impl ComputerBackend for CuaDriver {
+    fn is_available(&self) -> bool {
+        find_launcher(&self.program).is_some()
+    }
+
     fn list_windows<'a>(
         &'a self,
         _arguments: ComputerListWindowsInput,
@@ -161,6 +184,43 @@ impl ComputerBackend for CuaDriver {
             observation(arguments, (pid, wid), response)
         })
     }
+}
+
+fn executable(path: &Path) -> bool {
+    path.metadata().is_ok_and(|meta| {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            meta.is_file() && meta.permissions().mode() & 0o111 != 0
+        }
+        #[cfg(not(unix))]
+        {
+            meta.is_file()
+        }
+    })
+}
+
+fn find_launcher(program: &str) -> Option<PathBuf> {
+    let path = Path::new(program);
+    if path.components().count() > 1 || path.is_absolute() {
+        return executable(path).then(|| path.to_owned());
+    }
+    std::env::split_paths(&std::env::var_os("PATH")?)
+        .filter(|dir| dir.is_absolute())
+        .map(|dir| dir.join(path))
+        .find_map(|candidate| {
+            if executable(&candidate) {
+                return Some(candidate);
+            }
+            #[cfg(windows)]
+            if candidate.extension().is_none() {
+                let exe = candidate.with_extension("exe");
+                if executable(&exe) {
+                    return Some(exe);
+                }
+            }
+            None
+        })
 }
 
 fn window_list(response: CallToolResult) -> Result<Output<ComputerListWindowsResult>, ToolError> {
@@ -355,6 +415,9 @@ mod tests {
         let cancel = CancellationToken::new();
         cancel.cancel();
         let driver = CuaDriver::new("unavailable-test-driver".into(), vec![]);
+        assert!(!driver.is_available());
+        let binary = std::env::current_exe().expect("test executable");
+        assert!(CuaDriver::new(binary.display().to_string(), vec![]).is_available());
         assert!(matches!(
             driver
                 .list_windows(ComputerListWindowsInput {}, &cancel)

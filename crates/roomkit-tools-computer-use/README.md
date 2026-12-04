@@ -52,6 +52,12 @@ if let Some(window) = windows.data.windows.first() {
 
 ## Try it on a desktop
 
+`CuaDriver::detect_local()` (Python: `CuaDriver.detect_local()`) finds an installed
+local driver. Any `ComputerBackend` can report its availability with
+`is_available()`. Discovery inspects the launcher without starting a process or
+reading the desktop. A configured remote launcher still needs a live connection
+test to establish that the remote desktop is ready.
+
 Open a window on the test desktop and set `CUA_TEST_WINDOW_TITLE` to part of
 its title. With `cua-driver` on `PATH`, run this from the repository root. The
 test lists the windows, finds the matching one, then inspects it first as text
