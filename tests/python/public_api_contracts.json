@@ -311,6 +311,7 @@
    "fields": [
     "action",
     "delivery_mode",
+    "observe",
     "window_id"
    ]
   },
@@ -318,6 +319,7 @@
    "fields": [
     "effect",
     "message",
+    "observation",
     "window_id"
    ]
   },
@@ -381,6 +383,12 @@
    "fields": [
     "truncated",
     "windows"
+   ]
+  },
+  "ComputerObservation": {
+   "values": [
+    "tree",
+    "screenshot"
    ]
   },
   "ComputerWindow": {

@@ -4,6 +4,7 @@
 mod action;
 pub use action::{
     ComputerActInput, ComputerActResult, ComputerActTool, ComputerAction, ComputerDeliveryMode,
+    ComputerObservation,
 };
 mod cua;
 mod types;

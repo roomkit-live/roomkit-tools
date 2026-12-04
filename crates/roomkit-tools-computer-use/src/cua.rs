@@ -3,6 +3,7 @@ mod grid;
 use capture::PixelSize;
 
 use std::{
+    fmt::Write as _,
     io,
     path::{Path, PathBuf},
     process::Stdio,
@@ -24,7 +25,7 @@ use tokio_util::sync::CancellationToken;
 use crate::{
     ComputerActInput, ComputerActResult, ComputerBackend, ComputerFuture,
     ComputerInspectWindowInput, ComputerInspectWindowResult, ComputerListWindowsInput,
-    ComputerListWindowsResult, ComputerWindow,
+    ComputerListWindowsResult, ComputerObservation, ComputerWindow,
 };
 
 const MAX_TEXT: usize = 100_000;
@@ -123,8 +124,9 @@ impl CuaDriver {
         &self,
         name: &'static str,
         mut arguments: Map<String, Value>,
+        after: Option<Map<String, Value>>,
         cancel: &CancellationToken,
-    ) -> Result<CallToolResult, ToolError> {
+    ) -> Result<DriverReply, ToolError> {
         let run = async {
             let mut command = Command::new(&self.program);
             command
@@ -151,46 +153,8 @@ impl CuaDriver {
                 .serve((stdout, stdin))
                 .await
                 .map_err(|e| failure("connect to Cua Driver", e))?;
-            // The driver's window geometry and accessibility tokens live in its MCP session.
             if matches!(name, "click" | "drag") {
-                let row = arguments.remove("row");
-                let pixels = row.is_none();
-                let query = serde_json::json!({
-                    "pid": arguments.get("pid"), "window_id": arguments.get("window_id"),
-                    "include_screenshot": pixels, "include_accessibility_tree": !pixels
-                });
-                let snapshot = client
-                    .call_tool(
-                        CallToolRequestParams::new("get_window_state")
-                            .with_arguments(object(query)?),
-                    )
-                    .await
-                    .map_err(|e| failure("read target window before input", e))?;
-                let state = checked(snapshot)?
-                    .structured_content
-                    .ok_or_else(|| invalid("Missing window snapshot"))?;
-                if state.get("pid") != arguments.get("pid")
-                    || state.get("window_id") != arguments.get("window_id")
-                {
-                    return Err(invalid(
-                        "The driver returned a different window. List windows again.",
-                    ));
-                }
-                if let Some(row) = row {
-                    let label = arguments.remove("name");
-                    let token =
-                        element(&state, row.as_u64(), label.as_ref().and_then(Value::as_str))?;
-                    arguments.insert("element_token".into(), token.into());
-                } else {
-                    if let Some(size) = PixelSize::reported(&state) {
-                        size.check_points(&arguments)?;
-                    }
-                    if name == "click"
-                        && let Some(id) = state.get("capture_id").and_then(Value::as_str)
-                    {
-                        arguments.insert("capture_id".into(), id.into());
-                    }
-                }
+                prepare_pointer(&client, name, &mut arguments).await?;
             }
             let response = client
                 .call_tool(CallToolRequestParams::new(name).with_arguments(arguments))
@@ -198,21 +162,106 @@ impl CuaDriver {
                 .map_err(|e| failure("call Cua Driver", e))?;
             // Dispatch may already have taken effect when the peer closes.
             let response = checked(response)?;
-            let closed = client.cancel().await;
+            Ok((child, client, response))
+        };
+        // Once the action has a receipt, a failed follow-up read must never discard it.
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+        let operation = async {
+            let (_child, client, response) = tokio::time::timeout_at(deadline, run)
+                .await
+                .map_err(|_| deadline_error())??;
+            let observed = if let Some(query) = after {
+                let read = client.call_tool(
+                    CallToolRequestParams::new("get_window_state").with_arguments(query),
+                );
+                Some(match tokio::time::timeout_at(deadline, read).await {
+                    Ok(reply) => reply
+                        .map_err(|e| failure("read window after input", e))
+                        .and_then(checked),
+                    Err(_) => Err(deadline_error()),
+                })
+            } else {
+                None
+            };
+            let closed = tokio::time::timeout_at(deadline, client.cancel()).await;
             if matches!(name, "list_windows" | "get_window_state") {
-                closed.map_err(|e| failure("close Cua Driver connection", e))?;
+                closed
+                    .map_err(|_| deadline_error())?
+                    .map_err(|e| failure("close Cua Driver connection", e))?;
             }
-            Ok(response)
+            Ok(DriverReply { response, observed })
         };
         tokio::select! {
             biased;
             () = cancel.cancelled() => Err(ToolError::Cancelled),
-            result = tokio::time::timeout(Duration::from_secs(30),run) =>
-                result.map_err(|_| ToolError::LimitExceeded("Cua Driver exceeded 30 seconds. Inspect the window before repeating an action.".into()))?,
+            result = operation => result,
         }
     }
 }
 
+struct DriverReply {
+    response: CallToolResult,
+    observed: Option<Result<CallToolResult, ToolError>>,
+}
+
+fn deadline_error() -> ToolError {
+    ToolError::LimitExceeded(
+        "Cua Driver exceeded 30 seconds. Inspect the window before repeating an action.".into(),
+    )
+}
+
+fn window_query(pid: u64, wid: u64, screenshot: bool) -> Map<String, Value> {
+    Map::from_iter([
+        ("pid".into(), pid.into()),
+        ("window_id".into(), wid.into()),
+        ("include_accessibility_tree".into(), true.into()),
+        ("include_screenshot".into(), screenshot.into()),
+    ])
+}
+
+async fn prepare_pointer(
+    client: &rmcp::Peer<rmcp::RoleClient>,
+    name: &str,
+    arguments: &mut Map<String, Value>,
+) -> Result<(), ToolError> {
+    // The driver's window geometry and accessibility tokens live in its MCP session.
+
+    let row = arguments.remove("row");
+    let pixels = row.is_none();
+    let query = serde_json::json!({
+        "pid": arguments.get("pid"), "window_id": arguments.get("window_id"),
+        "include_screenshot": pixels, "include_accessibility_tree": !pixels
+    });
+    let snapshot = client
+        .call_tool(CallToolRequestParams::new("get_window_state").with_arguments(object(query)?))
+        .await
+        .map_err(|e| failure("read target window before input", e))?;
+    let state = checked(snapshot)?
+        .structured_content
+        .ok_or_else(|| invalid("Missing window snapshot"))?;
+    if state.get("pid") != arguments.get("pid")
+        || state.get("window_id") != arguments.get("window_id")
+    {
+        return Err(invalid(
+            "The driver returned a different window. List windows again.",
+        ));
+    }
+    if let Some(row) = row {
+        let label = arguments.remove("name");
+        let token = element(&state, row.as_u64(), label.as_ref().and_then(Value::as_str))?;
+        arguments.insert("element_token".into(), token.into());
+    } else {
+        if let Some(size) = PixelSize::reported(&state) {
+            size.check_points(arguments)?;
+        }
+        if name == "click"
+            && let Some(id) = state.get("capture_id").and_then(Value::as_str)
+        {
+            arguments.insert("capture_id".into(), id.into());
+        }
+    }
+    Ok(())
+}
 impl ComputerBackend for CuaDriver {
     fn is_available(&self) -> bool {
         find_launcher(&self.program).is_some()
@@ -237,7 +286,9 @@ impl ComputerBackend for CuaDriver {
             }
             args.insert("pid".into(), pid.into());
             args.insert("window_id".into(), wid.into());
-            let response = self.call(method, args, cancel).await?;
+            let screenshot = matches!(input.observe, Some(ComputerObservation::Screenshot));
+            let query = input.observe.map(|_| window_query(pid, wid, screenshot));
+            let DriverReply { response, observed } = self.call(method, args, query, cancel).await?;
             let data = response.structured_content.as_ref();
             let field = |name: &str| data.and_then(|v| v[name].as_str());
             let effect = field("effect").map(|s| s.chars().take(100).collect());
@@ -252,7 +303,7 @@ impl ComputerBackend for CuaDriver {
                 .unwrap_or("Action sent.");
             // Cua hints can point to MCP-only tools such as verify_state or run_steps.
             let mut message = desktop_summary(summary);
-            if field("hint").is_some() {
+            if observed.is_none() && field("hint").is_some() {
                 let next = if method == "set_window_frame" {
                     "Check the window frame with computer_inspect_window before resizing again."
                 } else {
@@ -261,13 +312,37 @@ impl ComputerBackend for CuaDriver {
                 message.push(' ');
                 message.push_str(next);
             }
+            let mut text = message.clone();
+            let mut state = None;
+            if let Some(read) = observed {
+                let inspect = ComputerInspectWindowInput {
+                    window_id: input.window_id.clone(),
+                    include_screenshot: screenshot,
+                    coordinate_grid: false,
+                };
+                match read.and_then(|r| observation(inspect, (pid, wid), r)) {
+                    Ok(result) => {
+                        text.push_str("\nWindow after this action\n");
+                        text.push_str(&result.text);
+                        state = Some(result.data);
+                    }
+                    Err(e) => {
+                        let _ = write!(
+                            message,
+                            " Follow-up observation failed: {e}. Use computer_inspect_window to check the outcome before sending more input."
+                        );
+                        text.clone_from(&message);
+                    }
+                }
+            }
             Ok(Output::new(
                 ComputerActResult {
                     window_id: input.window_id,
                     effect,
-                    message: message.clone(),
+                    message,
+                    observation: state,
                 },
-                message,
+                text,
             ))
         })
     }
@@ -282,10 +357,11 @@ impl ComputerBackend for CuaDriver {
                 .call(
                     "list_windows",
                     Map::from_iter([("on_screen_only".into(), true.into())]),
+                    None,
                     cancel,
                 )
                 .await?;
-            window_list(response)
+            window_list(response.response)
         })
     }
 
@@ -296,16 +372,11 @@ impl ComputerBackend for CuaDriver {
     ) -> ComputerFuture<'a, ComputerInspectWindowResult> {
         Box::pin(async move {
             let (pid, wid) = window_key(&arguments.window_id)?;
-            let args = Map::from_iter([
-                ("pid".into(), pid.into()),
-                ("window_id".into(), wid.into()),
-                ("include_accessibility_tree".into(), true.into()),
-                (
-                    "include_screenshot".into(),
-                    arguments.include_screenshot.into(),
-                ),
-            ]);
-            let response = self.call("get_window_state", args, cancel).await?;
+            let args = window_query(pid, wid, arguments.include_screenshot);
+            let response = self
+                .call("get_window_state", args, None, cancel)
+                .await?
+                .response;
             if arguments.coordinate_grid {
                 tokio::select! {
                     biased;

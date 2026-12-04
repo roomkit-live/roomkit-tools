@@ -6,6 +6,8 @@ import unittest
 from roomkit.core.exceptions import UnservedToolCallError
 from roomkit.providers.ai import AIImagePart, AITextPart
 from roomkit_tools import (
+    ComputerAct,
+    ComputerActTool,
     ComputerInspectWindow,
     ComputerInspectWindowTool,
     ComputerListWindows,
@@ -35,4 +37,15 @@ class DesktopAdapters(unittest.IsolatedAsyncioTestCase):
         self.assertIn("selected: Notes", text.text)
         self.assertIsInstance(image, AIImagePart)
         self.assertEqual(image.mime_type, "image/png")
+        self.assertTrue(image.url.startswith("data:image/png;base64,iVBOR"))
+
+    async def test_act_returns_observed_pixels_as_an_image_part(self):
+        backend = CuaDriver(sys.executable, ["-u", "-c", PEER, "after-input"])
+        act = ComputerAct(ComputerActTool(backend))
+        args = {"window_id": "12:34", "action": {"type": "press_key", "key": "enter"}}
+        self.assertEqual(await act.handler("computer_act", args), "Input sent.")
+        text, image = await act.handler("computer_act", {**args, "observe": "screenshot"})
+        self.assertIn("selected: Notes", text.text)
+        self.assertNotIn("iVBOR", text.text)
+        self.assertIsInstance(image, AIImagePart)
         self.assertTrue(image.url.startswith("data:image/png;base64,iVBOR"))

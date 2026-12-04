@@ -1,5 +1,5 @@
 //! A single user-visible input directed to an exact window.
-use crate::{ComputerBackend, ComputerFuture};
+use crate::{ComputerBackend, ComputerFuture, ComputerInspectWindowResult};
 use roomkit_tools_core::{Definition, ToolError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -16,8 +16,22 @@ pub struct ComputerActInput {
     /// forward for keyboard or pointer input. Omit for `set_window_frame`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delivery_mode: Option<ComputerDeliveryMode>,
+    /// Return the target window's accessibility tree or a screenshot with the tree after this action.
+    /// Omit for intermediate inputs whose result you do not need to read yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observe: Option<ComputerObservation>,
     /// One input or change to the window frame.
     pub action: ComputerAction,
+}
+
+/// Observation returned after an input, in the same tool result.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ComputerObservation {
+    /// Read the resulting accessibility tree.
+    Tree,
+    /// Include the resulting window pixels alongside the tree.
+    Screenshot,
 }
 
 /// How the desktop delivers keyboard and pointer input to the selected window.
@@ -94,6 +108,9 @@ pub struct ComputerActResult {
     pub effect: Option<String>,
     /// Bounded driver feedback, including any suggested verification.
     pub message: String,
+    /// State of the same window after input, when requested and available.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observation: Option<ComputerInspectWindowResult>,
 }
 
 /// Apply one action to the host-selected desktop.
@@ -112,7 +129,7 @@ impl ComputerActTool {
     pub fn definition() -> Definition {
         Definition::new::<ComputerActInput, ComputerActResult>(
             "computer_act",
-            "Operate a listed window. Send one click, click_element, drag, type_text, press_key or set_window_frame action. For click_element use the inspected row and exact name. Use the pixel bounds from the latest window screenshot for clicks and drags. For Chromium address bars and text fields, set delivery_mode to foreground alongside window_id to focus the window for each key, text or pointer action. Inspect after input. If the expected change is missing, check the target and preceding steps before retrying.",
+            "Operate a listed window. Send one click, click_element, drag, type_text, press_key or set_window_frame action. For click_element use the inspected row and exact name. Use the pixel bounds from the latest window screenshot for clicks and drags. For Chromium address bars and text fields, set delivery_mode to foreground alongside window_id to focus the window for each key, text or pointer action. When you need to see the result, set observe to tree or screenshot on this action. Use it at meaningful checkpoints, such as a complete value before submitting and the final result. Leave observe out between known intermediate inputs.",
         )
     }
 

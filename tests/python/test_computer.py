@@ -19,6 +19,7 @@ from roomkit_tools import (
 # An MCP server that rejects every unexpected method, tool and target.
 PEER = """
 import json, sys
+acted = False
 for line in sys.stdin:
     req = json.loads(line)
     if "id" not in req:
@@ -60,6 +61,8 @@ for line in sys.stdin:
                 assert observed
             else:
                 assert args["key"] == "enter"
+                assert not acted
+                acted = True
             data = {"effect":"unverifiable","summary":"Input sent."}
         else:
             assert params["name"] == "get_window_state"
@@ -68,6 +71,10 @@ for line in sys.stdin:
             if args["include_screenshot"]:
                 content = [{"type": "image", "mimeType": "image/png", "data":
                   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"}]
+            if "after-input" in sys.argv or "window-closed" in sys.argv:
+                assert acted
+            if "window-closed" in sys.argv:
+                sys.exit(0)
             observed = True
             data = {"pid":12, "window_id":34, "tree_markdown":"selected: Notes"}
             if "row-fixture" in sys.argv:
@@ -120,6 +127,24 @@ class DesktopTools(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Frame did not settle.", result["text"])
         self.assertIn("computer_inspect_window", result["text"])
         self.assertNotIn("verify_state", result["text"])
+
+    async def test_observation_reads_once_after_input_and_keeps_the_receipt_on_failure(self):
+        target = {"window_id": "12:34", "action": {"type": "press_key", "key": "enter"}}
+        tool = ComputerActTool(CuaDriver(sys.executable, ["-c", PEER, "after-input"]))
+        plain = await tool.call(target)
+        self.assertNotIn("observation", plain["data"])
+        for mode in ("tree", "screenshot"):
+            result = await tool.call({**target, "observe": mode})
+            state = result["data"]["observation"]
+            self.assertEqual(state["window_id"], target["window_id"])
+            self.assertEqual(state["screenshot"] is not None, mode == "screenshot")
+            self.assertIn("Input sent.", result["text"])
+            self.assertIn("selected: Notes", result["text"])
+        closed = ComputerActTool(CuaDriver(sys.executable, ["-c", PEER, "window-closed"]))
+        result = await closed.call({**target, "observe": "tree"})
+        self.assertNotIn("observation", result["data"])
+        self.assertEqual(result["data"]["effect"], "unverifiable")
+        self.assertIn("Follow-up observation failed", result["text"])
 
     def test_discovery_finds_a_launcher_without_executing_it(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
