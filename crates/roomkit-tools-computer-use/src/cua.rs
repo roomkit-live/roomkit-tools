@@ -48,6 +48,8 @@ struct State {
     window_id: u64,
     tree_markdown: String,
     #[serde(default)]
+    window_bounds: Value,
+    #[serde(default)]
     degraded: bool,
     elements_complete: Option<bool>,
     #[serde(default)]
@@ -225,6 +227,14 @@ impl ComputerBackend for CuaDriver {
             let (pid, wid) = window_key(&input.window_id)?;
             let (method, fields) = input.action.request()?;
             let mut args = object(fields)?;
+            if let Some(mode) = input.delivery_mode {
+                if method == "set_window_frame" {
+                    return Err(ToolError::InvalidInput(
+                        "Omit delivery_mode for set_window_frame. Inspect the window to check its frame.".into(),
+                    ));
+                }
+                args.insert("delivery_mode".into(), serde_json::json!(mode));
+            }
             args.insert("pid".into(), pid.into());
             args.insert("window_id".into(), wid.into());
             let response = self.call(method, args, cancel).await?;
@@ -240,12 +250,17 @@ impl ComputerBackend for CuaDriver {
                         .map(|p| p.text.as_str())
                 })
                 .unwrap_or("Action sent.");
-            let message: String = [summary, field("hint").unwrap_or("")]
-                .join(" ")
-                .trim()
-                .chars()
-                .take(1024)
-                .collect();
+            // Cua hints can point to MCP-only tools such as verify_state or run_steps.
+            let mut message = desktop_summary(summary);
+            if field("hint").is_some() {
+                let next = if method == "set_window_frame" {
+                    "Check the window frame with computer_inspect_window before resizing again."
+                } else {
+                    "Check the result with computer_inspect_window before repeating input."
+                };
+                message.push(' ');
+                message.push_str(next);
+            }
             Ok(Output::new(
                 ComputerActResult {
                     window_id: input.window_id,
@@ -307,16 +322,34 @@ impl ComputerBackend for CuaDriver {
 
 fn checked(response: CallToolResult) -> Result<CallToolResult, ToolError> {
     if response.is_error == Some(true) {
+        if response
+            .structured_content
+            .as_ref()
+            .and_then(|s| s["code"].as_str())
+            == Some("background_unavailable")
+        {
+            return Err(ToolError::UnsupportedResource(
+                "This control cannot receive this input in the background. Retry computer_act on the same window with delivery_mode set to foreground alongside window_id. This brings the window forward. For a Chromium address bar, use foreground press_key for Ctrl+L on Linux/Windows (Cmd+L on macOS), then foreground type_text.".into(),
+            ));
+        }
         let message = response
             .content
             .iter()
             .find_map(|part| part.as_text())
             .map_or("Desktop call failed", |part| part.text.as_str());
-        return Err(ToolError::UnsupportedResource(
-            message.chars().take(512).collect(),
-        ));
+        return Err(ToolError::UnsupportedResource(desktop_summary(message)));
     }
     Ok(response)
+}
+
+// Keep the reported outcome. The separate MCP "Next:" instructions target Cua's native API.
+fn desktop_summary(message: &str) -> String {
+    let summary = message.split("\nNext:").next().unwrap_or(message);
+    summary
+        .chars()
+        .take(768)
+        .collect::<String>()
+        .replace("verify_state", "computer_inspect_window")
 }
 
 fn object(v: Value) -> Result<Map<String, Value>, ToolError> {
@@ -475,6 +508,9 @@ fn observation(
             "Partial accessibility tree. Some visible controls may have no named row.".into(),
         );
     }
+    if let Some(frame) = window_frame(&state.window_bounds) {
+        notes.push(frame);
+    }
     notes.push(tree.clone());
     if truncated {
         notes.push("[accessibility tree truncated]".into());
@@ -488,6 +524,16 @@ fn observation(
             screenshot,
         },
         text,
+    ))
+}
+
+fn window_frame(bounds: &Value) -> Option<String> {
+    let x = bounds.get("x")?.as_f64()?;
+    let y = bounds.get("y")?.as_f64()?;
+    let width = bounds.get("width")?.as_f64()?;
+    let height = bounds.get("height")?.as_f64()?;
+    Some(format!(
+        "Window frame in desktop units: x={x}, y={y}, width={width}, height={height}."
     ))
 }
 
@@ -630,6 +676,7 @@ mod tests {
                 .text
                 .contains("300 x 430 pixels (x=0..299, y=0..429)")
         );
+        assert!(result.text.contains("x=100, y=56, width=150, height=215"));
         assert!(result.text.contains("Partial accessibility tree"));
         assert_eq!(result.data.accessibility_tree, "window");
     }

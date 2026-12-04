@@ -13,6 +13,8 @@ clients can leave it false.
 
 `computer_act` applies one mouse, keyboard or frame action to a listed window. For example, send `{"window_id":"12:34","action":{"type":"press_key","key":"2"}}` to a calculator. A text-only model can click a named accessibility row using `{"type":"click_element","row":3,"name":"OK"}`. Inspect again to verify the effect before repeating an input.
 
+For Chromium keyboard input, send `{"window_id":"12:34","delivery_mode":"foreground","action":{"type":"press_key","key":"l","modifiers":["ctrl"]}}`. Use the same mode on the following `type_text` and Enter actions. Foreground delivery can raise the window. Omitting the mode preserves background input. Buttons and links with accessible actions often work in the background. Text fields can require focus even when they appear in the tree. Frame changes take no delivery mode. Inspect the window to read its reported frame in desktop units.
+
 The `computer-use` feature of `roomkit-tools-roomkit` provides the
 `ComputerListWindows`, `ComputerInspectWindow` and `ComputerAct` adapters. Each takes its
 configured tool. The inspection adapter returns text by default and sends

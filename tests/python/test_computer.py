@@ -13,6 +13,7 @@ from roomkit_tools import (
     ComputerListWindowsTool,
     CuaDriver,
     InvalidInputError,
+    UnsupportedResourceError,
 )
 
 # An MCP server that rejects every unexpected method, tool and target.
@@ -34,6 +35,21 @@ for line in sys.stdin:
             assert args == {"on_screen_only": True}
             window = {"pid": 12, "window_id": 34, "app_name": "Notes", "title": "Draft"}
             data = {"windows": [window]}
+        elif "mode-fixture" in sys.argv and params["name"] != "get_window_state":
+            assert (args["pid"], args["window_id"]) == (12, 34)
+            if params["name"] == "set_window_frame":
+                assert "delivery_mode" not in args
+                data = {"summary":"Frame did not settle.", "hint":"Check with verify_state."}
+            elif args["delivery_mode"] == "background":
+                out = {"isError":True,"structuredContent":{"code":"background_unavailable"},
+                       "content":[{"type":"text","text":"Use invoke_menu or the browser tools."}]}
+                print(json.dumps({"jsonrpc":"2.0","id":req["id"],"result":out}), flush=True)
+                continue
+            else:
+                assert args["delivery_mode"] == "foreground"
+                if params["name"] in ("click", "drag"):
+                    assert observed
+                data = {"summary":"Input sent.", "hint":"Continue with run_steps."}
         elif params["name"] in ("press_key", "click"):
             assert args["window_id"] == 34 and args["pid"] == 12
             if params["name"] == "click" and "x" in args:
@@ -76,6 +92,34 @@ class DesktopTools(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(InvalidInputError):
             await tool.call({**target, "action": {**click, "name": "Other"}})
         await tool.call({**target, "action": {"type": "press_key", "key": "enter"}})
+
+    async def test_foreground_routes_and_model_recovery(self) -> None:
+        tool = ComputerActTool(
+            CuaDriver(sys.executable, ["-c", PEER, "row-fixture", "mode-fixture"])
+        )
+        target = {"window_id": "12:34"}
+        key = {"type": "press_key", "key": "l", "modifiers": ["ctrl"]}
+        for action in (
+            key,
+            {"type": "type_text", "text": "roomkit.live"},
+            {"type": "click_element", "row": 3, "name": "Total"},
+            {"type": "click", "x": 10, "y": 20},
+            {"type": "drag", "from_x": 2, "from_y": 3, "to_x": 10, "to_y": 20},
+        ):
+            result = await tool.call({**target, "delivery_mode": "foreground", "action": action})
+            self.assertIn("computer_inspect_window", result["text"])
+            self.assertNotIn("run_steps", result["text"])
+        with self.assertRaisesRegex(UnsupportedResourceError, "foreground alongside window_id"):
+            await tool.call({**target, "delivery_mode": "background", "action": key})
+        with self.assertRaises(InvalidInputError):
+            await tool.call({**target, "delivery_mode": "other", "action": key})
+        frame = {"type": "set_window_frame", "x": 0, "y": 0, "width": 200, "height": 100}
+        with self.assertRaisesRegex(InvalidInputError, "Omit delivery_mode"):
+            await tool.call({**target, "delivery_mode": "foreground", "action": frame})
+        result = await tool.call({**target, "action": frame})
+        self.assertIn("Frame did not settle.", result["text"])
+        self.assertIn("computer_inspect_window", result["text"])
+        self.assertNotIn("verify_state", result["text"])
 
     def test_discovery_finds_a_launcher_without_executing_it(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

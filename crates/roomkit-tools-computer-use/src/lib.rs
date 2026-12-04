@@ -2,7 +2,9 @@
 #![forbid(unsafe_code)]
 
 mod action;
-pub use action::{ComputerActInput, ComputerActResult, ComputerActTool, ComputerAction};
+pub use action::{
+    ComputerActInput, ComputerActResult, ComputerActTool, ComputerAction, ComputerDeliveryMode,
+};
 mod cua;
 mod types;
 

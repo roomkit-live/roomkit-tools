@@ -310,6 +310,7 @@
   "ComputerActInput": {
    "fields": [
     "action",
+    "delivery_mode",
     "window_id"
    ]
   },
@@ -351,6 +352,12 @@
      "y"
     ]
    }
+  },
+  "ComputerDeliveryMode": {
+   "values": [
+    "background",
+    "foreground"
+   ]
   },
   "ComputerInspectWindowInput": {
    "fields": [

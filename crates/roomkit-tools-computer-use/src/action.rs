@@ -12,8 +12,22 @@ use tokio_util::sync::CancellationToken;
 pub struct ComputerActInput {
     /// Window handle from this desktop.
     pub window_id: String,
+    /// Input delivery for this action. Background is the default. Foreground brings this window
+    /// forward for keyboard or pointer input. Omit for `set_window_frame`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delivery_mode: Option<ComputerDeliveryMode>,
     /// One input or change to the window frame.
     pub action: ComputerAction,
+}
+
+/// How the desktop delivers keyboard and pointer input to the selected window.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ComputerDeliveryMode {
+    /// Deliver input without bringing the window forward.
+    Background,
+    /// Bring the window forward and verify focus before delivering input.
+    Foreground,
 }
 
 /// Mouse coordinates are window-local screenshot pixels. Frame coordinates are desktop units.
@@ -98,7 +112,7 @@ impl ComputerActTool {
     pub fn definition() -> Definition {
         Definition::new::<ComputerActInput, ComputerActResult>(
             "computer_act",
-            "Operate a listed window. Send one click, click_element, drag, type_text, press_key or set_window_frame action. For click_element use the inspected row and exact name. Use the pixel bounds from the latest window screenshot for clicks and drags. The driver translates to the desktop. Inspect after input. If the expected change is missing, check the target and preceding steps before retrying.",
+            "Operate a listed window. Send one click, click_element, drag, type_text, press_key or set_window_frame action. For click_element use the inspected row and exact name. Use the pixel bounds from the latest window screenshot for clicks and drags. For Chromium address bars and text fields, set delivery_mode to foreground alongside window_id to focus the window for each key, text or pointer action. Inspect after input. If the expected change is missing, check the target and preceding steps before retrying.",
         )
     }
 
