@@ -77,6 +77,7 @@
     "ProcessWrite",
     "Read",
     "ReadTool",
+    "RunTests",
     "Shell",
     "ShellTool",
     "TaskStatus",
@@ -198,6 +199,7 @@
     "ProcessStop",
     "ProcessWrite",
     "Read",
+    "RunTests",
     "Shell",
     "TaskStatus",
     "ViewImage",
@@ -266,6 +268,9 @@
     "PlanList",
     "PlanRead",
     "PlanUpdate"
+  ],
+  "roomkit_tools.roomkit.run_tests": [
+    "RunTests"
   ],
   "roomkit_tools.roomkit.web": [
     "WebFetch",

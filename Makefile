@@ -63,12 +63,12 @@ hooks:
 # Opt in with Git read access to the pinned roomkit-rs revision.
 roomkit-check:
 	$(CARGO) fmt --manifest-path $(ROOMKIT_MANIFEST) --all -- --check
-	$(CARGO) clippy --manifest-path $(ROOMKIT_MANIFEST) --all-targets --all-features --locked -- -D warnings
-	$(CARGO) test --manifest-path $(ROOMKIT_MANIFEST) --all-features --locked
+	$(CARGO) clippy --manifest-path $(ROOMKIT_MANIFEST) --workspace --all-targets --all-features --locked -- -D warnings
+	$(CARGO) test --manifest-path $(ROOMKIT_MANIFEST) --workspace --all-features --locked
 	$(MAKE) --no-print-directory api-adapter-check
 
 roomkit-msrv:
-	$(CARGO) +$(MSRV) check --manifest-path $(ROOMKIT_MANIFEST) --all-targets --all-features --locked
+	$(CARGO) +$(MSRV) check --manifest-path $(ROOMKIT_MANIFEST) --workspace --all-targets --all-features --locked
 
 # One public API in Python and in Rust (CONTRIBUTING.md). The snapshots of the
 # Python packages are rewritten from freshly built wheels, and the Python tests

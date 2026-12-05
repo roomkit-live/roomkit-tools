@@ -12,6 +12,7 @@ publish = false
 # Optional integration workspace. Pin the same engine revision as consuming
 # hosts so this adapter works from Git without a sibling engine checkout.
 [workspace]
+members = ["coding-agent"]
 resolver = "3"
 
 [features]

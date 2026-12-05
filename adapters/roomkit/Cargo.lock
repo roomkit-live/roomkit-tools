@@ -1471,6 +1471,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "roomkit-tools-coding-agent"
+version = "0.2.0"
+dependencies = [
+ "roomkit",
+ "roomkit-ai",
+ "roomkit-tools-computer-use",
+ "roomkit-tools-memory",
+ "roomkit-tools-plans",
+ "roomkit-tools-process",
+ "roomkit-tools-roomkit",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "roomkit-tools-computer-use"
 version = "0.2.0"
 dependencies = [

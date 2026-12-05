@@ -6,6 +6,13 @@ part of an existing published preview.
 
 ## Unreleased
 
+- `RunTests` is available to Rust and Python RoomKit hosts. It runs one
+  executable with literal arguments, reports the runner's exit status and
+  keeps a bounded tail of each output stream.
+- The Rust coding-agent integration owns the tools for executor workers,
+  conversations, plan modes and memory recall previously defined by RoomKit
+  Code. Hosts supply their own application services.
+
 - `code_outline` supports TypeScript and TSX source and declaration files.
 
 - Added desktop window listing and inspection tools backed by Cua Driver.

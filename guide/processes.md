@@ -455,3 +455,9 @@ owner-scoped model tool contracts. Use bounded `read()` pages when a view is ope
 and drop the watch receiver when the view disconnects.
 
 [Documentation index](README.md) · [Project overview](../README.md)
+
+## Test runner for RoomKit agents
+
+Select `RunTests` with the same configured shell as the agent. The model calls `run_tests` with an executable in `program`, a list of literal arguments in `args`, and optionally `cwd` and `timeout_ms`. For example, `{"program":"npx","args":["vitest","run"]}` executes Vitest directly.
+
+The result includes the process exit code, duration and a verdict of `passed`, `failed`, `timed_out` or `running`. A running result carries the process ID when the host moves a command to the background. The model receives the last 15 lines of each stream and any available archive IDs. The host can inspect both captured streams in structured content.

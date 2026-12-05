@@ -421,6 +421,11 @@
     "definition": ["staticmethod"],
     "read": ["async def", "path", "*", "offset=1", "limit=None"]
   },
+  "roomkit_tools.RunTests": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
   "roomkit_tools.Shell": {
     "__init__": ["def", "tool"],
     "definition": ["property"],

@@ -48,9 +48,11 @@ pub use image::ViewImage;
 mod ends;
 mod output;
 mod process;
+mod run_tests;
 pub use ask::ask_user_handler;
 pub use ends::notify_job_ends;
 pub use output::{OutputForget, OutputRead, Shell};
+pub use run_tests::RunTests;
 
 pub use process::{ProcessRead, ProcessStart, ProcessStatus, ProcessStop, ProcessWrite};
 

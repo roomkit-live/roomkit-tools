@@ -27,6 +27,7 @@ from .images import Ocr, ViewImage
 from .memory import Memory
 from .mutations import Edit, Patch, Write
 from .plans import PlanCreate, PlanDelete, PlanList, PlanRead, PlanUpdate
+from .run_tests import RunTests
 from .web import WebFetch, WebSearch
 
 __all__ = [
@@ -62,6 +63,7 @@ __all__ = [
     "ProcessStop",
     "ProcessWrite",
     "Read",
+    "RunTests",
     "Shell",
     "TaskStatus",
     "ViewImage",

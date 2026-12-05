@@ -1,8 +1,8 @@
 {
  "rustdoc": "1.99.1 (58cf8f9c3 2026-10-13)",
  "counts": {
-  "items": 36,
-  "methods": 33,
+  "items": 37,
+  "methods": 34,
   "associated_constants": 0,
   "trait_methods": 0,
   "fields": 0,
@@ -780,6 +780,34 @@
        {
         "name": "tool",
         "type": "ReadTool"
+       }
+      ],
+      "returns": "Self",
+      "where": null
+     }
+    ],
+    "constants": [],
+    "impls": [
+     "Clone",
+     "Debug",
+     "Tool"
+    ],
+    "fields": []
+   },
+   {
+    "path": "roomkit_tools_roomkit::RunTests",
+    "kind": "struct",
+    "decl": "pub struct RunTests();",
+    "non_exhaustive": false,
+    "methods": [
+     {
+      "name": "new",
+      "async": false,
+      "receiver": null,
+      "params": [
+       {
+        "name": "tool",
+        "type": "ShellTool"
        }
       ],
       "returns": "Self",
