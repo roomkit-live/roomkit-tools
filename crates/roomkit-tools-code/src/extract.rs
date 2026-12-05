@@ -184,10 +184,6 @@ fn definition(
             SymbolKind::Method
         }
         "interface_declaration" => SymbolKind::Interface,
-        "class_declaration" | "abstract_class_declaration" => SymbolKind::Class,
-        "enum_declaration" => SymbolKind::Enum,
-        "type_alias_declaration" => SymbolKind::TypeAlias,
-        "internal_module" => SymbolKind::Module,
         "function_item" | "function_signature_item" | "function_definition" => {
             if parent.is_some_and(|(_, kind)| {
                 matches!(
@@ -200,13 +196,15 @@ fn definition(
                 SymbolKind::Function
             }
         }
-        "class_definition" => SymbolKind::Class,
+        "class_declaration" | "abstract_class_declaration" | "class_definition" => {
+            SymbolKind::Class
+        }
         "struct_item" => SymbolKind::Struct,
-        "enum_item" => SymbolKind::Enum,
+        "enum_declaration" | "enum_item" => SymbolKind::Enum,
         "trait_item" => SymbolKind::Trait,
         "impl_item" => SymbolKind::Impl,
-        "mod_item" => SymbolKind::Module,
-        "type_item" => SymbolKind::TypeAlias,
+        "internal_module" | "mod_item" => SymbolKind::Module,
+        "type_alias_declaration" | "type_item" => SymbolKind::TypeAlias,
         _ => return Ok(None),
     };
     let name_node = node.child_by_field_name(if kind == SymbolKind::Impl {
