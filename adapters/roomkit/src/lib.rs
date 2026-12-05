@@ -48,9 +48,11 @@ pub use image::ViewImage;
 mod ends;
 mod output;
 mod process;
+mod run_tests;
 pub use ask::ask_user_handler;
 pub use ends::notify_job_ends;
 pub use output::{OutputForget, OutputRead, Shell};
+pub use run_tests::RunTests;
 
 pub use process::{ProcessRead, ProcessStart, ProcessStatus, ProcessStop, ProcessWrite};
 
@@ -121,7 +123,7 @@ adapter!(
 );
 
 adapter!(
-    /// Analyze Rust or Python syntax without executing code or following imports.
+    /// Analyze Rust, Python, TypeScript or TSX syntax without executing code or following imports.
     CodeOutline, CodeOutlineTool, outline, "code_outline"
 );
 

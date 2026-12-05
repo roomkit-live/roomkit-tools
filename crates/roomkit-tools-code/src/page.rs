@@ -25,6 +25,12 @@ pub(crate) fn render(
     let count = input
         .limit
         .map_or(limits.max_symbols, |n| n.get().min(limits.max_symbols));
+    let label = match language {
+        CodeLanguage::Rust => "Rust",
+        CodeLanguage::Python => "Python",
+        CodeLanguage::Typescript => "TypeScript",
+        CodeLanguage::Tsx => "TSX",
+    };
     let mut output = Output::new(
         CodeOutlinePage {
             path,
@@ -37,9 +43,9 @@ pub(crate) fn render(
             next_offset: None,
         },
         if source.syntax_errors {
-            format!("{language:?} outline; syntax_errors=true\n")
+            format!("{label} outline; syntax_errors=true\n")
         } else {
-            format!("{language:?} outline\n")
+            format!("{label} outline\n")
         },
     );
     for Outlined { symbol, line } in source.symbols.into_iter().skip(offset - 1) {

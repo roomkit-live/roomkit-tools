@@ -60,7 +60,7 @@ their own, without RoomKit or a model.
 | Capability | Model-facing tools | Guide |
 | --- | --- | --- |
 | Files | `read`, `list`, `glob`, `grep`, `write`, `edit`, `diff`, `patch` | [Filesystem](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/filesystem.md) |
-| Code structure | `code_outline` for Rust and Python | [Code](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/code.md) |
+| Code structure | `code_outline` for Rust, Python and TypeScript | [Code](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/code.md) |
 | Commands | `shell` | [Processes](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/processes.md) |
 | Persistent processes | `process_start`, `process_status`, `process_read`, `process_write`, `process_stop` | [Processes](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/processes.md) |
 | Output archives | `output_read`, `output_forget` | [Processes](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/processes.md#optional-command-output-retention) |

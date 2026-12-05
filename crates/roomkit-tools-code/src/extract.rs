@@ -82,6 +82,8 @@ pub(crate) fn outline(
     let mut parser = Parser::new();
     let grammar = match language {
         CodeLanguage::Rust => tree_sitter_rust::LANGUAGE.into(),
+        CodeLanguage::Typescript => tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
+        CodeLanguage::Tsx => tree_sitter_typescript::LANGUAGE_TSX.into(),
         CodeLanguage::Python => tree_sitter_python::LANGUAGE.into(),
     };
     parser
@@ -166,7 +168,22 @@ fn definition(
     index: usize,
     limits: CodeOutlineLimits,
 ) -> Result<Option<Outlined>, ToolError> {
+    let callable = node.child_by_field_name("value").filter(|value| {
+        node.kind() == "variable_declarator"
+            && matches!(
+                value.kind(),
+                "arrow_function" | "function_expression" | "generator_function"
+            )
+    });
     let kind = match node.kind() {
+        "variable_declarator" if callable.is_some() => SymbolKind::Function,
+        "function_declaration" | "function_signature" | "generator_function_declaration" => {
+            SymbolKind::Function
+        }
+        "method_definition" | "method_signature" | "abstract_method_signature" => {
+            SymbolKind::Method
+        }
+        "interface_declaration" => SymbolKind::Interface,
         "function_item" | "function_signature_item" | "function_definition" => {
             if parent.is_some_and(|(_, kind)| {
                 matches!(
@@ -179,13 +196,15 @@ fn definition(
                 SymbolKind::Function
             }
         }
-        "class_definition" => SymbolKind::Class,
+        "class_declaration" | "abstract_class_declaration" | "class_definition" => {
+            SymbolKind::Class
+        }
         "struct_item" => SymbolKind::Struct,
-        "enum_item" => SymbolKind::Enum,
+        "enum_declaration" | "enum_item" => SymbolKind::Enum,
         "trait_item" => SymbolKind::Trait,
         "impl_item" => SymbolKind::Impl,
-        "mod_item" => SymbolKind::Module,
-        "type_item" => SymbolKind::TypeAlias,
+        "internal_module" | "mod_item" => SymbolKind::Module,
+        "type_alias_declaration" | "type_item" => SymbolKind::TypeAlias,
         _ => return Ok(None),
     };
     let name_node = node.child_by_field_name(if kind == SymbolKind::Impl {
@@ -202,8 +221,17 @@ fn definition(
             "definition name exceeds max_signature_bytes".into(),
         ));
     }
-    let start = header_start(node);
-    let header_end = node
+    let declaration = node
+        .parent()
+        .filter(|p| {
+            callable.is_some()
+                && matches!(p.kind(), "lexical_declaration" | "variable_declaration")
+                && p.named_child_count() == 1
+        })
+        .unwrap_or(node);
+    let start = header_start(declaration);
+    let header_end = callable
+        .unwrap_or(node)
         .child_by_field_name("body")
         .map_or(node.end_byte(), |body| body.start_byte());
     let header = slice(text, start.start_byte(), header_end)?.trim_end();
@@ -227,14 +255,15 @@ fn definition(
     Ok(Some(Outlined { symbol, line }))
 }
 
-/// Where a definition's header starts: its Python decorators, or the Rust
-/// attributes written right before it.
-fn header_start(node: Node<'_>) -> Node<'_> {
-    if let Some(parent) = node
-        .parent()
-        .filter(|parent| parent.kind() == "decorated_definition")
-    {
-        return parent;
+/// Include the decorators, declaration modifiers and attributes that introduce the item.
+fn header_start(mut node: Node<'_>) -> Node<'_> {
+    while let Some(parent) = node.parent().filter(|parent| {
+        matches!(
+            parent.kind(),
+            "decorated_definition" | "export_statement" | "ambient_declaration"
+        )
+    }) {
+        node = parent;
     }
     preceding(node, |n| n.kind() == "attribute_item")
 }

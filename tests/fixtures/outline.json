@@ -1,5 +1,9 @@
 {
   "files": {
+    "module.mts": "export interface Shape {\n  area(): number\n}\nexport type Unit = number;\nexport enum Axis { X, Y }\nexport class Square implements Shape {\n  area(): number { return 4; }\n}\nexport const twice = (n: number): number => n * 2;\nexport function size(s: Shape) { return s.area(); }\n",
+    "view.tsx": "export const Label = ({text}: {text: string}) => (\n  <span>{text}</span>\n);\n",
+    "index.d.ts": "export declare function build(n: number): number;\n",
+    "common.cts": "const noop = function () {};\n",
     "service.py": "# def pretend(): pass\nclass ShippingService:\n    @staticmethod\n    def calculate_fee(subtotal: int) -> int:\n        \"\"\"A class Fake: in a string is not a definition.\"\"\"\n        return 0 if subtotal >= 50 else 5\n\n    async def estimate(self, address):\n        def local():\n            return address\n        return local()\n\ndef helper():\n    pass\n",
     "service.rs": "// fn pretend() {}\nmod missing;\n#[derive(Debug)]\npub struct Service { value: u64 }\npub enum Kind { Standard, Express }\npub trait Shipping {\n    fn fee(&self, subtotal: u64) -> u64;\n}\nimpl Shipping for Service {\n    fn fee(&self, subtotal: u64) -> u64 {\n        fn inner() {}\n        if subtotal >= 50 { 0 } else { 5 }\n    }\n}\nmod nested { pub fn run() {} }\ntype Cost = u64;\n",
     "unicode.py": "\ufeffclass Café:\r\n    def coût(self, quantité: int = 42) -> int:\r\n        return quantité\r\n",
@@ -10,6 +14,10 @@
     "binary.rs": "fn example() {}\u0000"
   },
   "cases": [
+    {"name": "typescript_structure", "input": {"path": "module.mts"}, "expect": {"/data/syntax_errors": false, "/data/language": "typescript", "/data/total_symbols": 8, "/data/symbols/0/kind": "interface", "/data/symbols/1/kind": "method", "/data/symbols/1/parent": 1, "/data/symbols/2/kind": "type_alias", "/data/symbols/3/kind": "enum", "/data/symbols/4/kind": "class", "/data/symbols/5/parent": 5, "/data/symbols/6/name": "twice", "/data/symbols/6/signature": "export const twice = (n: number): number =>", "/data/symbols/7/name": "size"}},
+    {"name": "tsx_component", "input": {"path": "view.tsx"}, "expect": {"/data/syntax_errors": false, "/data/language": "tsx", "/data/total_symbols": 1, "/data/symbols/0/name": "Label", "/data/symbols/0/start_line": 1, "/data/symbols/0/end_line": 3, "/data/symbols/0/signature": "export const Label = ({text}: {text: string}) =>"}},
+    {"name": "typescript_declaration", "input": {"path": "index.d.ts"}, "expect": {"/data/syntax_errors": false, "/data/language": "typescript", "/data/symbols/0/name": "build", "/data/symbols/0/signature": "export declare function build(n: number): number;"}},
+    {"name": "commonjs_typescript", "input": {"path": "common.cts"}, "expect": {"/data/syntax_errors": false, "/data/language": "typescript", "/data/symbols/0/name": "noop"}},
     {"name": "python_structure", "input": {"path": "service.py"}, "expect": {"/data/language": "python", "/data/total_symbols": 5, "/data/syntax_errors": false, "/data/symbols/0/name": "ShippingService", "/data/symbols/1/kind": "method", "/data/symbols/1/start_line": 3, "/data/symbols/1/end_line": 6, "/data/symbols/1/parent": 1, "/data/symbols/3/name": "local", "/data/symbols/3/kind": "function", "/data/symbols/3/parent": 3, "/data/symbols/4/parent": null}},
     {"name": "rust_structure", "input": {"path": "service.rs"}, "expect": {"/data/language": "rust", "/data/syntax_errors": false, "/data/total_symbols": 11, "/data/symbols/0/kind": "module", "/data/symbols/1/start_line": 3, "/data/symbols/4/kind": "method", "/data/symbols/4/parent": 4, "/data/symbols/5/kind": "impl", "/data/symbols/5/name": "Service", "/data/symbols/6/parent": 6, "/data/symbols/7/kind": "function", "/data/symbols/9/parent": 9, "/data/symbols/10/kind": "type_alias"}},
     {"name": "unicode_crlf_bom", "input": {"path": "unicode.py"}, "expect": {"/data/syntax_errors": false, "/data/symbols/0/name": "Café", "/data/symbols/1/name": "coût", "/data/symbols/1/start_line": 2, "/data/symbols/1/end_line": 3}},

@@ -17,7 +17,7 @@ distinguishes development builds from available previews.
 | Guide | Topics |
 | --- | --- |
 | [Filesystem](filesystem.md) | Reading, discovery, revisions, writes, exact edits and structured patches |
-| [Source outlines](code.md) | Rust/Python symbols, signatures, ranges and parsing limits |
+| [Source outlines](code.md) | Rust, Python and TypeScript symbols, signatures, ranges and parsing limits |
 | [Processes and archives](processes.md) | Shell, persistent stdin/stdout, deadlines, logs and cleanup |
 | [Web](web.md) | Fetching, origin policy, search providers, citations and budgets |
 | [Images](images.md) | Supported formats, preview preparation and multimodal results |

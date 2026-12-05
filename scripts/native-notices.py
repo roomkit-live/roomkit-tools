@@ -52,6 +52,10 @@ DISTRIBUTIONS = {
         # repository at the release tag each crate is built from (jni-rs
         # v0.22.4, jni-sys v0.4.1-macros, rustls-platform-verifier v/0.7.1).
         upstream_files={
+            # tree-sitter-typescript 0.23.2, upstream f975a621 (crate VCS metadata).
+            "tree-sitter-typescript-0.23.2": (
+                f"{BASE_UPSTREAM}/tree-sitter-typescript-0.23.2-MIT.txt",
+            ),
             "jni-0.22.4": (
                 f"{BASE_UPSTREAM}/jni-0.22.4-APACHE.txt",
                 f"{BASE_UPSTREAM}/jni-0.22.4-MIT.txt",

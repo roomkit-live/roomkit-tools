@@ -8,7 +8,7 @@ from ._adapter import _ToolAdapter
 
 
 class CodeOutline(_ToolAdapter[CodeOutlineTool]):
-    """Select Rust/Python syntax outlines in RoomKit's tools list.
+    """Select Rust, Python and TypeScript syntax outlines in RoomKit's tools list.
 
     Takes a built tool: ``CodeOutline(await CodeOutlineTool.create(root))``.
     """
