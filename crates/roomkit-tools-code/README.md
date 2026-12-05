@@ -1,13 +1,13 @@
 # roomkit-tools-code
 
 The `code_outline` tool: a bounded outline of the classes, functions and
-methods of a Rust or Python file, with line ranges an agent can then read.
+methods of a Rust, Python, TypeScript or TSX file, with line ranges an agent can then read.
 Tree-sitter parses the source without executing it; this is not type
 resolution, macro expansion or an LSP server.
 
 ## Features
 
-None. The Rust and Python grammars are always included.
+None. The Rust, Python, TypeScript and TSX grammars are always included.
 
 ## Example
 

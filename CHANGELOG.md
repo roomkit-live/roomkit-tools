@@ -6,6 +6,8 @@ part of an existing published preview.
 
 ## Unreleased
 
+- `code_outline` supports TypeScript and TSX source and declaration files.
+
 - Added desktop window listing and inspection tools backed by Cua Driver.
   Window inspection returns accessibility text and can include a screenshot.
 

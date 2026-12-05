@@ -1,4 +1,4 @@
-"""Independent Rust/Python syntax outlines; all parsing takes place in Rust."""
+"""Independent Rust, Python and TypeScript syntax outlines; all parsing takes place in Rust."""
 
 from __future__ import annotations
 
@@ -81,7 +81,7 @@ class CodeOutlineTool:
         self,
         path: str | os.PathLike[str],
         *,
-        language: Literal["rust", "python"] | None = None,
+        language: Literal["rust", "python", "typescript", "tsx"] | None = None,
         offset: int = 1,
         limit: int | None = None,
         expected_revision: str | None = None,

@@ -1,6 +1,6 @@
 [package]
 name = "roomkit-tools-code"
-description = "Bounded Rust and Python source outlines for agents"
+description = "Bounded Rust, Python and TypeScript source outlines for agents"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -19,6 +19,7 @@ sha2.workspace = true
 tree-sitter.workspace = true
 tree-sitter-rust.workspace = true
 tree-sitter-python.workspace = true
+tree-sitter-typescript.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util", "macros", "rt", "sync", "time"] }
 tokio-util.workspace = true
 
