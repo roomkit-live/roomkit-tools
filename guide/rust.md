@@ -59,7 +59,7 @@ Run `cargo doc --workspace --no-deps --open` for field-level API documentation.
 | `roomkit-tools-core` | Definitions, schemas, structured output and errors; no I/O or async runtime |
 | `roomkit-tools-fs` | Text files, discovery, revisions, mutations, comparisons and structured patches |
 | `roomkit-tools-process` | Shell, persistent jobs, output stores, owner scopes and cleanup |
-| `roomkit-tools-code` | Tree-sitter outlines for Rust and Python |
+| `roomkit-tools-code` | Tree-sitter outlines for Rust, Python and TypeScript |
 | `roomkit-tools-image` | Local image decoding and bounded PNG previews |
 | `roomkit-tools-http` | Internal: the DNS-pinned transport, origin policy and body limits the web and search crates share |
 | `roomkit-tools-web` | Fetching HTTP text and HTML conversion |

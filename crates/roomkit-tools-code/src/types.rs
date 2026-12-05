@@ -11,6 +11,11 @@ pub enum CodeLanguage {
     Rust,
     /// Python (`.py`, `.pyi`).
     Python,
+    /// TypeScript (.ts, .mts, .cts, including declarations).
+    #[serde(rename = "typescript")]
+    TypeScript,
+    /// TypeScript with JSX (.tsx).
+    Tsx,
 }
 
 /// A page of a source file's outline.
@@ -19,7 +24,7 @@ pub enum CodeLanguage {
 pub struct CodeOutlineInput {
     /// File in the workspace.
     pub path: String,
-    /// Omit for .rs, .py and .pyi files. Set only to parse another file as Rust or Python.
+    /// Omit for .rs, .py, .pyi, .ts, .mts, .cts and .tsx files. Set to override the file extension.
     #[serde(default)]
     pub language: Option<CodeLanguage>,
     /// First symbol in source order (not a line).
@@ -106,11 +111,13 @@ pub enum SymbolKind {
     Function,
     /// A method in a class, trait or impl block.
     Method,
-    /// A Python class.
+    /// A TypeScript interface.
+    Interface,
+    /// A class.
     Class,
     /// A Rust struct.
     Struct,
-    /// A Rust enum, without enumerating individual variants.
+    /// An enum, without enumerating individual variants.
     Enum,
     /// A Rust trait.
     Trait,
@@ -118,7 +125,7 @@ pub enum SymbolKind {
     Impl,
     /// A Rust module declaration; external files are not followed.
     Module,
-    /// A Rust type alias.
+    /// A type alias.
     TypeAlias,
 }
 

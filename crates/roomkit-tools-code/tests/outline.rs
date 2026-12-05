@@ -315,7 +315,7 @@ async fn an_unsupported_file_and_a_directory_are_refused_for_what_they_are() {
     };
     assert_eq!(
         refusal("Makefile").await,
-        "code_outline reads .rs, .py and .pyi files; use read for Makefile"
+        "code_outline reads .rs, .py, .pyi, .ts, .mts, .cts and .tsx files; use read for Makefile"
     );
     assert_eq!(
         refusal("pkg").await,
@@ -324,7 +324,7 @@ async fn an_unsupported_file_and_a_directory_are_refused_for_what_they_are() {
     let schema = CodeOutlineTool::definition().input_schema;
     assert_eq!(
         schema["properties"]["language"]["description"],
-        "Omit for .rs, .py and .pyi files. Set only to parse another file as Rust or Python."
+        "Omit for .rs, .py, .pyi, .ts, .mts, .cts and .tsx files. Set to override the file extension."
     );
 }
 

@@ -1,7 +1,7 @@
 # Source outlines
 
 `roomkit-tools-code` provides `CodeOutlineTool` independently of filesystem,
-process, web, Python and RoomKit crates. It uses Tree-sitter with Rust and Python
+process, web, Python and RoomKit crates. It uses Tree-sitter with Rust, Python, TypeScript and TSX
 grammars to describe one UTF-8 file without running or importing its code.
 
 Inside an async function, with an existing workspace:
@@ -27,13 +27,13 @@ is `CodeOutline`. See `examples/outline_code.rs` for outline-to-read and
 with the [example provider configuration](../examples/README.md#use-a-live-model)
 for a model-driven run.
 
-The language is inferred from the resolved file's `.rs`, `.py` or `.pyi`
-extension, or selected explicitly with `language="rust"` / `"python"`. Without
+The language is inferred from the resolved file's `.rs`, `.py`, `.pyi`, `.ts`, `.mts`, `.cts` or `.tsx`
+extension, or selected explicitly with `language` (`rust`, `python`, `typescript` or `tsx`). Without
 `language`, another file is refused with
-`code_outline reads .rs, .py and .pyi files; use read for Makefile`, and a
+`code_outline reads .rs, .py, .pyi, .ts, .mts, .cts and .tsx files; use read for Makefile`, and a
 directory as no regular file, whatever its name. Rust
 outlines include functions, methods, structs, enums, traits, impls, modules and
-type aliases; Python includes classes, methods and nested functions. Signatures
+type aliases; Python includes classes, methods and nested functions. TypeScript includes named functions, variable-bound arrows and function expressions, classes, methods, interfaces, namespaces, enums and type aliases. TSX uses its own JSX-aware grammar. Signatures
 preserve source headers, including Rust attributes and Python decorators. Bodies,
 fields, enum variants, imports, assignments and macro expansions are not an
 inventory of symbols. No type resolution, compiler checking, import following,

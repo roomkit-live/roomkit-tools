@@ -1,4 +1,4 @@
-//! Syntax outlines for Rust and Python files, independent of any agent runtime.
+//! Syntax outlines for Rust, Python and TypeScript files, independent of any agent runtime.
 //!
 //! Tree-sitter parses bounded UTF-8 input without executing code. This is not
 //! type resolution, macro expansion, an LSP server or a persistent index.
@@ -86,7 +86,7 @@ impl CodeOutlineTool {
     pub fn definition() -> Definition {
         Definition::new::<CodeOutlineInput, CodeOutlinePage>(
             "code_outline",
-            "Outline a Rust or Python file: definitions with signatures, parents and inclusive line ranges. Read one with read(offset=start_line, limit=end_line-start_line+1). Check syntax_errors and signature_truncated. offset counts symbols, not lines; continue with next_offset and expected_revision. Syntax only: no types, imports or macros.",
+            "Outline a Rust, Python, TypeScript or TSX file: definitions with signatures, parents and inclusive line ranges. Read one with read(offset=start_line, limit=end_line-start_line+1). Check syntax_errors and signature_truncated. offset counts symbols, not lines; continue with next_offset and expected_revision. Syntax only: no types, imports or macros.",
         )
     }
 

@@ -106,13 +106,15 @@ async fn resolve(root: &WorkspaceRoot, input: &str) -> Result<PathBuf, ToolError
 
 /// The language of `path`'s extension. Another file is refused naming the
 /// path the model gave, `input`, for the model to read it instead: setting
-/// `language` would only parse it as Rust or Python.
+/// `language` would parse it using an explicitly selected grammar.
 fn infer_language(path: &Path, input: &str) -> Result<CodeLanguage, ToolError> {
     match path.extension().and_then(std::ffi::OsStr::to_str) {
+        Some("ts" | "mts" | "cts") => Ok(CodeLanguage::TypeScript),
+        Some("tsx") => Ok(CodeLanguage::Tsx),
         Some("rs") => Ok(CodeLanguage::Rust),
         Some("py" | "pyi") => Ok(CodeLanguage::Python),
         _ => Err(ToolError::UnsupportedResource(format!(
-            "code_outline reads .rs, .py and .pyi files; use read for {input}"
+            "code_outline reads .rs, .py, .pyi, .ts, .mts, .cts and .tsx files; use read for {input}"
         ))),
     }
 }

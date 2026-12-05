@@ -121,7 +121,7 @@ adapter!(
 );
 
 adapter!(
-    /// Analyze Rust or Python syntax without executing code or following imports.
+    /// Analyze Rust, Python, TypeScript or TSX syntax without executing code or following imports.
     CodeOutline, CodeOutlineTool, outline, "code_outline"
 );
 
