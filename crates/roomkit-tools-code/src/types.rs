@@ -12,8 +12,7 @@ pub enum CodeLanguage {
     /// Python (`.py`, `.pyi`).
     Python,
     /// TypeScript (.ts, .mts, .cts, including declarations).
-    #[serde(rename = "typescript")]
-    TypeScript,
+    Typescript,
     /// TypeScript with JSX (.tsx).
     Tsx,
 }

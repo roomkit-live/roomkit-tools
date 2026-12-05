@@ -82,7 +82,7 @@ pub(crate) fn outline(
     let mut parser = Parser::new();
     let grammar = match language {
         CodeLanguage::Rust => tree_sitter_rust::LANGUAGE.into(),
-        CodeLanguage::TypeScript => tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
+        CodeLanguage::Typescript => tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
         CodeLanguage::Tsx => tree_sitter_typescript::LANGUAGE_TSX.into(),
         CodeLanguage::Python => tree_sitter_python::LANGUAGE.into(),
     };

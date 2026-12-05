@@ -109,7 +109,7 @@ async fn resolve(root: &WorkspaceRoot, input: &str) -> Result<PathBuf, ToolError
 /// `language` would parse it using an explicitly selected grammar.
 fn infer_language(path: &Path, input: &str) -> Result<CodeLanguage, ToolError> {
     match path.extension().and_then(std::ffi::OsStr::to_str) {
-        Some("ts" | "mts" | "cts") => Ok(CodeLanguage::TypeScript),
+        Some("ts" | "mts" | "cts") => Ok(CodeLanguage::Typescript),
         Some("tsx") => Ok(CodeLanguage::Tsx),
         Some("rs") => Ok(CodeLanguage::Rust),
         Some("py" | "pyi") => Ok(CodeLanguage::Python),
