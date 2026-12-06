@@ -13,8 +13,8 @@ roomkit-tools-process = { path = "../../../crates/roomkit-tools-process" }
 roomkit-tools-memory = { path = "../../../crates/roomkit-tools-memory" }
 roomkit-tools-computer-use = { path = "../../../crates/roomkit-tools-computer-use" }
 roomkit-tools-plans = { path = "../../../crates/roomkit-tools-plans" }
-roomkit = { version = "0.3.0", git = "https://github.com/roomkit-live/roomkit-rs", rev = "6eb59bdc1edfbe72f92d74f0ded3fbe0c517c22b" }
-roomkit-ai = { version = "0.3.0", git = "https://github.com/roomkit-live/roomkit-rs", rev = "6eb59bdc1edfbe72f92d74f0ded3fbe0c517c22b" }
+roomkit = { version = "0.3.0", git = "https://github.com/roomkit-live/roomkit-rs", rev = "04df0c5de1b9893243a9501748d503918bcb132e" }
+roomkit-ai = { version = "0.3.0", git = "https://github.com/roomkit-live/roomkit-rs", rev = "04df0c5de1b9893243a9501748d503918bcb132e" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tempfile = "3"
