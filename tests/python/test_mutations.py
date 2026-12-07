@@ -67,7 +67,7 @@ class MutationTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_scoped_workspace_applies_to_read_and_mutation_tools(self) -> None:
         with tempfile.TemporaryDirectory() as extra:
-            root = str(Path(extra).resolve())
+            root = str(await asyncio.to_thread(Path(extra).resolve))
             private = self.root.resolve() / "private"
             private.mkdir()
             scoped = self.workspace.scoped([(root, extra)], [str(private)])
