@@ -104,7 +104,7 @@ impl WorkspaceRoot {
         if (!self.extra.is_empty() || !self.excluded.is_empty())
             && let ToolError::AccessRefused(reason) = &error
         {
-            return ToolError::AccessRefused(format!("{reason}: {path:?}"));
+            return ToolError::AccessRefused(format!("{reason}: {}", path.display()));
         }
         error
     }
