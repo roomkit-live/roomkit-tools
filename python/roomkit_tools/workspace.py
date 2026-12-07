@@ -34,7 +34,7 @@ class Workspace(os.PathLike[str]):
         """Share the mutation lock with additional (canonical, accepted) roots.
 
         Both paths in each pair are absolute and chosen by the host. Exclusions
-        apply to the primary root. An explicit extra root can grant access to a
+        apply to protected directories at or below each root. An explicit extra root can grant access to a
         single directory beneath an excluded tree.
         """
         result = copy.copy(self)

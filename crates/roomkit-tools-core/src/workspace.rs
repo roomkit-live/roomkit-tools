@@ -45,8 +45,8 @@ impl WorkspaceRoot {
         }
     }
 
-    /// Add host-authorized absolute roots to this scope. Exclusions apply to the
-    /// primary root. An explicit extra root may grant a private subdirectory
+    /// Add host-authorized absolute roots to this scope. Each root excludes protected
+    /// directories at or below it. An explicit extra root may grant a private subdirectory
     /// of an excluded tree without granting access to its siblings.
     #[must_use]
     pub fn scoped(&self, roots: &[(PathBuf, PathBuf)], excluded: &[PathBuf]) -> Self {
@@ -55,7 +55,12 @@ impl WorkspaceRoot {
             alias: self.alias.clone(),
             extra: roots
                 .iter()
-                .map(|(path, given)| Self::new(path.clone(), given))
+                .map(|(path, given)| {
+                    let mut root = Self::new(path.clone(), given);
+                    root.excluded
+                        .extend(excluded.iter().filter(|dir| dir.starts_with(path)).cloned());
+                    root
+                })
                 .collect(),
             excluded: excluded.to_vec(),
         }
@@ -64,7 +69,8 @@ impl WorkspaceRoot {
     fn selected(&self, path: &Path) -> &Self {
         self.extra
             .iter()
-            .find(|root| root.below_root(path).is_ok())
+            .filter(|root| root.below_root(path).is_ok())
+            .max_by_key(|root| root.canonical.components().count())
             .unwrap_or(self)
     }
 
@@ -320,6 +326,37 @@ mod tests {
             );
         }
         assert!(root.join("/work/root/a").is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_broad_grant_preserves_private_subtrees_and_the_most_specific_grant_wins() {
+        let root = WorkspaceRoot::new("/work".into(), Path::new("/work"));
+        let scratch = Path::new("/private/tmp/app/one");
+        for reverse in [false, true] {
+            let mut grants = [
+                ("/private/tmp".into(), "/tmp".into()),
+                (scratch.into(), "/tmp/app/one".into()),
+            ];
+            if reverse {
+                grants.reverse();
+            }
+            let scope = root.scoped(&grants, &["/private/tmp/app".into()]);
+            assert_eq!(
+                scope.join("/tmp/app/one/note").unwrap(),
+                scratch.join("note")
+            );
+            assert!(scope.join("/tmp/elsewhere").is_ok());
+            assert!(scope.join("/tmp/app/two").is_err());
+            assert!(scope.relative(Path::new("/private/tmp/app/two")).is_err());
+            assert!(
+                scope
+                    .resolve(Path::new("/private/tmp/link"), "read", |_| {
+                        Ok("/private/tmp/app/two".into())
+                    })
+                    .is_err()
+            );
+        }
     }
 
     /// A fake filesystem: `/work/root` holds `sub`, a file `sub/a.txt`,
