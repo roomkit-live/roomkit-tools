@@ -6,6 +6,10 @@ part of an existing published preview.
 
 ## Unreleased
 
+- `Workspace.scoped(roots, excluded)` adds directories the tools may use and keeps
+  others private. It applies to the tools that read, search, edit or outline
+  files, and to `view_image`, `ocr` and `pdf_read`; the reading tools also have a
+  `scoped` of their own.
 - `pdf_read` reads a local PDF page by page: its text, with the rows of tables
   kept together, its page count, title, author and dates. Given an OCR backend
   (`PdfReadTool.create(root, ocr_backend=...)`), it also recognizes the pages

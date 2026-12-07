@@ -331,7 +331,8 @@ rooted_binding!(
     ViewImageOptions,
     ViewImageInput,
     call,
-    view
+    view,
+    scoped
 );
 rooted_binding!(
     PythonCodeOutlineTool,

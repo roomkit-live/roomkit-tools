@@ -1,6 +1,8 @@
 """PDF pages, document information and recognition by a host's backend."""
 
 import asyncio
+import shutil
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -9,11 +11,14 @@ from roomkit_tools import (
     DecodedImage,
     InvalidInputError,
     LimitExceededError,
+    OcrTool,
     PdfReadTool,
     ToolIOError,
     UnsupportedResourceError,
+    ViewImageTool,
+    Workspace,
 )
-from test_ocr import Backend, block
+from test_ocr import IMAGES, Backend, block
 
 # Text, a table, a scan, a blank page, and a scan with a stamp.
 DOCUMENTS = Path(__file__).resolve().parents[2] / "crates/roomkit-tools-pdf/tests/fixtures"
@@ -22,6 +27,47 @@ TABLE = "Item\tQuantity\tPrice\nNotebook\t2\t20.00\nPencil\t1\t10.00"
 
 def sources(result):
     return [(page["number"], page["source"]) for page in result["data"]["pages"]]
+
+
+class ScopeTests(unittest.IsolatedAsyncioTestCase):
+    """The tools that read images and PDFs, in the scope of a Workspace."""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        tree = Path(directory.name).resolve()
+        self.project, self.extra = tree / "project", tree / "extra"
+        self.private = self.project / "private"
+        for directory in (self.project, self.extra, self.private):
+            directory.mkdir()
+            shutil.copy(IMAGES / "page.png", directory)
+            shutil.copy(DOCUMENTS / "report.pdf", directory / "page.pdf")
+
+    async def test_a_scoped_workspace_applies_to_images_and_pdfs(self):
+        roots, excluded = [(str(self.extra), str(self.extra))], [str(self.private)]
+        workspace = Workspace(self.project)
+        backend = Backend([block("text")])
+        for create, options, name in [
+            (ViewImageTool.create, {}, "page.png"),
+            (OcrTool.create, {"backend": backend}, "page.png"),
+            (PdfReadTool.create, {"ocr_backend": backend}, "page.pdf"),
+        ]:
+            plain = await create(workspace, **options)
+            added, secret = str(self.extra / name), str(self.private / name)
+            await plain.call({"path": secret})
+            with self.assertRaises(AccessRefusedError):
+                await plain.call({"path": added})
+            for tool in (
+                await create(workspace.scoped(roots, excluded), **options),
+                plain.scoped(roots, excluded),
+            ):
+                with self.subTest(tool=type(tool).__name__):
+                    for path in (name, added):
+                        result = await tool.call({"path": path})
+                        self.assertEqual(result["data"]["path"], path)
+                    for path in (f"private/{name}", secret):
+                        with self.assertRaises(AccessRefusedError):
+                            await tool.call({"path": path})
 
 
 class PdfReadTests(unittest.IsolatedAsyncioTestCase):

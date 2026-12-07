@@ -12,7 +12,13 @@ pub use types::{OcrBlock, OcrIdentity, OcrInput, OcrLimits, OcrPoint, OcrResult}
 #[doc(hidden)]
 pub use workspace::{OcrPage, OcrWorkspace};
 
-use std::{fmt::Debug, future::Future, path::Path, pin::Pin, sync::Arc};
+use std::{
+    fmt::Debug,
+    future::Future,
+    path::{Path, PathBuf},
+    pin::Pin,
+    sync::Arc,
+};
 
 use roomkit_tools_core::{Definition, Output, ToolError};
 pub use roomkit_tools_image::DecodedImage;
@@ -61,6 +67,16 @@ impl OcrTool {
             workspace: OcrWorkspace::new(root, &backend.identity()).await?,
             backend,
         })
+    }
+
+    /// Use a host-authorized path scope, keeping the limits and sharing the slot.
+    /// Each entry pairs a host-canonicalized absolute directory with its accepted
+    /// spelling. Excluded absolute directories are private at or below each root.
+    #[must_use]
+    pub fn scoped(&self, roots: &[(PathBuf, PathBuf)], excluded: &[PathBuf]) -> Self {
+        let mut next = self.clone();
+        next.workspace = self.workspace.scoped(roots, excluded);
+        next
     }
 
     /// Set host bounds. These do not constitute a process-wide native heap quota.

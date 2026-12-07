@@ -10,6 +10,7 @@ from typing import Any, Self
 from . import _native
 from .image import DecodedImage
 from .ocr import OcrBackend
+from .workspace import Workspace
 
 
 class PdfReadTool:
@@ -61,7 +62,14 @@ class PdfReadTool:
             )
         finally:
             token.cancel()
-        return cls(native, ocr_backend)
+        tool = cls(native, ocr_backend)
+        if isinstance(root, Workspace):
+            return tool.scoped(root._roots, root._excluded)
+        return tool
+
+    def scoped(self, roots: list[tuple[str, str]], excluded: list[str]) -> Self:
+        """Keep this tool's limits with host-authorized (canonical, accepted) roots."""
+        return type(self)(self._native.scoped(roots, excluded), self._ocr_backend)
 
     @staticmethod
     def definition() -> dict[str, Any]:

@@ -47,6 +47,14 @@ impl PdfWorkspace {
         })
     }
 
+    /// The same workspace, its slots shared, with another path scope; see [`crate::PdfReadTool::scoped`].
+    #[must_use]
+    pub fn scoped(&self, roots: &[(PathBuf, PathBuf)], excluded: &[PathBuf]) -> Self {
+        let mut next = self.clone();
+        next.root = self.root.scoped(roots, excluded);
+        next
+    }
+
     /// Ask for the recognition of pages, by a backend of this identity.
     ///
     /// # Errors

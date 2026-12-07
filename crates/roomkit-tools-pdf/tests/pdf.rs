@@ -536,3 +536,42 @@ async fn cancellation_and_the_deadline_end_a_recognition_and_free_its_slot() {
         assert!(first.is_ok() && second.is_ok());
     }
 }
+
+/// A project whose `private` directory is excluded, but for `private/shared`,
+/// and another directory the host adds.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_scope_adds_directories_and_keeps_excluded_ones_private() {
+    let tree = tempfile::tempdir().unwrap();
+    let tree = tree.path().canonicalize().unwrap();
+    let [project, extra] = ["project", "extra"].map(|name| tree.join(name));
+    let private = project.join("private");
+    let shared = private.join("shared");
+    for directory in [&project, &extra, &private, &shared] {
+        std::fs::create_dir(directory).unwrap();
+        std::fs::copy(fixtures().join("report.pdf"), directory.join("report.pdf")).unwrap();
+    }
+    std::os::unix::fs::symlink(&private, project.join("link")).unwrap();
+    let tool = PdfReadTool::new(&project).await.unwrap();
+    let roots = [&extra, &shared].map(|root| (root.clone(), root.clone()));
+    let scoped = tool.scoped(&roots, std::slice::from_ref(&private));
+    let spelled = |path: &Path| path.to_str().unwrap().to_owned();
+    let [added, granted, secret] =
+        [&extra, &shared, &private].map(|root| spelled(&root.join("report.pdf")));
+    for path in ["report.pdf", &added, &granted] {
+        let result = read(&scoped, PdfReadInput::new(path)).await.unwrap();
+        assert_eq!((result.path.as_str(), result.page_count), (path, 5));
+    }
+    for path in [
+        "private/report.pdf",
+        "private/missing",
+        "link/report.pdf",
+        &secret,
+    ] {
+        let result = read(&scoped, PdfReadInput::new(path)).await;
+        assert!(result.as_ref().is_err_and(refused), "{path}: {result:?}");
+    }
+    // The tool it comes from keeps its own scope.
+    assert!(read(&tool, PdfReadInput::new(&secret)).await.is_ok());
+    assert!(read(&tool, PdfReadInput::new(&added)).await.is_err());
+}

@@ -1,6 +1,7 @@
 //! The OCR tool around a Python backend, and the llama-server backend; heavier
 //! engines are separate packages.
 use std::borrow::Cow;
+use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
 use super::{Cancellation, CancelledError, InvalidInputError, ToolError, tool_error};
@@ -62,6 +63,16 @@ pub(super) struct PythonOcrTool {
 
 #[pymethods]
 impl PythonOcrTool {
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "PyO3 extracts lists as owned vectors"
+    )]
+    fn scoped(&self, roots: Vec<(PathBuf, PathBuf)>, excluded: Vec<PathBuf>) -> Self {
+        Self {
+            workspace: self.workspace.scoped(&roots, &excluded),
+        }
+    }
+
     #[staticmethod]
     fn create<'py>(
         py: Python<'py>,

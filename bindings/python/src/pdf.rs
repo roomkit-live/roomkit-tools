@@ -1,4 +1,5 @@
 //! The PDF tool around a Python OCR backend, if any.
+use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
 use super::ocr::{ImageFields, decode, encode, image_fields, recognized};
@@ -17,6 +18,16 @@ pub(super) struct PythonPdfReadTool {
 
 #[pymethods]
 impl PythonPdfReadTool {
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "PyO3 extracts lists as owned vectors"
+    )]
+    fn scoped(&self, roots: Vec<(PathBuf, PathBuf)>, excluded: Vec<PathBuf>) -> Self {
+        Self {
+            workspace: self.workspace.scoped(&roots, &excluded),
+        }
+    }
+
     #[staticmethod]
     fn create<'py>(
         py: Python<'py>,

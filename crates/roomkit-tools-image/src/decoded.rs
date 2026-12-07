@@ -22,6 +22,14 @@ impl ImageWorkspace {
         })
     }
 
+    /// The same workspace with another path scope; see [`WorkspaceRoot::scoped`].
+    #[must_use]
+    pub fn scoped(&self, roots: &[(PathBuf, PathBuf)], excluded: &[PathBuf]) -> Self {
+        let mut next = self.clone();
+        next.root = self.root.scoped(roots, excluded);
+        next
+    }
+
     /// Load a regular image file with a byte cap and canonical containment check.
     /// No hostile concurrent filesystem replacement protection is promised.
     ///

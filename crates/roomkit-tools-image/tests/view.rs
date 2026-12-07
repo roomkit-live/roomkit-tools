@@ -326,3 +326,46 @@ async fn a_preview_steps_its_edge_down_until_its_png_fits_or_fails_at_every_size
         other => panic!("{other:?}"),
     }
 }
+
+/// A project whose `private` directory is excluded, but for `private/shared`,
+/// and another directory the host adds.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_scope_adds_directories_and_keeps_excluded_ones_private() {
+    let tree = tempfile::tempdir().unwrap();
+    let tree = tree.path().canonicalize().unwrap();
+    let [project, extra] = ["project", "extra"].map(|name| tree.join(name));
+    let private = project.join("private");
+    let shared = private.join("shared");
+    for directory in [&project, &extra, &private, &shared] {
+        std::fs::create_dir(directory).unwrap();
+        photo(4, 4).save(directory.join("image.png")).unwrap();
+    }
+    std::os::unix::fs::symlink(&private, project.join("link")).unwrap();
+    let tool = ViewImageTool::new(&project).await.unwrap();
+    let cancel = CancellationToken::new();
+    let roots = [&extra, &shared].map(|root| (root.clone(), root.clone()));
+    let scoped = tool.scoped(&roots, std::slice::from_ref(&private));
+    let spelled = |path: &std::path::Path| path.to_str().unwrap().to_owned();
+    let [added, granted, secret] =
+        [&extra, &shared, &private].map(|root| spelled(&root.join("image.png")));
+    for path in ["image.png", &added, &granted] {
+        let result = scoped.view(input(path), &cancel).await.unwrap();
+        assert_eq!(result.data.path, path);
+    }
+    for path in [
+        "private/image.png",
+        "private/missing",
+        "link/image.png",
+        &secret,
+    ] {
+        let result = scoped.view(input(path), &cancel).await;
+        assert!(
+            matches!(result, Err(ToolError::AccessRefused(_))),
+            "{path}: {result:?}"
+        );
+    }
+    // The tool it comes from keeps its own scope.
+    assert!(tool.view(input(&secret), &cancel).await.is_ok());
+    assert!(tool.view(input(&added), &cancel).await.is_err());
+}

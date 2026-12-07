@@ -17,7 +17,7 @@ pub use decoded::{ImageWorkspace, decode_rgb};
 pub use types::{ImageMime, ImagePayload, ViewImageInput, ViewImageLimits, ViewImageResult};
 
 use std::num::NonZeroU64;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -49,6 +49,16 @@ impl ViewImageTool {
             limits: ViewImageLimits::default(),
             workers: Arc::new(Semaphore::new(2)),
         })
+    }
+
+    /// Use a host-authorized path scope, keeping the limits and sharing the slots.
+    /// Each entry pairs a host-canonicalized absolute directory with its accepted
+    /// spelling. Excluded absolute directories are private at or below each root.
+    #[must_use]
+    pub fn scoped(&self, roots: &[(PathBuf, PathBuf)], excluded: &[PathBuf]) -> Self {
+        let mut next = self.clone();
+        next.root = self.root.scoped(roots, excluded);
+        next
     }
 
     /// Set positive, representable host-owned limits.

@@ -9,6 +9,7 @@ from typing import Any, Protocol, Self
 
 from . import _native
 from .image import DecodedImage
+from .workspace import Workspace
 
 
 class OcrBackend(Protocol):
@@ -120,7 +121,14 @@ class OcrTool:
             )
         finally:
             token.cancel()
-        return cls(native, backend)
+        tool = cls(native, backend)
+        if isinstance(root, Workspace):
+            return tool.scoped(root._roots, root._excluded)
+        return tool
+
+    def scoped(self, roots: list[tuple[str, str]], excluded: list[str]) -> Self:
+        """Keep this tool's limits with host-authorized (canonical, accepted) roots."""
+        return type(self)(self._native.scoped(roots, excluded), self._backend)
 
     @staticmethod
     def definition() -> dict[str, Any]:

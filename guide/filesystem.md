@@ -29,6 +29,16 @@ each mutation tool then owns an independent scope; equal path strings do not
 share a global lock. External editors and separately created workspaces are not
 coordinated by this object.
 
+`workspace.scoped(roots, excluded)` gives the same workspace with another path
+scope. Each entry of `roots` is an absolute directory the tools may also use, as
+a pair: its canonical path and the spelling callers may write. The directories in
+`excluded` are refused, unless one of `roots` grants a directory inside them.
+`ReadTool`, `ListTool`, `GlobTool`, `GrepTool`, `DiffTool`, `CodeOutlineTool`,
+`ViewImageTool`, `OcrTool` and `PdfReadTool` take the scope of the workspace they
+are created from, as the mutation tools do; they also have a `scoped` method of
+their own. Process tools only take the workspace's path: the scope does not bind
+what a command reads or writes.
+
 ## Reading text
 
 `ReadTool` returns complete lines, one-based numbers and a continuation

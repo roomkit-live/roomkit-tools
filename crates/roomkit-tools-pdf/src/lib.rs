@@ -21,7 +21,10 @@ pub use types::{PdfInfo, PdfPage, PdfReadInput, PdfReadLimits, PdfReadResult, Pd
 #[doc(hidden)]
 pub use workspace::{PdfStep, PdfWorkspace};
 
-use std::{path::Path, sync::Arc};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use roomkit_tools_core::{Definition, Output, ToolError};
 use roomkit_tools_ocr::OcrBackend;
@@ -46,6 +49,16 @@ impl PdfReadTool {
             workspace: PdfWorkspace::new(root).await?,
             ocr_backend: None,
         })
+    }
+
+    /// Use a host-authorized path scope, keeping the limits and sharing the slots.
+    /// Each entry pairs a host-canonicalized absolute directory with its accepted
+    /// spelling. Excluded absolute directories are private at or below each root.
+    #[must_use]
+    pub fn scoped(&self, roots: &[(PathBuf, PathBuf)], excluded: &[PathBuf]) -> Self {
+        let mut next = self.clone();
+        next.workspace = self.workspace.scoped(roots, excluded);
+        next
     }
 
     /// Recognize the pages without text, rendered as pictures, with this

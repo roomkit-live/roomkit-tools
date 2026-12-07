@@ -133,6 +133,7 @@ class _CodeOutlineTool:
     def call(self, arguments_json: str, cancellation: _Cancellation) -> Awaitable[str]: ...
 
 class _ViewImageTool:
+    def scoped(self, roots: list[tuple[str, str]], excluded: list[str]) -> _ViewImageTool: ...
     @staticmethod
     def create(
         root: str, options_json: str, cancellation: _Cancellation
@@ -215,6 +216,7 @@ class _WebSearchTool:
 def ocr_definition_json() -> str: ...
 
 class _OcrTool:
+    def scoped(self, roots: list[tuple[str, str]], excluded: list[str]) -> _OcrTool: ...
     @staticmethod
     def create(
         root: str, identity_json: str, limits_json: str, cancellation: _Cancellation
@@ -229,6 +231,7 @@ class _OcrPage:
     def close(self) -> None: ...
 
 class _PdfReadTool:
+    def scoped(self, roots: list[tuple[str, str]], excluded: list[str]) -> _PdfReadTool: ...
     @staticmethod
     def create(
         root: str, identity_json: str | None, limits_json: str, cancellation: _Cancellation

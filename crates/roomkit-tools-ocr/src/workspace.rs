@@ -1,5 +1,5 @@
 use std::num::NonZeroU64;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -32,6 +32,14 @@ impl OcrWorkspace {
             limits: OcrLimits::default(),
             slot: Arc::new(Semaphore::new(1)),
         })
+    }
+
+    /// The same workspace, its slot shared, with another path scope; see [`crate::OcrTool::scoped`].
+    #[must_use]
+    pub fn scoped(&self, roots: &[(PathBuf, PathBuf)], excluded: &[PathBuf]) -> Self {
+        let mut next = self.clone();
+        next.images = self.images.scoped(roots, excluded);
+        next
     }
 
     /// Set host bounds.

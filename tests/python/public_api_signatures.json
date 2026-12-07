@@ -288,7 +288,8 @@
     "call": ["async def", "arguments"],
     "create": ["async classmethod", "root", "*", "backend", "max_file_bytes=None", "max_dimension=None", "max_pixels=None", "max_decode_bytes=None", "max_output_bytes=None", "max_blocks=None", "default_timeout_ms=None", "max_timeout_ms=None"],
     "definition": ["staticmethod"],
-    "ocr": ["async def", "path", "*", "rotation_degrees=0", "expected_revision=None", "timeout_ms=None"]
+    "ocr": ["async def", "path", "*", "rotation_degrees=0", "expected_revision=None", "timeout_ms=None"],
+    "scoped": ["def", "roots", "excluded"]
   },
   "roomkit_tools.OutputForget": {
     "__init__": ["def", "store"],
@@ -334,7 +335,8 @@
     "call": ["async def", "arguments"],
     "create": ["async classmethod", "root", "*", "ocr_backend=None", "max_file_bytes=None", "max_pages=None", "max_output_bytes=None", "max_ocr_pages=None", "max_render_pixels=None", "max_image_pixels=None", "default_timeout_ms=None", "max_timeout_ms=None"],
     "definition": ["staticmethod"],
-    "read": ["async def", "path", "*", "offset=1", "limit=None", "ocr=False", "timeout_ms=None"]
+    "read": ["async def", "path", "*", "offset=1", "limit=None", "ocr=False", "timeout_ms=None"],
+    "scoped": ["def", "roots", "excluded"]
   },
   "roomkit_tools.PlanBackend": {
     "create": ["async def", "scope", "*", "title", "objective", "steps"],
@@ -499,6 +501,7 @@
     "call": ["async def", "arguments"],
     "create": ["async classmethod", "root", "*", "max_file_bytes=None", "max_dimension=None", "max_pixels=None", "max_decode_bytes=None", "max_edge=None", "max_image_bytes=None", "default_timeout_ms=None", "max_timeout_ms=None"],
     "definition": ["staticmethod"],
+    "scoped": ["def", "roots", "excluded"],
     "view": ["async def", "path", "*", "timeout_ms=None"]
   },
   "roomkit_tools.WebFetch": {
