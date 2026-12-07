@@ -49,10 +49,16 @@ impl WorkspaceRoot {
     /// primary root. An explicit extra root may grant a private subdirectory
     /// of an excluded tree without granting access to its siblings.
     #[must_use]
-    pub fn with_access(mut self, extra: Vec<Self>, excluded: Vec<PathBuf>) -> Self {
-        self.extra = extra;
-        self.excluded = excluded;
-        self
+    pub fn scoped(&self, roots: &[(PathBuf, PathBuf)], excluded: &[PathBuf]) -> Self {
+        Self {
+            canonical: self.canonical.clone(),
+            alias: self.alias.clone(),
+            extra: roots
+                .iter()
+                .map(|(path, given)| Self::new(path.clone(), given))
+                .collect(),
+            excluded: excluded.to_vec(),
+        }
     }
 
     fn selected(&self, path: &Path) -> &Self {

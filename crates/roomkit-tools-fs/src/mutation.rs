@@ -42,10 +42,13 @@ impl Workspace {
     }
 
     /// Use this path scope while sharing the lock with every other workspace clone.
+    /// Each entry pairs a host-canonicalized absolute directory with its accepted
+    /// spelling. Excluded absolute directories are private under the primary root.
     #[must_use]
-    pub fn with_root(mut self, root: roomkit_tools_core::WorkspaceRoot) -> Self {
-        self.root = Root(Arc::new(root));
-        self
+    pub fn scoped(&self, roots: &[(PathBuf, PathBuf)], excluded: &[PathBuf]) -> Self {
+        let mut next = self.clone();
+        next.root = self.root.scoped(roots, excluded);
+        next
     }
 
     pub(crate) async fn run<T, F>(

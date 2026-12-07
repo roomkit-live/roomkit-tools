@@ -33,6 +33,8 @@ host_options!(
 #[derive(Clone, Debug)]
 pub(super) struct PythonWorkspace {
     root: PathBuf,
+    roots: Vec<(PathBuf, PathBuf)>,
+    excluded: Vec<PathBuf>,
     resolved: Arc<OnceCell<Workspace>>,
 }
 
@@ -42,7 +44,17 @@ impl PythonWorkspace {
     fn new(root: PathBuf) -> Self {
         Self {
             root,
+            roots: Vec::new(),
+            excluded: Vec::new(),
             resolved: Arc::new(OnceCell::new()),
+        }
+    }
+
+    fn scoped(&self, roots: Vec<(PathBuf, PathBuf)>, excluded: Vec<PathBuf>) -> Self {
+        Self {
+            roots,
+            excluded,
+            ..self.clone()
         }
     }
 }
@@ -55,7 +67,7 @@ impl PythonWorkspace {
         self.resolved
             .get_or_try_init(|| Workspace::new(&self.root))
             .await
-            .cloned()
+            .map(|workspace| workspace.scoped(&self.roots, &self.excluded))
     }
 }
 

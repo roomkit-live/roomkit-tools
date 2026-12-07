@@ -250,7 +250,7 @@ impl Cancellation {
 // Root-configured bindings own one tool and one cancellation token per call.
 // Execution and cleanup remain in Rust; there is no global tool registry.
 macro_rules! rooted_binding {
-    ($binding:ident, $name:literal, $tool:ty, $options:ty, $input:ty, $method:ident, $operation:ident) => {
+    ($binding:ident, $name:literal, $tool:ty, $options:ty, $input:ty, $method:ident, $operation:ident $(, $scoped:ident)?) => {
         #[pyclass(name = $name, frozen, module = "roomkit_tools._native")]
         #[derive(Clone, Debug)]
         struct $binding {
@@ -259,6 +259,10 @@ macro_rules! rooted_binding {
 
         #[pymethods]
         impl $binding {
+            $(fn $scoped(&self, roots: Vec<(PathBuf, PathBuf)>, excluded: Vec<PathBuf>) -> Self {
+                Self {tool: self.tool.scoped(&roots, &excluded)}
+            })?
+
             #[staticmethod]
             fn create<'py>(
                 py: Python<'py>,
@@ -335,7 +339,8 @@ rooted_binding!(
     CodeOutlineOptions,
     CodeOutlineInput,
     call,
-    outline
+    outline,
+    scoped
 );
 rooted_binding!(
     PythonReadTool,
@@ -344,7 +349,8 @@ rooted_binding!(
     ReadOptions,
     ReadInput,
     read,
-    read
+    read,
+    scoped
 );
 rooted_binding!(
     PythonListTool,
@@ -353,7 +359,8 @@ rooted_binding!(
     ListOptions,
     ListInput,
     call,
-    list
+    list,
+    scoped
 );
 rooted_binding!(
     PythonGlobTool,
@@ -362,7 +369,8 @@ rooted_binding!(
     GlobOptions,
     GlobInput,
     call,
-    glob
+    glob,
+    scoped
 );
 rooted_binding!(
     PythonGrepTool,
@@ -371,7 +379,8 @@ rooted_binding!(
     GrepOptions,
     GrepInput,
     call,
-    grep
+    grep,
+    scoped
 );
 
 rooted_binding!(
@@ -381,7 +390,8 @@ rooted_binding!(
     DiffOptions,
     DiffInput,
     call,
-    diff
+    diff,
+    scoped
 );
 
 #[pymodule]

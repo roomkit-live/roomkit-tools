@@ -631,14 +631,13 @@ async fn additional_roots_keep_paths_roundtrippable_and_validate_every_patch_tar
     for directory in [&project, &extra, &private] {
         std::fs::create_dir(directory).unwrap();
     }
-    let scope = WorkspaceRoot::new(project.clone(), &project).with_access(
-        vec![WorkspaceRoot::new(extra.clone(), &extra)],
-        vec![private.clone()],
-    );
+    let roots = [(extra.clone(), extra.clone())];
+    let excluded = [private.clone()];
+    let scope = WorkspaceRoot::new(project.clone(), &project).scoped(&roots, &excluded);
     let workspace = Workspace::new(&project)
         .await
         .unwrap()
-        .with_root(scope.clone());
+        .scoped(&roots, &excluded);
     let patch = PatchTool::from_workspace(workspace);
     let run = |changes| {
         let mut input = PatchInput::new(changes);

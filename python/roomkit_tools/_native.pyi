@@ -65,6 +65,7 @@ class _ShellTool:
     ) -> Awaitable[str]: ...
 
 class _Workspace:
+    def scoped(self, roots: list[tuple[str, str]], excluded: list[str]) -> _Workspace: ...
     def __init__(self, root: str) -> None: ...
 
 class _ProcessSession:
@@ -112,6 +113,7 @@ class _EditTool:
     def call(self, arguments_json: str, cancellation: _Cancellation) -> Awaitable[str]: ...
 
 class _ReadTool:
+    def scoped(self, roots: list[tuple[str, str]], excluded: list[str]) -> _ReadTool: ...
     @staticmethod
     def create(
         root: str, options_json: str, cancellation: _Cancellation
@@ -121,6 +123,7 @@ class _ReadTool:
     def read(self, arguments_json: str, cancellation: _Cancellation) -> Awaitable[str]: ...
 
 class _CodeOutlineTool:
+    def scoped(self, roots: list[tuple[str, str]], excluded: list[str]) -> _CodeOutlineTool: ...
     @staticmethod
     def create(
         root: str, options_json: str, cancellation: _Cancellation
@@ -139,6 +142,7 @@ class _ViewImageTool:
     def call(self, arguments_json: str, cancellation: _Cancellation) -> Awaitable[str]: ...
 
 class _DiffTool:
+    def scoped(self, roots: list[tuple[str, str]], excluded: list[str]) -> _DiffTool: ...
     @staticmethod
     def create(
         root: str, options_json: str, cancellation: _Cancellation
@@ -157,6 +161,7 @@ class _PatchTool:
     def call(self, arguments_json: str, cancellation: _Cancellation) -> Awaitable[str]: ...
 
 class _ListTool:
+    def scoped(self, roots: list[tuple[str, str]], excluded: list[str]) -> _ListTool: ...
     @staticmethod
     def create(
         root: str, options_json: str, cancellation: _Cancellation
@@ -166,6 +171,7 @@ class _ListTool:
     def call(self, arguments_json: str, cancellation: _Cancellation) -> Awaitable[str]: ...
 
 class _GlobTool:
+    def scoped(self, roots: list[tuple[str, str]], excluded: list[str]) -> _GlobTool: ...
     @staticmethod
     def create(
         root: str, options_json: str, cancellation: _Cancellation
@@ -175,6 +181,7 @@ class _GlobTool:
     def call(self, arguments_json: str, cancellation: _Cancellation) -> Awaitable[str]: ...
 
 class _GrepTool:
+    def scoped(self, roots: list[tuple[str, str]], excluded: list[str]) -> _GrepTool: ...
     @staticmethod
     def create(
         root: str, options_json: str, cancellation: _Cancellation

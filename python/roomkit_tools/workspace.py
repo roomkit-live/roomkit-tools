@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import copy
 import os
+from typing import Self
 
 from . import _native
 
@@ -25,6 +27,21 @@ class Workspace(os.PathLike[str]):
             raise _native.InvalidInputError("root must not be empty")
         self._path = os.path.abspath(path)
         self._native = _native._Workspace(self._path)
+        self._roots: list[tuple[str, str]] = []
+        self._excluded: list[str] = []
+
+    def scoped(self, roots: list[tuple[str, str]], excluded: list[str]) -> Self:
+        """Share the mutation lock with additional (canonical, accepted) roots.
+
+        Both paths in each pair are absolute and chosen by the host. Exclusions
+        apply to the primary root. An explicit extra root can grant access to a
+        single directory beneath an excluded tree.
+        """
+        result = copy.copy(self)
+        result._roots = list(roots)
+        result._excluded = list(excluded)
+        result._native = self._native.scoped(roots, excluded)
+        return result
 
     def __fspath__(self) -> str:
         """Return the absolute path captured at construction."""

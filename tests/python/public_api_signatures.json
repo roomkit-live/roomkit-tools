@@ -60,7 +60,8 @@
     "call": ["async def", "arguments"],
     "create": ["async classmethod", "root", "*", "max_file_bytes=None", "max_output_bytes=None", "max_symbols=None", "max_scan_symbols=None", "max_scan_nodes=None", "max_depth=None", "max_signature_bytes=None", "default_timeout_ms=None", "max_timeout_ms=None"],
     "definition": ["staticmethod"],
-    "outline": ["async def", "path", "*", "language=None", "offset=1", "limit=None", "expected_revision=None", "timeout_ms=None"]
+    "outline": ["async def", "path", "*", "language=None", "offset=1", "limit=None", "expected_revision=None", "timeout_ms=None"],
+    "scoped": ["def", "roots", "excluded"]
   },
   "roomkit_tools.ComputerAct": {
     "__init__": ["def", "tool"],
@@ -132,7 +133,8 @@
     "call": ["async def", "arguments"],
     "create": ["async classmethod", "root", "*", "max_file_bytes=None", "max_lines=None", "max_comparison_cells=None", "max_output_bytes=None", "max_context_lines=None"],
     "definition": ["classmethod"],
-    "diff": ["async def", "old_path", "new_path", "*", "context_lines=3"]
+    "diff": ["async def", "old_path", "new_path", "*", "context_lines=3"],
+    "scoped": ["def", "roots", "excluded"]
   },
   "roomkit_tools.DocsBackend": {
     "list": ["async def", "*", "offset", "limit", "expected_catalog_revision"],
@@ -206,7 +208,8 @@
     "call": ["async def", "arguments"],
     "create": ["async classmethod", "root", "*", "max_matches=None", "max_output_bytes=None", "max_scan_entries=None", "max_depth=None"],
     "definition": ["classmethod"],
-    "glob": ["async def", "pattern", "*", "path='.'", "include_ignored=False", "offset=1", "limit=None"]
+    "glob": ["async def", "pattern", "*", "path='.'", "include_ignored=False", "offset=1", "limit=None"],
+    "scoped": ["def", "roots", "excluded"]
   },
   "roomkit_tools.Grep": {
     "__init__": ["def", "tool"],
@@ -219,7 +222,8 @@
     "call": ["async def", "arguments"],
     "create": ["async classmethod", "root", "*", "max_matches=None", "max_output_bytes=None", "max_scan_entries=None", "max_depth=None", "max_file_bytes=None", "max_total_bytes=None", "max_context_lines=None", "max_line_bytes=None"],
     "definition": ["classmethod"],
-    "grep": ["async def", "pattern", "*", "path='.'", "include=None", "include_ignored=False", "literal=False", "ignore_case=False", "context_before=0", "context_after=0", "offset=1", "limit=None"]
+    "grep": ["async def", "pattern", "*", "path='.'", "include=None", "include_ignored=False", "literal=False", "ignore_case=False", "context_before=0", "context_after=0", "offset=1", "limit=None"],
+    "scoped": ["def", "roots", "excluded"]
   },
   "roomkit_tools.InvalidInputError": {
     "__bases__": ["bases", "roomkit_tools.ToolError"]
@@ -238,7 +242,8 @@
     "call": ["async def", "arguments"],
     "create": ["async classmethod", "root", "*", "max_entries=None", "max_output_bytes=None", "max_scan_entries=None"],
     "definition": ["classmethod"],
-    "list": ["async def", "path='.'", "*", "offset=1", "limit=None"]
+    "list": ["async def", "path='.'", "*", "offset=1", "limit=None"],
+    "scoped": ["def", "roots", "excluded"]
   },
   "roomkit_tools.LlamaOcr": {
     "__init__": ["def", "endpoint", "*", "model_name='unlimited-ocr'", "max_tokens=8192", "api_key=None"],
@@ -429,7 +434,8 @@
     "call": ["async def", "arguments"],
     "create": ["async classmethod", "root", "*", "max_file_bytes=None", "max_output_bytes=None", "max_lines=None"],
     "definition": ["staticmethod"],
-    "read": ["async def", "path", "*", "offset=1", "limit=None"]
+    "read": ["async def", "path", "*", "offset=1", "limit=None"],
+    "scoped": ["def", "roots", "excluded"]
   },
   "roomkit_tools.RunTests": {
     "__init__": ["def", "tool"],
@@ -508,7 +514,8 @@
     "search": ["async def", "query", "*", "limit=5", "timeout_ms=None"]
   },
   "roomkit_tools.Workspace": {
-    "__init__": ["def", "root"]
+    "__init__": ["def", "root"],
+    "scoped": ["def", "roots", "excluded"]
   },
   "roomkit_tools.Write": {
     "__init__": ["def", "tool"],

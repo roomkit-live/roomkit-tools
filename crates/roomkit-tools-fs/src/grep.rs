@@ -1,5 +1,5 @@
 use std::num::NonZeroUsize;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use regex::{Regex, RegexBuilder};
 use roomkit_tools_core::{Definition, Output, ToolError};
@@ -194,10 +194,13 @@ impl GrepTool {
     }
 
     /// Use a host-authorized path scope for this call, keeping the configured limits.
+    /// Each entry pairs a host-canonicalized absolute directory with its accepted
+    /// spelling. Excluded absolute directories are private under the primary root.
     #[must_use]
-    pub fn with_root(mut self, root: roomkit_tools_core::WorkspaceRoot) -> Self {
-        self.root = Root(std::sync::Arc::new(root));
-        self
+    pub fn scoped(&self, roots: &[(PathBuf, PathBuf)], excluded: &[PathBuf]) -> Self {
+        let mut next = self.clone();
+        next.root = self.root.scoped(roots, excluded);
+        next
     }
 
     /// Set positive host-owned bounds.

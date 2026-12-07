@@ -66,7 +66,7 @@ impl Ignores {
             exclude: None,
             budget: Arc::new(Mutex::new(MAX_SCAN_BYTES)),
         };
-        let owner = root.0.owning_root(directory);
+        let owner = root.owning_root(directory);
         if let Some(repository) = repository(owner).await {
             rules.exclude = rules.exclude_rules(&repository).await?;
             let mut outside: Vec<&Path> = owner

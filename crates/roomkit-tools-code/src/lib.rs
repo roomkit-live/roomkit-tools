@@ -53,10 +53,17 @@ impl CodeOutlineTool {
     }
 
     /// Use a host-authorized path scope, retaining the shared worker slots.
+    /// Each entry pairs a host-canonicalized absolute directory with its accepted
+    /// spelling. Excluded absolute directories are private under the primary root.
     #[must_use]
-    pub fn with_root(mut self, root: WorkspaceRoot) -> Self {
-        self.root = root;
-        self
+    pub fn scoped(
+        &self,
+        roots: &[(std::path::PathBuf, std::path::PathBuf)],
+        excluded: &[std::path::PathBuf],
+    ) -> Self {
+        let mut next = self.clone();
+        next.root = self.root.scoped(roots, excluded);
+        next
     }
 
     /// Configure positive host-owned bounds.

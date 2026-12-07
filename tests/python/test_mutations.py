@@ -65,6 +65,23 @@ class MutationTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(InvalidInputError):
             Workspace("")
 
+    async def test_scoped_workspace_applies_to_read_and_mutation_tools(self) -> None:
+        with tempfile.TemporaryDirectory() as extra:
+            root = str(Path(extra).resolve())
+            private = self.root.resolve() / "private"
+            private.mkdir()
+            scoped = self.workspace.scoped([(root, extra)], [str(private)])
+            write = await WriteTool.create(scoped)
+            reader = await ReadTool.create(scoped)
+            target = Path(extra) / "result"
+            await write.write(target, "saved")
+            self.assertEqual((await reader.read(target))["data"]["path"], str(target.resolve()))
+            with self.assertRaises(AccessRefusedError):
+                await self.read.read(target)
+            with self.assertRaises(AccessRefusedError):
+                await write.write(private / "new", "denied")
+            self.assertFalse((private / "new").exists())
+
     async def test_create_edit_remove_and_read_with_revisions(self) -> None:
         first = "Order 43 - Alex: 2 items at 10:00\n"
         second = "Order 44 - Sam: 1 item at 11:00\n"

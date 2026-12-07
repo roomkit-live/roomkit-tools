@@ -69,9 +69,17 @@ pub struct PathPage {
 }
 
 #[derive(Clone, Debug)]
-pub(crate) struct Root(pub(crate) Arc<WorkspaceRoot>);
+pub(crate) struct Root(Arc<WorkspaceRoot>);
 
 impl Root {
+    pub(crate) fn scoped(&self, roots: &[(PathBuf, PathBuf)], excluded: &[PathBuf]) -> Self {
+        Self(Arc::new(self.0.scoped(roots, excluded)))
+    }
+
+    pub(crate) fn owning_root(&self, directory: &Path) -> &Path {
+        self.0.owning_root(directory)
+    }
+
     pub(crate) fn path(&self) -> &Path {
         self.0.path()
     }

@@ -7,6 +7,7 @@ import os
 from typing import Any, Literal, Self
 
 from . import _native
+from .workspace import Workspace
 
 
 class CodeOutlineTool:
@@ -60,7 +61,14 @@ class CodeOutlineTool:
             )
         finally:
             token.cancel()
-        return cls(native)
+        tool = cls(native)
+        if isinstance(root, Workspace):
+            return tool.scoped(root._roots, root._excluded)
+        return tool
+
+    def scoped(self, roots: list[tuple[str, str]], excluded: list[str]) -> Self:
+        """Keep this tool's limits with host-authorized (canonical, accepted) roots."""
+        return type(self)(self._native.scoped(roots, excluded))
 
     @staticmethod
     def definition() -> dict[str, Any]:
