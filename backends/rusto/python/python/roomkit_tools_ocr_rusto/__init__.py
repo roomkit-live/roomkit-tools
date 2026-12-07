@@ -1,4 +1,4 @@
-"""Optional RustO model backend; all OCR execution and bounds remain in Rust."""
+"""Optional RustO recognition backend for the ocr tool of roomkit-tools."""
 
 from __future__ import annotations
 
@@ -7,29 +7,19 @@ import os
 from pathlib import Path
 from typing import Any
 
+from roomkit_tools import DecodedImage
+
 from . import _native
 
 
-class _Bound:
-    def __init__(self, native: Any) -> None:
-        self._native = native
-
-    async def call(self, arguments: dict[str, Any]) -> dict[str, Any]:
-        token = _native.Cancellation()
-        try:
-            return json.loads(
-                await self._native.call(json.dumps(arguments, allow_nan=False), token)
-            )
-        finally:
-            token.cancel()
-
-
 class RustoOcr:
-    """Own one lazily loaded PP-OCRv6 model pair with private worker pools.
+    """PP-OCRv6 recognition on CPU, with private worker pools.
 
-    models contains det.onnx, rec.onnx and dict.txt. Files must be trusted and
-    unchanged during loading. No downloads or global environment changes occur.
-    Calls across all tools bound to this backend share one native execution slot.
+    models contains det.onnx, rec.onnx and dict.txt, loaded on the first call's
+    worker. Files must be trusted and unchanged during loading. No downloads or
+    global environment changes occur. Calls across all tools sharing this
+    backend run one at a time, and a cancelled inference keeps its turn until
+    it ends.
     """
 
     def __init__(
@@ -41,7 +31,7 @@ class RustoOcr:
         detection_max_edge: int = 960,
     ) -> None:
         root = Path(models).absolute()
-        self._engine = _native.Engine(
+        self._native = _native.RustoOcr(
             json.dumps(
                 {
                     "models": str(root),
@@ -53,11 +43,15 @@ class RustoOcr:
             )
         )
 
-    async def bind(self, root: str, limits: dict[str, int]) -> _Bound:
-        """Bind a workspace without duplicating models; omitted limits use Rust defaults."""
+    def identity(self) -> dict[str, Any]:
+        """The provider rusto, the model name and, once loaded, the files' fingerprint."""
+        return json.loads(self._native.identity_json())
+
+    async def recognize(self, image: DecodedImage) -> list[dict[str, Any]]:
+        """Recognize the lines of an image, with their scores."""
         token = _native.Cancellation()
         try:
-            return _Bound(await self._engine.bind(root, json.dumps(limits, allow_nan=False), token))
+            return json.loads(await self._native.recognize(image, token))
         finally:
             token.cancel()
 

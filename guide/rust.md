@@ -144,6 +144,7 @@ See the tool-family guides for exact resource and cancellation boundaries.
 
 [Documentation index](README.md) · [Project overview](../README.md)
 
-OCR uses the separate `roomkit-tools-ocr` contract and optional
-`roomkit-tools-ocr-rusto` engine. Enable the adapter's `ocr` feature for
+OCR uses the separate `roomkit-tools-ocr` contract and an optional engine,
+`roomkit-tools-ocr-rusto` in process or `roomkit-tools-ocr-llama` over a
+`llama-server`. Enable the adapter's `ocr` feature for
 `Ocr`. See [OCR](ocr.md) for model configuration and native-worker ownership.

@@ -21,6 +21,7 @@
     "ComputerListWindowsTool",
     "CuaDriver",
     "DEFAULT_INHERITED_ENV",
+    "DecodedImage",
     "DelegateTask",
     "DelegateTaskTool",
     "Diff",
@@ -45,6 +46,7 @@
     "LimitExceededError",
     "List",
     "ListTool",
+    "LlamaOcr",
     "Memory",
     "MemoryBackend",
     "MemoryPlanBackend",
@@ -136,6 +138,7 @@
     "WriteTool"
   ],
   "roomkit_tools.image": [
+    "DecodedImage",
     "ViewImageTool"
   ],
   "roomkit_tools.memory": [
@@ -144,7 +147,7 @@
     "MemoryTool"
   ],
   "roomkit_tools.ocr": [
-    "BoundOcrBackend",
+    "LlamaOcr",
     "OcrBackend",
     "OcrTool"
   ],

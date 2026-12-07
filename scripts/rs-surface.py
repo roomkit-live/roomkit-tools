@@ -57,6 +57,7 @@ CRATES = (
     "roomkit_tools_memory",
     "roomkit_tools_ocr",
     "roomkit_tools_ocr_rusto",
+    "roomkit_tools_ocr_llama",
     "roomkit_tools_docs",
     "roomkit_tools_plans",
     "roomkit_tools_agents",

@@ -6,6 +6,20 @@ part of an existing published preview.
 
 ## Unreleased
 
+- `LlamaOcr`, a second OCR backend, in the base package: the `ocr` tool can use
+  Baidu's Unlimited-OCR in a `llama-server` the host runs, which transcribes
+  tables and formulas too. An unfinished or repetitive transcription fails
+  instead of returning a partial result. Rust hosts use the new
+  `roomkit-tools-ocr-llama` crate.
+- **Breaking:** an OCR backend is now the same in Python and in Rust: `identity()`
+  and an async `recognize(image)`, which gets the decoded image (`DecodedImage`,
+  new in Python). The tool does the rest. In Python, `OcrBackend.bind` and
+  `BoundOcrBackend` are gone. In Rust, `OcrEngine` is gone, `OcrTool::new` takes
+  an `Arc<dyn OcrBackend>` as the other tools do, and `RustoOcr::new` replaces
+  `RustoOcr::lazy` and `load`. `OcrTool.create(root, backend=RustoOcr(...))` is
+  unchanged, but `roomkit-tools` and `roomkit-tools-ocr-rusto` must be upgraded
+  together.
+
 - `RunTests` is available to Rust and Python RoomKit hosts. It runs one
   executable with literal arguments, reports the runner's exit status and
   keeps a bounded tail of each output stream.

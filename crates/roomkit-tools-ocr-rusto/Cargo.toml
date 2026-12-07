@@ -21,9 +21,11 @@ ndarray.workspace = true
 rayon.workspace = true
 serde.workspace = true
 sha2.workspace = true
+tokio = { workspace = true, features = ["rt", "sync"] }
 tokio-util.workspace = true
 
 [dev-dependencies]
+image.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 serde_json.workspace = true
 tempfile.workspace = true

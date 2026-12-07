@@ -19,6 +19,7 @@ from roomkit_tools import (
     LimitExceededError,
     Ocr,
     OcrTool,
+    ToolIOError,
 )
 from roomkit_tools_ocr_rusto import RustoOcr
 
@@ -53,6 +54,13 @@ class BackendTests(unittest.IsolatedAsyncioTestCase):
             task.cancel()
             with self.assertRaises(asyncio.CancelledError):
                 await task
+            # The models are read at the first recognition, and again after a failure.
+            for _ in range(2):
+                with self.assertRaises(ToolIOError):
+                    await tool.ocr("page.png")
+            self.assertEqual(
+                backend.identity(), {"provider": "rusto", "model": "ppocrv6", "revision": None}
+            )
             definitions, handler = extract_tools(
                 [Ocr(await OcrTool.create(FIXTURES, backend=backend))]
             )
@@ -108,18 +116,18 @@ class BackendTests(unittest.IsolatedAsyncioTestCase):
 BRIDGE_PRELUDE = """
 import asyncio
 import sys
-from roomkit_tools import InvalidInputError, OcrTool
+from roomkit_tools import DecodedImage, ToolIOError
 from roomkit_tools_ocr_rusto import RustoOcr
 
 backend = RustoOcr(sys.argv[1])
+image = DecodedImage('image/png', 1, 1, False, 1, 1, bytes(3))
 
-async def rejected_rotation():
-    tool = await OcrTool.create(sys.argv[2], backend=backend)
+async def missing_models():
     try:
-        await tool.ocr('page.png', rotation_degrees=45)
-    except InvalidInputError as error:
+        await backend.recognize(image)
+    except ToolIOError as error:
         return str(error)
-    raise AssertionError('the rotation was accepted')
+    raise AssertionError('the models were loaded')
 """
 
 
@@ -139,7 +147,6 @@ class BridgeLifetimeTests(unittest.TestCase):
                     "-c",
                     prelude + textwrap.dedent(body),
                     models,
-                    str(FIXTURES),
                 ],
                 capture_output=True,
                 text=True,
@@ -157,18 +164,15 @@ class BridgeLifetimeTests(unittest.TestCase):
         # fail too fast to close the loop under them, so each one starts with an
         # already closed loop as its running loop: it always completes after.
         result = self.run_child("""
-            import json
             import time
             from roomkit_tools_ocr_rusto import _native
 
-            bound = asyncio.run(backend.bind(sys.argv[2], {}))
-            arguments = json.dumps({'path': 'page.png', 'rotation_degrees': 45})
             loop = asyncio.new_event_loop()
             loop.close()
             asyncio.events._set_running_loop(loop)
             try:
                 pending = [
-                    bound._native.call(arguments, _native.Cancellation()) for _ in range(4)
+                    backend._native.recognize(image, _native.Cancellation()) for _ in range(4)
                 ]
             finally:
                 asyncio.events._set_running_loop(None)
@@ -193,7 +197,7 @@ class BridgeLifetimeTests(unittest.TestCase):
             def child(queue):
                 started = time.monotonic()
                 try:
-                    asyncio.run(asyncio.wait_for(rejected_rotation(), 5))
+                    asyncio.run(asyncio.wait_for(missing_models(), 5))
                 except BaseException as error:
                     elapsed = time.monotonic() - started
                     kind = type(error).__name__
@@ -201,7 +205,7 @@ class BridgeLifetimeTests(unittest.TestCase):
                 else:
                     queue.put(('ocr', False, '', 0.0))
 
-            expected = asyncio.run(rejected_rotation())
+            expected = asyncio.run(missing_models())
             context = multiprocessing.get_context('fork')
             queue = context.Queue()
             process = context.Process(target=child, args=(queue,))
@@ -213,7 +217,7 @@ class BridgeLifetimeTests(unittest.TestCase):
             assert elapsed < 1, elapsed
             assert process.exitcode == 0, process.exitcode
             # The parent keeps its runtime.
-            assert asyncio.run(rejected_rotation()) == expected
+            assert asyncio.run(missing_models()) == expected
         """)
         self.assertIn("ForkedProcessError: ", result.stdout)
         self.assertIn("spawn", result.stdout)
@@ -222,7 +226,6 @@ class BridgeLifetimeTests(unittest.TestCase):
         if not hasattr(os, "fork"):
             self.skipTest("os.fork")
         result = self.run_child("""
-            import json
             import os
             import signal
             import time
@@ -234,12 +237,10 @@ class BridgeLifetimeTests(unittest.TestCase):
             warnings.filterwarnings('ignore', category=DeprecationWarning)
 
             async def fork_during_call():
-                bound = await backend.bind(sys.argv[2], {})
-                arguments = json.dumps({'path': 'page.png', 'rotation_degrees': 45})
                 # The call fails fast, but its completion needs the GIL: holding
                 # the GIL until the fork keeps the call in flight at fork time.
                 sys.setswitchinterval(60)
-                pending = bound._native.call(arguments, _native.Cancellation())
+                pending = backend._native.recognize(image, _native.Cancellation())
                 assert _native._activity() > 0
                 pid = os.fork()
                 if pid == 0:
@@ -313,7 +314,7 @@ class BridgeLifetimeTests(unittest.TestCase):
 
             def child(queue):
                 try:
-                    queue.put(asyncio.run(asyncio.wait_for(rejected_rotation(), 5)))
+                    queue.put(asyncio.run(asyncio.wait_for(missing_models(), 5)))
                 except BaseException as error:
                     queue.put(f'{type(error).__name__}: {error}')
 
@@ -325,10 +326,10 @@ class BridgeLifetimeTests(unittest.TestCase):
             print('child:', queue.get(timeout=20))
             process.join(20)
             assert process.exitcode == 0, process.exitcode
-            print('parent:', asyncio.run(rejected_rotation()))
+            print('parent:', asyncio.run(missing_models()))
         """)
-        self.assertIn("child: Invalid input: rotation_degrees", result.stdout)
-        self.assertIn("parent: Invalid input: rotation_degrees", result.stdout)
+        self.assertIn("child: Unable to inspect OCR model path", result.stdout)
+        self.assertIn("parent: Unable to inspect OCR model path", result.stdout)
 
 
 @unittest.skipUnless(MODELS, "set ROOMKIT_OCR_MODELS for native shutdown checks")

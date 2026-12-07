@@ -1,4 +1,4 @@
-//! OCR contract, limits and native-worker ownership checks.
+//! OCR contract, limits, deadline and cancellation checks.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -8,7 +8,6 @@
 use std::sync::{
     Arc,
     atomic::{AtomicUsize, Ordering},
-    mpsc,
 };
 
 use roomkit_tools_core::ToolError;
@@ -16,11 +15,12 @@ use roomkit_tools_image::DecodedImage;
 use roomkit_tools_ocr::*;
 use tokio_util::sync::CancellationToken;
 
+#[derive(Debug)]
 struct Fixture {
     calls: Arc<AtomicUsize>,
     text: String,
-    entered: Option<Arc<tokio::sync::Notify>>,
-    release: Option<mpsc::Receiver<()>>,
+    /// Told that a first call started, which then never ends.
+    stuck: Option<Arc<tokio::sync::Notify>>,
     invalid_score: bool,
     count: usize,
 }
@@ -33,30 +33,26 @@ impl OcrBackend for Fixture {
             revision: None,
         }
     }
-    fn recognize(
-        &mut self,
-        image: &DecodedImage,
-        _: &CancellationToken,
-    ) -> Result<Vec<OcrBlock>, ToolError> {
-        self.calls.fetch_add(1, Ordering::SeqCst);
-        if let Some(entered) = &self.entered {
-            entered.notify_one();
-        }
-        if let Some(release) = self.release.take() {
-            release.recv().unwrap();
-        }
-        assert_eq!(
-            image.pixels.len(),
-            image.width as usize * image.height as usize * 3
-        );
-        Ok(vec![
-            OcrBlock {
-                text: self.text.clone(),
-                score: Some(if self.invalid_score { f32::NAN } else { 0.9 }),
-                polygon: [OcrPoint { x: 0.0, y: 0.0 }; 4]
-            };
-            self.count
-        ])
+    fn recognize<'a>(&'a self, image: DecodedImage, _: &'a CancellationToken) -> OcrFuture<'a> {
+        Box::pin(async move {
+            let first = self.calls.fetch_add(1, Ordering::SeqCst) == 0;
+            if let Some(started) = self.stuck.as_ref().filter(|_| first) {
+                started.notify_one();
+                std::future::pending::<()>().await;
+            }
+            assert_eq!(
+                image.pixels.len(),
+                image.width as usize * image.height as usize * 3
+            );
+            Ok(vec![
+                OcrBlock {
+                    text: self.text.clone(),
+                    score: Some(if self.invalid_score { f32::NAN } else { 0.9 }),
+                    polygon: [OcrPoint { x: 0.0, y: 0.0 }; 4]
+                };
+                self.count
+            ])
+        })
     }
 }
 
@@ -64,8 +60,7 @@ fn fixture() -> Fixture {
     Fixture {
         calls: Arc::new(AtomicUsize::new(0)),
         text: "café".into(),
-        entered: None,
-        release: None,
+        stuck: None,
         invalid_score: false,
         count: 2,
     }
@@ -87,9 +82,7 @@ async fn geometry_revisions_limits_and_source_integrity() {
     let original = std::fs::read(root.path().join("image.png")).unwrap();
     let backend = fixture();
     let calls = Arc::clone(&backend.calls);
-    let tool = OcrTool::new(root.path(), OcrEngine::new(backend).unwrap())
-        .await
-        .unwrap();
+    let tool = OcrTool::new(root.path(), Arc::new(backend)).await.unwrap();
     let cancel = CancellationToken::new();
     let mut request = input("image.png");
     request.rotation_degrees = 90;
@@ -138,7 +131,7 @@ async fn geometry_revisions_limits_and_source_integrity() {
 async fn path_input_and_backend_failures_remain_explicit() {
     let root = fixture_root();
     let outside = fixture_root();
-    let tool = OcrTool::new(root.path(), OcrEngine::new(fixture()).unwrap())
+    let tool = OcrTool::new(root.path(), Arc::new(fixture()))
         .await
         .unwrap();
     let cancel = CancellationToken::new();
@@ -167,9 +160,7 @@ async fn path_input_and_backend_failures_remain_explicit() {
     ));
     let mut invalid = fixture();
     invalid.invalid_score = true;
-    let tool = OcrTool::new(root.path(), OcrEngine::new(invalid).unwrap())
-        .await
-        .unwrap();
+    let tool = OcrTool::new(root.path(), Arc::new(invalid)).await.unwrap();
     assert!(matches!(
         tool.ocr(input("image.png"), &cancel).await,
         Err(ToolError::UnsupportedResource(_))
@@ -181,7 +172,7 @@ async fn returned_text_is_bounded_even_for_one_huge_block() {
     let root = fixture_root();
     let mut backend = fixture();
     backend.text = "a".repeat(10_000);
-    let tool = OcrTool::new(root.path(), OcrEngine::new(backend).unwrap())
+    let tool = OcrTool::new(root.path(), Arc::new(backend))
         .await
         .unwrap()
         .with_limits(OcrLimits {
@@ -206,9 +197,7 @@ async fn the_output_budget_counts_each_block_s_text_once() {
     let mut backend = fixture();
     backend.text = "x".repeat(99);
     backend.count = 200;
-    let tool = OcrTool::new(root.path(), OcrEngine::new(backend).unwrap())
-        .await
-        .unwrap();
+    let tool = OcrTool::new(root.path(), Arc::new(backend)).await.unwrap();
     let cancel = CancellationToken::new();
     let result = tool.ocr(input("image.png"), &cancel).await.unwrap();
     assert_eq!(result.data.blocks.len(), 200);
@@ -244,9 +233,7 @@ async fn the_envelope_stays_within_its_documented_bound() {
     let mut backend = fixture();
     backend.text = "\"".repeat(99);
     backend.count = 200;
-    let tool = OcrTool::new(root.path(), OcrEngine::new(backend).unwrap())
-        .await
-        .unwrap();
+    let tool = OcrTool::new(root.path(), Arc::new(backend)).await.unwrap();
     let result = tool
         .ocr(input("image.png"), &CancellationToken::new())
         .await
@@ -263,41 +250,67 @@ async fn the_envelope_stays_within_its_documented_bound() {
 }
 
 #[tokio::test]
-async fn cancelling_a_caller_keeps_the_shared_slot_until_native_work_ends() {
+async fn cancellation_and_the_deadline_end_the_recognition_and_free_the_tool() {
+    for cancelled in [true, false] {
+        let root = fixture_root();
+        let mut backend = fixture();
+        let started = Arc::new(tokio::sync::Notify::new());
+        backend.stuck = Some(Arc::clone(&started));
+        let calls = Arc::clone(&backend.calls);
+        let tool = OcrTool::new(root.path(), Arc::new(backend)).await.unwrap();
+        let cancel = CancellationToken::new();
+        let timeout = |ms| OcrInput {
+            timeout_ms: std::num::NonZeroU64::new(ms),
+            ..input("image.png")
+        };
+        let stuck = tokio::spawn({
+            let (tool, cancel) = (tool.clone(), cancel.clone());
+            let request = timeout(if cancelled { 60_000 } else { 500 });
+            async move { tool.ocr(request, &cancel).await }
+        });
+        started.notified().await;
+        // Clones run one call at a time, and the wait counts in the deadline.
+        assert!(matches!(
+            tool.ocr(timeout(20), &CancellationToken::new()).await,
+            Err(ToolError::LimitExceeded(_))
+        ));
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        if cancelled {
+            cancel.cancel();
+        }
+        match stuck.await.unwrap() {
+            Err(ToolError::Cancelled) => assert!(cancelled),
+            Err(ToolError::LimitExceeded(_)) => assert!(!cancelled),
+            other => panic!("{other:?}"),
+        }
+        tool.ocr(input("image.png"), &CancellationToken::new())
+            .await
+            .unwrap();
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+    }
+}
+
+#[tokio::test]
+async fn a_backend_without_an_identity_is_refused() {
+    #[derive(Debug)]
+    struct Anonymous;
+    impl OcrBackend for Anonymous {
+        fn identity(&self) -> OcrIdentity {
+            OcrIdentity {
+                provider: String::new(),
+                model: "pixels".into(),
+                revision: None,
+            }
+        }
+        fn recognize<'a>(&'a self, _: DecodedImage, _: &'a CancellationToken) -> OcrFuture<'a> {
+            Box::pin(async { Ok(vec![]) })
+        }
+    }
     let root = fixture_root();
-    let mut backend = fixture();
-    let calls = Arc::clone(&backend.calls);
-    let entered = Arc::new(tokio::sync::Notify::new());
-    let (release, receiver) = mpsc::channel();
-    backend.entered = Some(Arc::clone(&entered));
-    backend.release = Some(receiver);
-    let engine = OcrEngine::new(backend).unwrap();
-    let tool = OcrTool::new(root.path(), engine.clone()).await.unwrap();
-    let other = OcrTool::new(root.path(), engine).await.unwrap();
-    let cancel = CancellationToken::new();
-    let job = tokio::spawn({
-        let tool = tool.clone();
-        let cancel = cancel.clone();
-        async move { tool.ocr(input("image.png"), &cancel).await }
-    });
-    tokio::time::timeout(std::time::Duration::from_secs(3), entered.notified())
-        .await
-        .unwrap();
-    cancel.cancel();
-    assert!(matches!(job.await.unwrap(), Err(ToolError::Cancelled)));
-    let mut request = input("image.png");
-    request.timeout_ms = std::num::NonZeroU64::new(20);
     assert!(matches!(
-        other.ocr(request, &CancellationToken::new()).await,
-        Err(ToolError::LimitExceeded(_))
+        OcrTool::new(root.path(), Arc::new(Anonymous)).await,
+        Err(ToolError::InvalidInput(_))
     ));
-    assert_eq!(calls.load(Ordering::SeqCst), 1);
-    release.send(()).unwrap();
-    other
-        .ocr(input("image.png"), &CancellationToken::new())
-        .await
-        .unwrap();
-    assert_eq!(calls.load(Ordering::SeqCst), 2);
 }
 
 #[tokio::test]
@@ -309,7 +322,7 @@ async fn results_name_the_image_relative_to_the_workspace() {
         root.path().join("scans/page.png"),
     )
     .unwrap();
-    let tool = OcrTool::new(root.path(), OcrEngine::new(fixture()).unwrap())
+    let tool = OcrTool::new(root.path(), Arc::new(fixture()))
         .await
         .unwrap();
     let cancel = CancellationToken::new();
@@ -330,7 +343,7 @@ async fn results_name_the_image_relative_to_the_workspace() {
 #[tokio::test]
 async fn a_timeout_above_the_host_maximum_is_refused_with_it() {
     let root = fixture_root();
-    let tool = OcrTool::new(root.path(), OcrEngine::new(fixture()).unwrap())
+    let tool = OcrTool::new(root.path(), Arc::new(fixture()))
         .await
         .unwrap()
         .with_limits(OcrLimits {

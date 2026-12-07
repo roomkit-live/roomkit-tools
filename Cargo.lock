@@ -1602,6 +1602,7 @@ dependencies = [
  "roomkit-tools-fs",
  "roomkit-tools-image",
  "roomkit-tools-ocr",
+ "roomkit-tools-ocr-llama",
  "roomkit-tools-ocr-rusto",
  "roomkit-tools-plans",
  "roomkit-tools-process",
@@ -1690,9 +1691,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "roomkit-tools-ocr-llama"
+version = "0.2.0"
+dependencies = [
+ "base64",
+ "image",
+ "reqwest",
+ "roomkit-tools-core",
+ "roomkit-tools-http",
+ "roomkit-tools-ocr",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
 name = "roomkit-tools-ocr-rusto"
 version = "0.2.0"
 dependencies = [
+ "image",
  "ndarray",
  "rayon",
  "roomkit-tools-core",

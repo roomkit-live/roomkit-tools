@@ -108,6 +108,9 @@
     "is_available": ["def"],
     "list_windows": ["async def", "arguments"]
   },
+  "roomkit_tools.DecodedImage": {
+    "__init__": ["def", "mime", "original_width", "original_height", "orientation_applied", "width", "height", "pixels"]
+  },
   "roomkit_tools.DelegateTask": {
     "__init__": ["def", "tool"],
     "definition": ["property"],
@@ -237,6 +240,11 @@
     "definition": ["classmethod"],
     "list": ["async def", "path='.'", "*", "offset=1", "limit=None"]
   },
+  "roomkit_tools.LlamaOcr": {
+    "__init__": ["def", "endpoint", "*", "model_name='unlimited-ocr'", "max_tokens=8192", "api_key=None"],
+    "identity": ["def"],
+    "recognize": ["async def", "image"]
+  },
   "roomkit_tools.Memory": {
     "__init__": ["def", "tool"],
     "definition": ["property"],
@@ -266,10 +274,12 @@
     "handler": ["async def", "name", "arguments"]
   },
   "roomkit_tools.OcrBackend": {
-    "bind": ["async def", "root", "limits"]
+    "identity": ["def"],
+    "recognize": ["async def", "image"]
   },
   "roomkit_tools.OcrTool": {
-    "__init__": ["def", "implementation"],
+    "__init__": ["def", "native", "backend"],
+    "__native__": ["native", "native"],
     "call": ["async def", "arguments"],
     "create": ["async classmethod", "root", "*", "backend", "max_file_bytes=None", "max_dimension=None", "max_pixels=None", "max_decode_bytes=None", "max_output_bytes=None", "max_blocks=None", "default_timeout_ms=None", "max_timeout_ms=None"],
     "definition": ["staticmethod"],
@@ -518,9 +528,6 @@
   },
   "roomkit_tools.notify_job_ends": {
     "__call__": ["async def", "kit", "ends"]
-  },
-  "roomkit_tools.ocr.BoundOcrBackend": {
-    "call": ["async def", "arguments"]
   },
   "roomkit_tools.roomkit_agents.AgentConfig": {
     "__init__": ["def", "provider_factory", "system_prompt", "tools_factory=<class 'list'>", "max_tool_rounds=12", "tool_timeout_seconds=30", "tool_loop_timeout_seconds=180"]

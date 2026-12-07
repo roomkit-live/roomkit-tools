@@ -1,11 +1,11 @@
 # roomkit-tools-ocr
 
 The `ocr` tool: transcribes a local PNG, JPEG or WebP beneath the workspace
-root into text blocks with their positions, within host bounds. Recognition
-runs in an `OcrEngine` the host loads once and shares between tools; the
-engine wraps an `OcrBackend`, such as the one in `roomkit-tools-ocr-rusto`.
-Cancellation releases the caller at once, while native work already started
-finishes on its worker.
+root into text blocks with their positions, within host bounds. The tool reads
+and decodes the image; an `OcrBackend` the host selects recognizes it, such as
+the ones in `roomkit-tools-ocr-rusto` and `roomkit-tools-ocr-llama`. A host
+creates a backend once and shares it between tools. To add an engine, implement
+the trait's two methods, `identity` and `recognize`.
 
 ## Features
 
@@ -14,13 +14,15 @@ None.
 ## Example
 
 ```rust
-use roomkit_tools_ocr::{OcrEngine, OcrInput, OcrTool};
+use std::sync::Arc;
+
+use roomkit_tools_ocr::{OcrBackend, OcrInput, OcrTool};
 use tokio_util::sync::CancellationToken;
 
-/// Transcribe `scan.png` with an engine the host loaded once, for example
-/// `roomkit_tools_ocr_rusto::RustoOcr::lazy`.
-async fn transcribe(engine: OcrEngine) -> Result<String, Box<dyn std::error::Error>> {
-    let ocr = OcrTool::new("documents", engine).await?;
+/// Transcribe `scan.png` with the host's backend, for example
+/// `roomkit_tools_ocr_rusto::RustoOcr`.
+async fn transcribe(backend: Arc<dyn OcrBackend>) -> Result<String, Box<dyn std::error::Error>> {
+    let ocr = OcrTool::new("documents", backend).await?;
     let result = ocr
         .ocr(OcrInput::new("scan.png"), &CancellationToken::new())
         .await?;

@@ -29,9 +29,9 @@ from .computer import (
 )
 from .docs import DocsBackend, DocsListTool, DocsReadTool, DocsSearchTool, FileDocs
 from .fs import DiffTool, EditTool, GlobTool, GrepTool, ListTool, PatchTool, ReadTool, WriteTool
-from .image import ViewImageTool
+from .image import DecodedImage, ViewImageTool
 from .memory import FileMemory, MemoryBackend, MemoryTool
-from .ocr import OcrBackend, OcrTool
+from .ocr import LlamaOcr, OcrBackend, OcrTool
 from .output import OutputStore
 from .plans import (
     MemoryPlanBackend,
@@ -130,6 +130,8 @@ __all__ = [
     "Ocr",
     "OcrTool",
     "OcrBackend",
+    "DecodedImage",
+    "LlamaOcr",
     "ViewImage",
     "ViewImageTool",
     "AgentBackend",

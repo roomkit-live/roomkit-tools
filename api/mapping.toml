@@ -143,6 +143,7 @@ roomkit_tools_computer_use = ["roomkit_tools", "roomkit_tools.computer"]
 roomkit_tools_image = ["roomkit_tools", "roomkit_tools.image"]
 roomkit_tools_ocr = ["roomkit_tools", "roomkit_tools.ocr"]
 roomkit_tools_ocr_rusto = ["roomkit_tools_ocr_rusto"]
+roomkit_tools_ocr_llama = ["roomkit_tools", "roomkit_tools.ocr"]
 roomkit_tools_docs = ["roomkit_tools", "roomkit_tools.docs"]
 roomkit_tools_plans = ["roomkit_tools", "roomkit_tools.plans"]
 roomkit_tools_agents = ["roomkit_tools", "roomkit_tools.agents"]
@@ -151,42 +152,6 @@ roomkit_tools_roomkit = ["roomkit_tools.roomkit", "roomkit_tools"]
 # ---------------------------------------------------------------------------
 # APPROVED: the differences the maintainer approved, with their source.
 # ---------------------------------------------------------------------------
-
-[[exception]]
-# Pairs Rust's RustoOcr::lazy(RustoConfig), which builds the lazy engine,
-# with Python's RustoOcr(models, ...), the backend itself, so that their
-# configuration is compared.
-rust = "roomkit_tools_ocr_rusto::RustoOcr::lazy"
-python = "roomkit_tools_ocr_rusto.RustoOcr.__init__"
-approved = 2026-11-02
-decision = "luge-hitl:76e988fe Q7; luge-hitl:f13c7655 Q27; luge-hitl:53c5b36c Q29"
-reason = "for this release, the OCR backend protocol differs: Python's OcrBackend.bind(root, limits) returns a BoundOcrBackend whose call(arguments) runs the tool; Rust's OcrBackend has identity() and recognize(&DecodedImage), wrapped in an OcrEngine that RustoOcr::lazy and load build. The OcrTool surface and the tool contract are the same; Python will adopt Rust's recognizer model later"
-covers = [
-  "rust roomkit_tools_ocr_rusto::RustoOcr::lazy (name) [roomkit_tools_ocr_rusto.RustoOcr.__init__]",
-  "python roomkit_tools.OcrBackend.bind (unmatched)",
-  "python roomkit_tools.ocr.BoundOcrBackend (unmatched)",
-  "python roomkit_tools_ocr_rusto.RustoOcr.bind (unmatched)",
-  "rust roomkit_tools_ocr::OcrBackend::identity (unmatched)",
-  "rust roomkit_tools_ocr::OcrBackend::recognize (unmatched)",
-  "rust roomkit_tools_ocr::OcrEngine (unmatched)",
-  "rust roomkit_tools_ocr::DecodedImage (unmatched)",  # the image the Rust trait recognizes, kept public for backends
-  "rust roomkit_tools_image::DecodedImage (unmatched)",  # the same type, re-exported by roomkit_tools_ocr
-  "rust roomkit_tools_ocr_rusto::RustoOcr::lazy (result) [Result<OcrEngine, ToolError>]",
-  "rust roomkit_tools_ocr_rusto::RustoOcr::load (unmatched)",
-  "rust roomkit_tools_ocr_rusto::RustoOcr::identity (unmatched)",  # implements OcrBackend's identity; Python's RustoOcr has bind
-  "rust roomkit_tools_ocr_rusto::RustoOcr::recognize (unmatched)",  # implements OcrBackend's recognize
-  "python roomkit_tools.OcrTool.__init__(implementation) (unmatched) [roomkit_tools_ocr::OcrTool::new]",
-  "rust roomkit_tools_ocr::OcrTool::new(root) (unmatched) [roomkit_tools.OcrTool.__init__]",
-  "rust roomkit_tools_ocr::OcrTool::new(backend) (unmatched) [roomkit_tools.OcrTool.__init__]",
-  "rust roomkit_tools_ocr::OcrLimits::max_file_bytes (unmatched) [roomkit_tools.OcrTool.__init__]",
-  "rust roomkit_tools_ocr::OcrLimits::max_dimension (unmatched) [roomkit_tools.OcrTool.__init__]",
-  "rust roomkit_tools_ocr::OcrLimits::max_pixels (unmatched) [roomkit_tools.OcrTool.__init__]",
-  "rust roomkit_tools_ocr::OcrLimits::max_decode_bytes (unmatched) [roomkit_tools.OcrTool.__init__]",
-  "rust roomkit_tools_ocr::OcrLimits::max_output_bytes (unmatched) [roomkit_tools.OcrTool.__init__]",
-  "rust roomkit_tools_ocr::OcrLimits::max_blocks (unmatched) [roomkit_tools.OcrTool.__init__]",
-  "rust roomkit_tools_ocr::OcrLimits::default_timeout_ms (unmatched) [roomkit_tools.OcrTool.__init__]",
-  "rust roomkit_tools_ocr::OcrLimits::max_timeout_ms (unmatched) [roomkit_tools.OcrTool.__init__]",
-]
 
 [[exception]]
 approved = 2026-11-02
@@ -291,8 +256,10 @@ covers = [
 
 [[hidden]]
 decision = "luge-hitl:92eb3fde Q26"
-reason = "an item only sibling crates use is hidden and listed here: append_facts, ShellTool::has_output_store, ImageMime::as_str and ImagePayload::data_url, which only the RoomKit adapter reads"
+reason = "an item only sibling crates use is hidden and listed here: append_facts, ShellTool::has_output_store, ImageMime::as_str and ImagePayload::data_url, which only the RoomKit adapter reads; OcrWorkspace and its OcrPage, what OcrTool does around a recognition, which the Python binding runs around a Python backend"
 covers = [
+  "rust roomkit_tools_ocr::OcrWorkspace (hidden)",
+  "rust roomkit_tools_ocr::OcrPage (hidden)",
   "rust roomkit_tools_process::ShellTool::has_output_store (hidden)",
   "rust roomkit_tools_image::ImageMime::as_str (hidden)",
   "rust roomkit_tools_image::ImagePayload::data_url (hidden)",

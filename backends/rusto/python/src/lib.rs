@@ -1,6 +1,8 @@
-//! Separate optional native OCR distribution, reusing the shared Rust tool.
-use pyo3::prelude::*;
-use roomkit_tools_ocr::{OcrEngine, OcrInput, OcrTool};
+//! Separate optional native OCR distribution: the RustO recognition backend.
+use std::sync::Arc;
+
+use pyo3::{prelude::*, pybacked::PyBackedBytes};
+use roomkit_tools_ocr::{DecodedImage, OcrBackend};
 use roomkit_tools_ocr_rusto::RustoOcr;
 use tokio_util::sync::CancellationToken;
 
@@ -55,68 +57,71 @@ impl Cancellation {
     }
 }
 
-#[pyclass(frozen, module = "roomkit_tools_ocr_rusto._native")]
-struct Engine {
-    engine: OcrEngine,
+/// The base package's `DecodedImage`, read from its attributes.
+/// Kept in sync with bindings/python/src/ocr.rs.
+#[derive(FromPyObject)]
+struct PythonImage {
+    mime: String,
+    original_width: u32,
+    original_height: u32,
+    orientation_applied: bool,
+    width: u32,
+    height: u32,
+    pixels: PyBackedBytes,
+}
+
+impl PythonImage {
+    fn decoded(self) -> PyResult<DecodedImage> {
+        Ok(DecodedImage {
+            mime: serde_json::from_value(self.mime.into())
+                .map_err(|e| InvalidInputError::new_err(e.to_string()))?,
+            original_width: self.original_width,
+            original_height: self.original_height,
+            orientation_applied: self.orientation_applied,
+            width: self.width,
+            height: self.height,
+            pixels: self.pixels.to_vec(),
+        })
+    }
+}
+
+#[pyclass(name = "RustoOcr", frozen, module = "roomkit_tools_ocr_rusto._native")]
+struct Backend {
+    backend: Arc<RustoOcr>,
 }
 
 #[pymethods]
-impl Engine {
+impl Backend {
     #[new]
     fn new(config_json: &str) -> PyResult<Self> {
         let config = serde_json::from_str(config_json)
             .map_err(|e| InvalidInputError::new_err(e.to_string()))?;
         Ok(Self {
-            engine: RustoOcr::lazy(config).map_err(|e| error(&e))?,
+            backend: Arc::new(RustoOcr::new(config).map_err(|e| error(&e))?),
         })
     }
 
-    fn bind<'py>(
-        &self,
-        py: Python<'py>,
-        root: String,
-        limits_json: String,
-        cancel: &Cancellation,
-    ) -> PyResult<Bound<'py, PyAny>> {
-        let engine = self.engine.clone();
-        let token = cancel.token.clone();
-        let guard = token.clone().drop_guard();
-        runtime::future_into_py(py, async move {
-            let _guard = guard;
-            let limits = serde_json::from_str(&limits_json)
-                .map_err(|e| InvalidInputError::new_err(e.to_string()))?;
-            tokio::select! {
-                biased;
-                () = token.cancelled() => Err(CancelledError::new_err("OCR binding cancelled")),
-                tool = OcrTool::new(root, engine) => Ok(Tool { tool: tool.map_err(|e| error(&e))?.with_limits(limits).map_err(|e| error(&e))? }),
-            }
-        })
+    fn identity_json(&self) -> PyResult<String> {
+        serde_json::to_string(&self.backend.identity())
+            .map_err(|_| ToolError::new_err("Unable to serialize the OCR identity"))
     }
-}
 
-#[pyclass(frozen, module = "roomkit_tools_ocr_rusto._native")]
-struct Tool {
-    tool: OcrTool,
-}
-
-#[pymethods]
-impl Tool {
-    fn call<'py>(
+    fn recognize<'py>(
         &self,
         py: Python<'py>,
-        arguments_json: String,
+        image: PythonImage,
         cancel: &Cancellation,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let tool = self.tool.clone();
+        let image = image.decoded()?;
+        let backend = Arc::clone(&self.backend);
         let token = cancel.token.clone();
-        let guard = token.clone().drop_guard();
         runtime::future_into_py(py, async move {
-            let _guard = guard;
-            let input: OcrInput = serde_json::from_str(&arguments_json)
-                .map_err(|e| InvalidInputError::new_err(e.to_string()))?;
-            let output = tool.ocr(input, &token).await.map_err(|e| error(&e))?;
-            serde_json::to_string(&output)
-                .map_err(|_| ToolError::new_err("Unable to serialize OCR output"))
+            let blocks = backend
+                .recognize(image, &token)
+                .await
+                .map_err(|e| error(&e))?;
+            serde_json::to_string(&blocks)
+                .map_err(|_| ToolError::new_err("Unable to serialize OCR blocks"))
         })
     }
 }
@@ -125,7 +130,6 @@ impl Tool {
 fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     runtime::install(module)?;
     module.add_class::<Cancellation>()?;
-    module.add_class::<Engine>()?;
-    module.add_class::<Tool>()?;
+    module.add_class::<Backend>()?;
     Ok(())
 }

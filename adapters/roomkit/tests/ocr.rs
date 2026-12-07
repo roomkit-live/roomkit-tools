@@ -2,11 +2,12 @@
 #![cfg(feature = "ocr")]
 use roomkit::model::Metadata;
 use roomkit_ai::{Tool, ToolError};
-use roomkit_tools_ocr::{DecodedImage, OcrBackend, OcrBlock, OcrEngine, OcrIdentity, OcrTool};
+use roomkit_tools_ocr::{DecodedImage, OcrBackend, OcrFuture, OcrIdentity, OcrTool};
 use roomkit_tools_roomkit::Ocr;
 use serde_json::json;
 use tokio_util::sync::CancellationToken;
 
+#[derive(Debug)]
 struct Fixture;
 impl OcrBackend for Fixture {
     fn identity(&self) -> OcrIdentity {
@@ -16,19 +17,15 @@ impl OcrBackend for Fixture {
             revision: None,
         }
     }
-    fn recognize(
-        &mut self,
-        _: &DecodedImage,
-        _: &CancellationToken,
-    ) -> Result<Vec<OcrBlock>, roomkit_tools_core::ToolError> {
-        Ok(vec![])
+    fn recognize<'a>(&'a self, _: DecodedImage, _: &'a CancellationToken) -> OcrFuture<'a> {
+        Box::pin(async { Ok(vec![]) })
     }
 }
 
 #[tokio::test]
 async fn optional_schema_validation_and_declined_calls() {
     let root = tempfile::tempdir().unwrap();
-    let native = OcrTool::new(root.path(), OcrEngine::new(Fixture).unwrap())
+    let native = OcrTool::new(root.path(), std::sync::Arc::new(Fixture))
         .await
         .unwrap();
     let tool = Ocr::new(native);

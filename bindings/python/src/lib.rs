@@ -396,6 +396,9 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<plans::PythonMemoryPlanBackend>()?;
     runtime::install(module)?;
     module.add_function(wrap_pyfunction!(ocr::ocr_definition_json, module)?)?;
+    module.add_class::<ocr::PythonLlamaOcr>()?;
+    module.add_class::<ocr::PythonOcrTool>()?;
+    module.add_class::<ocr::PythonOcrPage>()?;
     module.add_class::<Cancellation>()?;
     module.add_class::<PythonCodeOutlineTool>()?;
     module.add_class::<PythonViewImageTool>()?;

@@ -1,4 +1,4 @@
-"""Selectable OCR facade; recognition engines are separately installed backends."""
+"""Selectable OCR facade and its llama-server backend; heavier engines are separate packages."""
 
 from __future__ import annotations
 
@@ -8,29 +8,81 @@ import os
 from typing import Any, Protocol, Self
 
 from . import _native
-
-
-class BoundOcrBackend(Protocol):
-    """Host-trusted implementation preserving the shared OCR contract and limits."""
-
-    async def call(self, arguments: dict[str, Any]) -> dict[str, Any]:
-        """Execute OCR, propagating typed roomkit-tools errors and cancellation."""
-        ...
+from .image import DecodedImage
 
 
 class OcrBackend(Protocol):
-    """Reusable model owner; bind separate roots without loading duplicate models."""
+    """A host-selected recognition engine, which owns its models and its workers.
 
-    async def bind(self, root: str, limits: dict[str, int]) -> BoundOcrBackend:
-        """Resolve a root and preserve host limits in the bound implementation."""
+    Keep blocking work off the event loop, and do not silently rotate the image
+    or contact a service the host did not configure.
+    """
+
+    def identity(self) -> dict[str, Any]:
+        """Stable provider, model and revision (or None), reported with each result.
+
+        Read again after a recognition, which may have loaded the models.
+        """
+        ...
+
+    async def recognize(self, image: DecodedImage) -> list[dict[str, Any]]:
+        """Recognize complete blocks, in reading order.
+
+        A block has a text, a score in 0..1 or None, and a polygon: four corners
+        {"x", "y"} in the image's pixels. The tool cancels this call at its
+        deadline and when its own caller is cancelled.
+        """
         ...
 
 
-class OcrTool:
-    """Standalone OCR using an explicit host backend; no default model downloads."""
+class LlamaOcr:
+    """Recognition by a vision model the host serves with llama.cpp's llama-server.
 
-    def __init__(self, implementation: BoundOcrBackend) -> None:
-        self._implementation = implementation
+    endpoint is the base URL of a server running Unlimited-OCR (version 1) with
+    its projector, for example http://127.0.0.1:8080. It is the only origin
+    contacted, private or not, without redirects or proxy environment, and
+    images are sent to it. api_key is the key the server was started with.
+    Nothing is downloaded or started; construction does no I/O.
+
+    A transcription over max_tokens, with text at no position or repeating
+    itself fails instead of returning a partial result. Cancellation and the
+    deadline close the connection, which stops the server's generation.
+    """
+
+    def __init__(
+        self,
+        endpoint: str,
+        *,
+        model_name: str = "unlimited-ocr",
+        max_tokens: int = 8192,
+        api_key: str | None = None,
+    ) -> None:
+        config = {"endpoint": endpoint, "model_name": model_name, "max_tokens": max_tokens}
+        self._native = _native._LlamaOcr(json.dumps(config, allow_nan=False), api_key)
+
+    def identity(self) -> dict[str, Any]:
+        """The provider llama and the configured model name."""
+        return json.loads(self._native.identity_json())
+
+    async def recognize(self, image: DecodedImage) -> list[dict[str, Any]]:
+        """Transcribe an image with the server's model; blocks have no score."""
+        token = _native._Cancellation()
+        try:
+            return json.loads(await self._native.recognize(image, token))
+        finally:
+            token.cancel()
+
+
+class OcrTool:
+    """Standalone OCR using an explicit host backend; no default model downloads.
+
+    The tool reads, decodes and bounds in Rust; the backend recognizes the
+    decoded image. A tool runs one call at a time.
+    """
+
+    def __init__(self, native: _native._OcrTool, backend: OcrBackend) -> None:
+        self._native = native
+        self._backend = backend
 
     @classmethod
     async def create(
@@ -48,9 +100,6 @@ class OcrTool:
         max_timeout_ms: int | None = None,
     ) -> Self:
         """Bind a workspace to a backend; omitted bounds use Rust defaults."""
-        path = os.fspath(root)
-        if not path:
-            raise _native.InvalidInputError("root must not be empty")
         limits = {
             "max_file_bytes": max_file_bytes,
             "max_dimension": max_dimension,
@@ -61,11 +110,17 @@ class OcrTool:
             "default_timeout_ms": default_timeout_ms,
             "max_timeout_ms": max_timeout_ms,
         }
-        implementation = await backend.bind(
-            await asyncio.to_thread(os.path.abspath, path),
-            {key: value for key, value in limits.items() if value is not None},
-        )
-        return cls(implementation)
+        token = _native._Cancellation()
+        try:
+            native = await _native._OcrTool.create(
+                os.fspath(root),
+                json.dumps(backend.identity()),
+                json.dumps({key: value for key, value in limits.items() if value is not None}),
+                token,
+            )
+        finally:
+            token.cancel()
+        return cls(native, backend)
 
     @staticmethod
     def definition() -> dict[str, Any]:
@@ -74,7 +129,23 @@ class OcrTool:
 
     async def call(self, arguments: dict[str, Any]) -> dict[str, Any]:
         """Return bounded text/blocks; scores do not guarantee transcription accuracy."""
-        return await self._implementation.call(arguments)
+        arguments_json = json.dumps(arguments, allow_nan=False)
+        token = _native._Cancellation()
+        page = None
+        try:
+            async with asyncio.timeout(self._native.timeout(arguments_json)) as deadline:
+                page, image = await self._native.load(arguments_json, token)
+                blocks = await self._backend.recognize(DecodedImage(*image))
+                identity = self._backend.identity()
+                return json.loads(page.output(json.dumps(identity), json.dumps(blocks)))
+        except TimeoutError:
+            if not deadline.expired():
+                raise
+            raise _native.LimitExceededError("Limit exceeded: ocr deadline exceeded") from None
+        finally:
+            token.cancel()
+            if page is not None:
+                page.close()
 
     async def ocr(
         self,

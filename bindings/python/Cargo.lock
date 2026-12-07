@@ -1439,6 +1439,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "roomkit-tools-ocr-llama"
+version = "0.2.0"
+dependencies = [
+ "base64",
+ "image",
+ "reqwest",
+ "roomkit-tools-core",
+ "roomkit-tools-http",
+ "roomkit-tools-ocr",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
 name = "roomkit-tools-plans"
 version = "0.2.0"
 dependencies = [
@@ -1479,6 +1495,7 @@ dependencies = [
  "roomkit-tools-image",
  "roomkit-tools-memory",
  "roomkit-tools-ocr",
+ "roomkit-tools-ocr-llama",
  "roomkit-tools-plans",
  "roomkit-tools-process",
  "roomkit-tools-search",

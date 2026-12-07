@@ -328,6 +328,12 @@ fn media() -> Vec<(String, Value)> {
             max_timeout_ms
         ),
         dump!(
+            roomkit_tools_ocr_llama::LlamaOcrConfig::new("a"),
+            endpoint,
+            model_name,
+            max_tokens
+        ),
+        dump!(
             roomkit_tools_ocr_rusto::RustoConfig::new("a"),
             models,
             model_name,

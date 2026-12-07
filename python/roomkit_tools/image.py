@@ -4,9 +4,28 @@ from __future__ import annotations
 
 import json
 import os
+from dataclasses import dataclass, field
 from typing import Any, Self
 
 from . import _native
+
+
+@dataclass(frozen=True, slots=True)
+class DecodedImage:
+    """Full-resolution, oriented RGB pixels. Alpha is composited on white.
+
+    mime is the source's format and original_width and original_height its
+    size; width and height are those of the pixels, after EXIF orientation and
+    rotation. pixels holds packed RGB bytes, without row padding.
+    """
+
+    mime: str
+    original_width: int
+    original_height: int
+    orientation_applied: bool
+    width: int
+    height: int
+    pixels: bytes = field(repr=False)
 
 
 class ViewImageTool:

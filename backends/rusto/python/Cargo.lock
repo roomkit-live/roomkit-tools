@@ -809,6 +809,7 @@ dependencies = [
  "rusto-rs",
  "serde",
  "sha2",
+ "tokio",
  "tokio-util",
 ]
 

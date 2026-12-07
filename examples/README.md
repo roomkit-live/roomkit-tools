@@ -158,12 +158,14 @@ and verify their outputs without RoomKit, a model or external credentials.
 
 [Documentation index](../guide/README.md) · [Project overview](../README.md)
 
-## Optional local OCR
+## Optional OCR
 
 After installing the separate RustO backend and provisioning local PP-OCRv6
 models, run `python examples/roomkit_ocr.py --models ./models --image
 tests/fixtures/ocr/page.png` (on one line). This exercises real OCR through a
-scripted RoomKit conversation. Add `--live` for the configured vLLM.
+scripted RoomKit conversation. With a `llama-server` running Unlimited-OCR,
+replace `--models ./models` with `--endpoint http://127.0.0.1:8080`; RustO is
+then not needed. Add `--live` for the configured vLLM.
 See [OCR](../guide/ocr.md); no model downloads occur in the example.
 
 ## Configured documentation

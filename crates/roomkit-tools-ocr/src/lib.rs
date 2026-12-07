@@ -1,104 +1,65 @@
-//! Local OCR contracts and bounded execution, independent of recognition engines.
+//! The `ocr` tool and its contract, independent of recognition engines.
 //!
-//! Share an [`OcrEngine`] across tools to reuse models and serialize native work.
-//! Cancellation releases the caller promptly; the worker and its permit remain
-//! owned until decoding/inference finishes. Inputs assume a host-controlled tree.
+//! The tool reads, decodes and bounds; an [`OcrBackend`] only recognizes a
+//! decoded image. Share one backend across tools to reuse its models. Inputs
+//! assume a host-controlled tree.
 
 #![forbid(unsafe_code)]
 
 mod types;
+mod workspace;
 pub use types::{OcrBlock, OcrIdentity, OcrInput, OcrLimits, OcrPoint, OcrResult};
+#[doc(hidden)]
+pub use workspace::{OcrPage, OcrWorkspace};
 
-use std::num::NonZeroU64;
-use std::path::Path;
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::{fmt::Debug, future::Future, path::Path, pin::Pin, sync::Arc};
 
 use roomkit_tools_core::{Definition, Output, ToolError};
 pub use roomkit_tools_image::DecodedImage;
-use roomkit_tools_image::{ImageWorkspace, ViewImageLimits, decode_rgb};
-use sha2::{Digest, Sha256};
-use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
 
-/// Implementations run synchronously inside an owned blocking worker.
-/// Backends must return finite coordinates in the supplied oriented image and
-/// must not silently rotate, modify the source or fetch remote resources.
-pub trait OcrBackend: Send + 'static {
-    /// Stable host-selected identity for result provenance.
+/// The blocks of one image, in reading order.
+pub type OcrFuture<'a> =
+    Pin<Box<dyn Future<Output = Result<Vec<OcrBlock>, ToolError>> + Send + 'a>>;
+
+/// A host-selected recognition engine, which owns its models and its workers.
+/// Implementations run blocking work on their own workers, return finite
+/// coordinates in the supplied oriented image, and must not silently rotate it
+/// or contact a service the host did not configure.
+pub trait OcrBackend: Debug + Send + Sync {
+    /// Stable host-selected identity for result provenance. Read again after a
+    /// recognition, which may have loaded the models.
     fn identity(&self) -> OcrIdentity;
-    /// Recognize complete blocks in reading order. Observe cancellation where possible.
+    /// Recognize complete blocks in reading order. The tool drops the future on
+    /// cancellation and at the deadline, and cancels the token.
     ///
     /// # Errors
     /// Returns backend configuration, recognition or cancellation errors.
-    fn recognize(
-        &mut self,
-        image: &DecodedImage,
-        cancel: &CancellationToken,
-    ) -> Result<Vec<OcrBlock>, ToolError>;
-}
-
-/// Shared model lifetime and a single in-flight decode/inference slot.
-#[derive(Clone)]
-pub struct OcrEngine {
-    backend: Arc<Mutex<Box<dyn OcrBackend>>>,
-    identity: OcrIdentity,
-    slot: Arc<Semaphore>,
-}
-
-impl std::fmt::Debug for OcrEngine {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("OcrEngine")
-            .field("identity", &self.identity)
-            .finish_non_exhaustive()
-    }
-}
-
-impl OcrEngine {
-    /// Own a backend. Clones share model state and the execution slot.
-    ///
-    /// # Errors
-    /// Rejects empty or oversized backend identity fields.
-    pub fn new(backend: impl OcrBackend) -> Result<Self, ToolError> {
-        let identity = backend.identity();
-        if identity.provider.is_empty()
-            || identity.provider.len() > 128
-            || identity.model.is_empty()
-            || identity.model.len() > 256
-            || identity.revision.as_ref().is_some_and(|s| s.len() > 256)
-        {
-            return Err(ToolError::InvalidInput(
-                "invalid OCR backend identity".into(),
-            ));
-        }
-        Ok(Self {
-            backend: Arc::new(Mutex::new(Box::new(backend))),
-            identity,
-            slot: Arc::new(Semaphore::new(1)),
-        })
-    }
+    fn recognize<'a>(&'a self, image: DecodedImage, cancel: &'a CancellationToken)
+    -> OcrFuture<'a>;
 }
 
 /// Individually selectable OCR under an explicit workspace and limits.
+/// Clones run one call at a time.
 #[derive(Clone, Debug)]
 pub struct OcrTool {
-    workspace: ImageWorkspace,
-    engine: OcrEngine,
-    limits: OcrLimits,
+    workspace: OcrWorkspace,
+    backend: Arc<dyn OcrBackend>,
 }
 
 impl OcrTool {
-    /// Resolve a workspace and share a host-created recognition engine,
-    /// `backend` as in Python's `OcrTool.create(root, backend=...)`.
+    /// Resolve a workspace and bind the host's recognition backend.
     ///
     /// # Errors
-    /// Returns an error if the workspace is not an accessible directory.
-    pub async fn new(root: impl AsRef<Path>, backend: OcrEngine) -> Result<Self, ToolError> {
+    /// Returns an error if the workspace is not an accessible directory, or if
+    /// the backend's identity has empty or oversized fields.
+    pub async fn new(
+        root: impl AsRef<Path>,
+        backend: Arc<dyn OcrBackend>,
+    ) -> Result<Self, ToolError> {
         Ok(Self {
-            workspace: ImageWorkspace::new(root).await?,
-            engine: backend,
-            limits: OcrLimits::default(),
+            workspace: OcrWorkspace::new(root, &backend.identity()).await?,
+            backend,
         })
     }
 
@@ -107,27 +68,7 @@ impl OcrTool {
     /// # Errors
     /// Rejects zero, inconsistent or unrepresentable bounds.
     pub fn with_limits(mut self, limits: OcrLimits) -> Result<Self, ToolError> {
-        if [
-            limits.max_file_bytes,
-            limits.max_dimension,
-            limits.max_pixels,
-            limits.max_decode_bytes,
-            limits.max_output_bytes,
-            limits.max_blocks,
-            limits.default_timeout_ms,
-            limits.max_timeout_ms,
-        ]
-        .contains(&0)
-            || limits.max_file_bytes == usize::MAX
-            || limits.max_dimension > u32::MAX as usize
-            || limits.default_timeout_ms > limits.max_timeout_ms
-            || limits.max_timeout_ms > 86_400_000
-        {
-            return Err(ToolError::InvalidInput(
-                "invalid OCR resource limits".into(),
-            ));
-        }
-        self.limits = limits;
+        self.workspace = self.workspace.with_limits(limits)?;
         Ok(self)
     }
 
@@ -139,7 +80,7 @@ impl OcrTool {
         )
     }
 
-    /// Transcribe an image. Deadline includes queueing, loading and native work.
+    /// Transcribe an image. Deadline includes queueing, loading and recognition.
     ///
     /// # Errors
     /// Returns input, path, revision, decode, backend, limit or cancellation errors.
@@ -148,189 +89,21 @@ impl OcrTool {
         input: OcrInput,
         cancel: &CancellationToken,
     ) -> Result<Output<OcrResult>, ToolError> {
-        if !matches!(input.rotation_degrees, 0 | 90 | 180 | 270) {
-            return Err(ToolError::InvalidInput(
-                "rotation_degrees must be 0, 90, 180 or 270".into(),
-            ));
-        }
-        if let Some(revision) = &input.expected_revision
-            && !revision.strip_prefix("sha256:").is_some_and(|s| {
-                s.len() == 64
-                    && s.bytes()
-                        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-            })
-        {
-            return Err(ToolError::InvalidInput(
-                "expected_revision must be a lowercase sha256 digest".into(),
-            ));
-        }
-        let timeout = input
-            .timeout_ms
-            .map_or(self.limits.default_timeout_ms as u64, NonZeroU64::get);
-        let max = self.limits.max_timeout_ms as u64;
-        if timeout > max {
-            return Err(ToolError::InvalidInput(format!(
-                "timeout_ms exceeds the host maximum of {max} ms"
-            )));
-        }
+        let timeout = self.workspace.timeout(&input)?;
         let token = cancel.child_token();
         let _guard = token.clone().drop_guard();
-        let duration = Duration::from_millis(timeout);
-        let deadline = Instant::now() + duration;
+        let call = async {
+            let (page, image) = self.workspace.load(input).await?;
+            let blocks = self.backend.recognize(image, &token).await?;
+            page.output(self.backend.identity(), blocks)
+        };
         tokio::select! {
             biased;
             () = token.cancelled() => Err(ToolError::Cancelled),
-            result = tokio::time::timeout(duration, self.run(input, token.clone(), deadline)) =>
+            result = tokio::time::timeout(timeout, call) =>
                 result.map_err(|_| ToolError::LimitExceeded("ocr deadline exceeded".into()))?,
         }
     }
-
-    async fn run(
-        &self,
-        input: OcrInput,
-        token: CancellationToken,
-        deadline: Instant,
-    ) -> Result<Output<OcrResult>, ToolError> {
-        let permit = Arc::clone(&self.engine.slot)
-            .acquire_owned()
-            .await
-            .map_err(|_| ToolError::Cancelled)?;
-        let (path, bytes) = self
-            .workspace
-            .load(&input.path, self.limits.max_file_bytes)
-            .await?;
-        let path = self.workspace.relative(&path)?;
-        let engine = self.engine.clone();
-        let limits = self.limits;
-        tokio::task::spawn_blocking(move || {
-            let _permit = permit;
-            let check = || {
-                if token.is_cancelled() {
-                    Err(ToolError::Cancelled)
-                } else if Instant::now() >= deadline {
-                    Err(ToolError::LimitExceeded("ocr deadline exceeded".into()))
-                } else {
-                    Ok(())
-                }
-            };
-            check()?;
-            let revision = roomkit_tools_core::revision::sha256(&Sha256::digest(&bytes));
-            if input
-                .expected_revision
-                .as_ref()
-                .is_some_and(|expected| expected != &revision)
-            {
-                return Err(ToolError::AccessRefused(
-                    "image changed since expected_revision".into(),
-                ));
-            }
-            let bounds = ViewImageLimits {
-                max_dimension: limits.max_dimension,
-                max_pixels: limits.max_pixels,
-                max_decode_bytes: limits.max_decode_bytes,
-                ..ViewImageLimits::default()
-            };
-            let image = decode_rgb(&bytes, &bounds, input.rotation_degrees)?;
-            check()?;
-            let (blocks, identity) = {
-                let mut backend = engine.backend.lock().map_err(|_| {
-                    ToolError::UnsupportedResource(
-                        "OCR backend is unavailable after a worker failure".into(),
-                    )
-                })?;
-                let blocks = backend.recognize(&image, &token)?;
-                (blocks, backend.identity())
-            };
-            check()?;
-            let result = OcrResult {
-                path,
-                revision,
-                backend: identity,
-                original_width: image.original_width,
-                original_height: image.original_height,
-                width: image.width,
-                height: image.height,
-                orientation_applied: image.orientation_applied,
-                rotation_degrees: input.rotation_degrees,
-                text: String::new(),
-                blocks: Vec::new(),
-                truncated: !blocks.is_empty(),
-                omitted_blocks: blocks.len(),
-            };
-            bounded_result(result, blocks, limits, check)
-        })
-        .await
-        .map_err(|_| ToolError::UnsupportedResource("OCR worker failed".into()))?
-    }
-}
-
-fn render(result: OcrResult) -> Output<OcrResult> {
-    let text = format!(
-        "OCR {:?} ({}x{}, rotation={}, truncated={}, omitted_blocks={}, revision={}):\n{}",
-        result.path,
-        result.width,
-        result.height,
-        result.rotation_degrees,
-        result.truncated,
-        result.omitted_blocks,
-        result.revision,
-        result.text
-    );
-    Output::new(result, text)
-}
-
-/// Keep whole blocks in reading order while the returned text, each block's
-/// text once and a newline between blocks, fits `max_output_bytes` and the
-/// count fits `max_blocks`. Only the text counts: `data.text` and the rendered
-/// `text` repeat it, and `max_blocks` bounds the geometry, so counting those
-/// spent most of the budget on copies.
-fn bounded_result(
-    mut result: OcrResult,
-    blocks: Vec<OcrBlock>,
-    limits: OcrLimits,
-    check: impl Fn() -> Result<(), ToolError>,
-) -> Result<Output<OcrResult>, ToolError> {
-    let mut text_bytes = 0;
-    for block in blocks {
-        check()?;
-        if !valid(&block, result.width, result.height) {
-            return Err(ToolError::UnsupportedResource(
-                "OCR backend returned invalid geometry or scores".into(),
-            ));
-        }
-        let separator = usize::from(!result.blocks.is_empty());
-        let joined = text_bytes + separator + block.text.len();
-        if result.blocks.len() >= limits.max_blocks || joined > limits.max_output_bytes {
-            break;
-        }
-        text_bytes = joined;
-        result.blocks.push(block);
-        result.omitted_blocks -= 1;
-    }
-    result.truncated = result.omitted_blocks != 0;
-    result.text = result
-        .blocks
-        .iter()
-        .map(|b| b.text.as_str())
-        .collect::<Vec<_>>()
-        .join("\n");
-    check()?;
-    Ok(render(result))
-}
-
-/// A finite score in 0..=1, if any, and corners inside the oriented image.
-fn valid(block: &OcrBlock, width: u32, height: u32) -> bool {
-    !block
-        .score
-        .is_some_and(|s| !s.is_finite() || !(0.0..=1.0).contains(&s))
-        && block.polygon.iter().all(|p| {
-            p.x.is_finite()
-                && p.y.is_finite()
-                && p.x >= 0.0
-                && p.y >= 0.0
-                && f64::from(p.x) <= f64::from(width)
-                && f64::from(p.y) <= f64::from(height)
-        })
 }
 
 // The README's example is compiled and run as a doctest.
