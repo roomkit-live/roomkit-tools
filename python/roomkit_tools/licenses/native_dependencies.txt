@@ -33509,7 +33509,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
---- sealwax-annots-0.12.0/LICENSE-APACHE (MIT OR Apache-2.0) ---
+--- sealwax-annots-0.13.0/LICENSE-APACHE (MIT OR Apache-2.0) ---
 
 
                                  Apache License
@@ -33714,7 +33714,7 @@ DEALINGS IN THE SOFTWARE.
    See the License for the specific language governing permissions and
    limitations under the License.
 
---- sealwax-annots-0.12.0/LICENSE-MIT (MIT OR Apache-2.0) ---
+--- sealwax-annots-0.13.0/LICENSE-MIT (MIT OR Apache-2.0) ---
 
 MIT License
 
@@ -33738,7 +33738,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
---- sealwax-annots-0.12.0/src/LICENSE-PDFIUM (MIT OR Apache-2.0) ---
+--- sealwax-annots-0.13.0/src/LICENSE-PDFIUM (MIT OR Apache-2.0) ---
 
 // Copyright 2014 The PDFium Authors
 //
@@ -33971,7 +33971,7 @@ SOFTWARE.
    See the License for the specific language governing permissions and
    limitations under the License.
 
---- sealwax-compose-0.12.0/sealwax-compose-0.12.0-APACHE.txt (MIT OR Apache-2.0) ---
+--- sealwax-compose-0.13.0/LICENSE-APACHE (MIT OR Apache-2.0) ---
 
 
                                  Apache License
@@ -34176,7 +34176,7 @@ SOFTWARE.
    See the License for the specific language governing permissions and
    limitations under the License.
 
---- sealwax-compose-0.12.0/sealwax-compose-0.12.0-MIT.txt (MIT OR Apache-2.0) ---
+--- sealwax-compose-0.13.0/LICENSE-MIT (MIT OR Apache-2.0) ---
 
 MIT License
 
@@ -34200,7 +34200,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
---- sealwax-core-0.12.0/LICENSE-APACHE (MIT OR Apache-2.0) ---
+--- sealwax-core-0.13.0/LICENSE-APACHE (MIT OR Apache-2.0) ---
 
 
                                  Apache License
@@ -34405,7 +34405,7 @@ SOFTWARE.
    See the License for the specific language governing permissions and
    limitations under the License.
 
---- sealwax-core-0.12.0/LICENSE-MIT (MIT OR Apache-2.0) ---
+--- sealwax-core-0.13.0/LICENSE-MIT (MIT OR Apache-2.0) ---
 
 MIT License
 
@@ -34429,7 +34429,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
---- sealwax-raster-0.12.0/LICENSE-APACHE (MIT OR Apache-2.0) ---
+--- sealwax-raster-0.13.0/LICENSE-APACHE (MIT OR Apache-2.0) ---
 
 
                                  Apache License
@@ -34634,7 +34634,7 @@ SOFTWARE.
    See the License for the specific language governing permissions and
    limitations under the License.
 
---- sealwax-raster-0.12.0/LICENSE-MIT (MIT OR Apache-2.0) ---
+--- sealwax-raster-0.13.0/LICENSE-MIT (MIT OR Apache-2.0) ---
 
 MIT License
 
@@ -34658,7 +34658,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
---- sealwax-text-0.12.0/LICENSE-APACHE (MIT OR Apache-2.0) ---
+--- sealwax-text-0.13.0/LICENSE-APACHE (MIT OR Apache-2.0) ---
 
 
                                  Apache License
@@ -34863,7 +34863,7 @@ SOFTWARE.
    See the License for the specific language governing permissions and
    limitations under the License.
 
---- sealwax-text-0.12.0/LICENSE-MIT (MIT OR Apache-2.0) ---
+--- sealwax-text-0.13.0/LICENSE-MIT (MIT OR Apache-2.0) ---
 
 MIT License
 

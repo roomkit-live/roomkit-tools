@@ -87,10 +87,10 @@ they have.
 | `max_image_pixels` | 80,000,000 | An image decoded to render its page |
 | `default_timeout_ms`, `max_timeout_ms` | 60 s, 300 s | A call, waiting and recognition included |
 
-A tool runs two calls at a time. sealwax also bounds what a page may cost to draw
-and what its streams decompress to, before interpreting it. These bounds are not a
-memory quota: rendering a page built to be expensive can take about 1 GB. For
-documents from anyone, run the host in a process or container with a memory limit.
+A tool runs two calls at a time. sealwax also bounds what a page may cost to draw,
+the memory drawing it takes (1 GiB, estimated) and what its streams decompress to,
+before interpreting it. These bounds are not a memory quota. For documents from
+anyone, run the host in a process or container with a memory limit.
 
 Password-protected files are refused, as are damaged ones that cannot be repaired
 or have lost pages. A file that only restricts printing or copying opens. The tool
