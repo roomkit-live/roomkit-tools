@@ -67,6 +67,7 @@ their own, without RoomKit or a model.
 | Web | `web_fetch`, `web_search` | [Web](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/web.md) |
 | Desktop windows | `computer_list_windows`, `computer_inspect_window`, `computer_act` | [Computer use](https://github.com/roomkit-live/roomkit-tools/blob/main/crates/roomkit-tools-computer-use/README.md) |
 | Images | `view_image` for PNG, JPEG and WebP | [Images](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/images.md) |
+| PDF documents | `pdf_read`, scanned pages included with an OCR engine | [PDF](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/pdf.md) |
 | Text recognition | `ocr`, with a separately installed local engine or a `llama-server` | [OCR](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/ocr.md) |
 | Documentation | `docs_list`, `docs_search`, `docs_read` | [Documentation](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/documentation.md) |
 | Memory | `memory` | [Markdown store and custom backends](crates/roomkit-tools-memory/README.md) |
@@ -75,7 +76,7 @@ their own, without RoomKit or a model.
 | Questions to the person | `ask_user` | [Agents](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/agents.md#asking-the-person) |
 
 Every tool is available in Python and in RoomKit Python. The optional RoomKit
-Rust adapter covers the file, code, command, process, web, image, OCR, plan and
+Rust adapter covers the file, code, command, process, web, image, PDF, OCR, plan and
 documentation tools, and `ask_user`; agent delegation is not available there yet.
 
 ## Quick start

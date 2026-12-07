@@ -2,8 +2,8 @@
 
 `ocr` extracts text and positioned blocks from a local static PNG, JPEG or WebP.
 It is independently selectable; `view_image` remains the separate tool for
-sending pixels to a vision-capable conversational model. PDF input is not
-supported.
+sending pixels to a vision-capable conversational model. For the scanned pages
+of a PDF, give the same backend to [`pdf_read`](pdf.md).
 
 The host selects the backend:
 

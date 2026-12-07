@@ -1,0 +1,32 @@
+[package]
+name = "roomkit-tools-pdf"
+description = "Bounded PDF text reading, with optional recognition of scanned pages"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["agent", "llm", "pdf", "ocr", "ai"]
+categories = ["text-processing", "asynchronous"]
+
+[dependencies]
+roomkit-tools-core.workspace = true
+roomkit-tools-image.workspace = true
+roomkit-tools-ocr.workspace = true
+sealwax-core.workspace = true
+sealwax-raster.workspace = true
+sealwax-text.workspace = true
+serde.workspace = true
+schemars.workspace = true
+sha2.workspace = true
+tokio = { workspace = true, features = ["rt", "time", "sync", "macros"] }
+tokio-util.workspace = true
+
+[dev-dependencies]
+sealwax-annots.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

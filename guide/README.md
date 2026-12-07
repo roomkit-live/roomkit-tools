@@ -21,6 +21,7 @@ distinguishes development builds from available previews.
 | [Processes and archives](processes.md) | Shell, persistent stdin/stdout, deadlines, logs and cleanup |
 | [Web](web.md) | Fetching, origin policy, search providers, citations and budgets |
 | [Images](images.md) | Supported formats, preview preparation and multimodal results |
+| [PDF](pdf.md) | Text, document information, scanned pages and bounds |
 | [OCR](ocr.md) | Text recognition with RustO or a `llama-server`, models and positioned blocks |
 | [Documentation tools](documentation.md) | Configured catalogues, lexical search, source lines and immutable snapshots |
 | [Plans](plans.md) | Selectable CRUD, scoped storage, revisions and declared progress |

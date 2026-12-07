@@ -54,7 +54,7 @@ impl ImageWorkspace {
 /// Full-resolution, oriented RGB pixels. Alpha is composited on white.
 #[derive(Debug)]
 pub struct DecodedImage {
-    /// Original encoded format.
+    /// Original encoded format; PNG for a page rendered from a PDF.
     pub mime: ImageMime,
     /// Width before orientation.
     pub original_width: u32,

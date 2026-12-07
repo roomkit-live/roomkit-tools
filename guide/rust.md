@@ -119,6 +119,7 @@ standalone owner, as Python's `owner=None`, apart from every named owner,
 | Files, outlines, shell/processes, output, web/search | Implemented | Implemented |
 | Desktop windows | Cua Driver over MCP stdio | `ComputerListWindows`, `ComputerInspectWindow`, `ComputerAct` with the `computer-use` feature |
 | `view_image` | Implemented | Implemented with optional `image` feature |
+| `pdf_read` | Implemented | Implemented with optional `pdf` feature |
 | Documentation | Implemented, file backend with `files` feature | Implemented with optional `docs` feature |
 | Plan CRUD | Implemented | Implemented with optional `plans` feature |
 | Agent tools | Contracts and injected backend interface | Native RoomKit execution backend not implemented |

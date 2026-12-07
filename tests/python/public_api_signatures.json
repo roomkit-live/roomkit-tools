@@ -323,6 +323,19 @@
     "definition": ["classmethod"],
     "patch": ["async def", "changes", "*", "dry_run=True"]
   },
+  "roomkit_tools.PdfRead": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
+  "roomkit_tools.PdfReadTool": {
+    "__init__": ["def", "native", "ocr_backend=None"],
+    "__native__": ["native", "native"],
+    "call": ["async def", "arguments"],
+    "create": ["async classmethod", "root", "*", "ocr_backend=None", "max_file_bytes=None", "max_pages=None", "max_output_bytes=None", "max_ocr_pages=None", "max_render_pixels=None", "max_image_pixels=None", "default_timeout_ms=None", "max_timeout_ms=None"],
+    "definition": ["staticmethod"],
+    "read": ["async def", "path", "*", "offset=1", "limit=None", "ocr=False", "timeout_ms=None"]
+  },
   "roomkit_tools.PlanBackend": {
     "create": ["async def", "scope", "*", "title", "objective", "steps"],
     "delete": ["async def", "scope", "*", "plan_id", "expected_revision"],

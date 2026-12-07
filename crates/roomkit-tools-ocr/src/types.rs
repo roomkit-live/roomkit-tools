@@ -1,3 +1,4 @@
+use roomkit_tools_core::ToolError;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::num::NonZeroU64;
@@ -82,6 +83,27 @@ pub struct OcrIdentity {
     pub model: String,
     /// Backend-specific immutable model fingerprint when available.
     pub revision: Option<String>,
+}
+
+impl OcrIdentity {
+    /// Check the identity a host's backend gives to a tool.
+    ///
+    /// # Errors
+    /// Rejects empty or oversized fields.
+    #[doc(hidden)]
+    pub fn validate(&self) -> Result<(), ToolError> {
+        if self.provider.is_empty()
+            || self.provider.len() > 128
+            || self.model.is_empty()
+            || self.model.len() > 256
+            || self.revision.as_ref().is_some_and(|s| s.len() > 256)
+        {
+            return Err(ToolError::InvalidInput(
+                "invalid OCR backend identity".into(),
+            ));
+        }
+        Ok(())
+    }
 }
 
 /// Pixel coordinate in the oriented image, origin at its top-left.

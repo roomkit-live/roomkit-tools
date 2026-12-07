@@ -66,6 +66,8 @@ use roomkit_tools_fs::{
 };
 #[cfg(feature = "ocr")]
 use roomkit_tools_ocr::OcrTool;
+#[cfg(feature = "pdf")]
+use roomkit_tools_pdf::PdfReadTool;
 use roomkit_tools_search::WebSearchTool;
 use roomkit_tools_web::WebFetchTool;
 
@@ -201,4 +203,10 @@ adapter!(
 adapter!(
     /// Transcribe local images using a separately configured recognition backend.
     Ocr, OcrTool, ocr, "ocr"
+);
+
+#[cfg(feature = "pdf")]
+adapter!(
+    /// Read local PDFs page by page, scans too when the tool has an OCR backend.
+    PdfRead, PdfReadTool, read, "pdf_read"
 );

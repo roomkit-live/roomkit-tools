@@ -56,6 +56,13 @@ DISTRIBUTIONS = {
             "tree-sitter-typescript-0.23.2": (
                 f"{BASE_UPSTREAM}/tree-sitter-typescript-0.23.2-MIT.txt",
             ),
+            # alloc-stdlib 0.2.4, upstream ae42d220; sealwax-compose 0.12.0,
+            # upstream f33a02e6 (crate VCS metadata).
+            "alloc-stdlib-0.2.4": (f"{BASE_UPSTREAM}/alloc-stdlib-0.2.4-BSD.txt",),
+            "sealwax-compose-0.12.0": (
+                f"{BASE_UPSTREAM}/sealwax-compose-0.12.0-APACHE.txt",
+                f"{BASE_UPSTREAM}/sealwax-compose-0.12.0-MIT.txt",
+            ),
             "jni-0.22.4": (
                 f"{BASE_UPSTREAM}/jni-0.22.4-APACHE.txt",
                 f"{BASE_UPSTREAM}/jni-0.22.4-MIT.txt",

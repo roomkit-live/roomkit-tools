@@ -14,9 +14,10 @@ from . import _native
 class DecodedImage:
     """Full-resolution, oriented RGB pixels. Alpha is composited on white.
 
-    mime is the source's format and original_width and original_height its
-    size; width and height are those of the pixels, after EXIF orientation and
-    rotation. pixels holds packed RGB bytes, without row padding.
+    mime is the source's format, PNG for a page rendered from a PDF, and
+    original_width and original_height its size; width and height are those of
+    the pixels, after EXIF orientation and rotation. pixels holds packed RGB
+    bytes, without row padding.
     """
 
     mime: str

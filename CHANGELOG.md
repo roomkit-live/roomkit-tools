@@ -6,6 +6,12 @@ part of an existing published preview.
 
 ## Unreleased
 
+- `pdf_read` reads a local PDF page by page: its text, with the rows of tables
+  kept together, its page count, title, author and dates. Given an OCR backend
+  (`PdfReadTool.create(root, ocr_backend=...)`), it also recognizes the pages
+  without text, such as scans, and says which ones were. Available in Python,
+  in RoomKit (`PdfRead`) and in the new `roomkit-tools-pdf` crate, built on
+  [sealwax](https://github.com/sealwax/sealwax).
 - `LlamaOcr`, a second OCR backend, in the base package: the `ocr` tool can use
   Baidu's Unlimited-OCR in a `llama-server` the host runs, which transcribes
   tables and formulas too. An unfinished or repetitive transcription fails

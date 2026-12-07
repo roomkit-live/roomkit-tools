@@ -26,16 +26,7 @@ impl OcrWorkspace {
     /// # Errors
     /// Rejects empty or oversized identity fields and an inaccessible root.
     pub async fn new(root: impl AsRef<Path>, identity: &OcrIdentity) -> Result<Self, ToolError> {
-        if identity.provider.is_empty()
-            || identity.provider.len() > 128
-            || identity.model.is_empty()
-            || identity.model.len() > 256
-            || identity.revision.as_ref().is_some_and(|s| s.len() > 256)
-        {
-            return Err(ToolError::InvalidInput(
-                "invalid OCR backend identity".into(),
-            ));
-        }
+        identity.validate()?;
         Ok(Self {
             images: ImageWorkspace::new(root).await?,
             limits: OcrLimits::default(),

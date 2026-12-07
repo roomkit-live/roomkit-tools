@@ -110,6 +110,11 @@
    "input": "PatchInput",
    "output": "PatchResult"
   },
+  "pdf_read": {
+   "class": "roomkit_tools.PdfReadTool",
+   "input": "PdfReadInput",
+   "output": "PdfReadResult"
+  },
   "plan_create": {
    "class": "roomkit_tools.PlanCreateTool",
    "input": "PlanCreateInput",
@@ -845,6 +850,53 @@
     "path",
     "skipped_entries",
     "truncated"
+   ]
+  },
+  "PdfInfo": {
+   "fields": [
+    "author",
+    "created",
+    "creator",
+    "keywords",
+    "modified",
+    "producer",
+    "subject",
+    "title"
+   ]
+  },
+  "PdfPage": {
+   "fields": [
+    "number",
+    "source",
+    "text"
+   ]
+  },
+  "PdfReadInput": {
+   "fields": [
+    "limit",
+    "ocr",
+    "offset",
+    "path",
+    "timeout_ms"
+   ]
+  },
+  "PdfReadResult": {
+   "fields": [
+    "backend",
+    "info",
+    "next_offset",
+    "page_count",
+    "pages",
+    "path",
+    "revision",
+    "truncated"
+   ]
+  },
+  "PdfTextSource": {
+   "values": [
+    "document",
+    "ocr",
+    "none"
    ]
   },
   "Plan": {

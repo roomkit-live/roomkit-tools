@@ -155,6 +155,7 @@ and verify their outputs without RoomKit, a model or external credentials.
 | `plan_progress` | Create, read, update, list and delete a versioned plan |
 | `outline_code` | Locate a method and read its source range |
 | `view_image` | Prepare a PNG payload with bounded metadata |
+| `read_pdf` | Document information, text and a table from a PDF |
 
 [Documentation index](../guide/README.md) · [Project overview](../README.md)
 

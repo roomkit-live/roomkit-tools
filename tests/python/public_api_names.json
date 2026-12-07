@@ -59,6 +59,8 @@
     "OutputStore",
     "Patch",
     "PatchTool",
+    "PdfRead",
+    "PdfReadTool",
     "PlanBackend",
     "PlanCreate",
     "PlanCreateTool",
@@ -154,6 +156,9 @@
   "roomkit_tools.output": [
     "OutputStore"
   ],
+  "roomkit_tools.pdf": [
+    "PdfReadTool"
+  ],
   "roomkit_tools.plans": [
     "MemoryPlanBackend",
     "PlanBackend",
@@ -191,6 +196,7 @@
     "OutputForget",
     "OutputRead",
     "Patch",
+    "PdfRead",
     "PlanCreate",
     "PlanDelete",
     "PlanList",
@@ -255,6 +261,7 @@
   ],
   "roomkit_tools.roomkit.images": [
     "Ocr",
+    "PdfRead",
     "ViewImage"
   ],
   "roomkit_tools.roomkit.memory": [

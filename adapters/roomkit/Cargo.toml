@@ -23,6 +23,7 @@ docs = ["dep:roomkit-tools-docs"]
 plans = ["dep:roomkit-tools-plans"]
 ocr = ["dep:roomkit-tools-ocr"]
 image = ["dep:roomkit-tools-image"]
+pdf = ["dep:roomkit-tools-pdf"]
 
 [dependencies]
 roomkit-tools-computer-use = { version = "0.2.0", path = "../../crates/roomkit-tools-computer-use", optional = true }
@@ -31,6 +32,7 @@ roomkit-tools-docs = { version = "0.2.0", path = "../../crates/roomkit-tools-doc
 roomkit-tools-plans = { version = "0.2.0", path = "../../crates/roomkit-tools-plans", optional = true }
 roomkit-tools-ocr = { version = "0.2.0", path = "../../crates/roomkit-tools-ocr", optional = true }
 roomkit-tools-image = { version = "0.2.0", path = "../../crates/roomkit-tools-image", optional = true }
+roomkit-tools-pdf = { version = "0.2.0", path = "../../crates/roomkit-tools-pdf", optional = true }
 roomkit-tools-code = { version = "0.2.0", path = "../../crates/roomkit-tools-code" }
 roomkit-tools-search = { version = "0.2.0", path = "../../crates/roomkit-tools-search" }
 roomkit-tools-web = { version = "0.2.0", path = "../../crates/roomkit-tools-web" }

@@ -23,6 +23,11 @@ exceptions = [
     { crate = "untrusted", allow = ["ISC"] },
     { crate = "subtle", allow = ["BSD-3-Clause"] },
     { crate = "webpki-roots", allow = ["CDLA-Permissive-2.0"] },
+    # Decompression in the PDF reader, through sealwax's parser (hayro).
+    { crate = "alloc-no-stdlib", allow = ["BSD-3-Clause"] },
+    { crate = "alloc-stdlib", allow = ["BSD-3-Clause"] },
+    { crate = "brotli", allow = ["BSD-3-Clause"] },
+    { crate = "zlib-rs", allow = ["Zlib"] },
     # Same certificate data, compiled into reqwest's unused platform verifier.
     { crate = "webpki-root-certs", allow = ["CDLA-Permissive-2.0"] },
 ]

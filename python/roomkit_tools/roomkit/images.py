@@ -1,4 +1,4 @@
-"""RoomKit tools that view or transcribe local images."""
+"""RoomKit tools that view or transcribe local images and PDF pages."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from typing import Any
 
 from ..image import ViewImageTool
 from ..ocr import OcrTool
+from ..pdf import PdfReadTool
 from ._adapter import _mapped, _ToolAdapter
 
 
@@ -49,3 +50,13 @@ class Ocr(_ToolAdapter[OcrTool]):
     """
 
     _tool_type = OcrTool
+
+
+class PdfRead(_ToolAdapter[PdfReadTool]):
+    """Select PDF reading: text and document information, page by page.
+
+    ``PdfRead(await PdfReadTool.create(root))``. Scanned pages need an OCR
+    backend, given to the tool.
+    """
+
+    _tool_type = PdfReadTool

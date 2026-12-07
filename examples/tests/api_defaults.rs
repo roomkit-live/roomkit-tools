@@ -328,6 +328,25 @@ fn media() -> Vec<(String, Value)> {
             max_timeout_ms
         ),
         dump!(
+            roomkit_tools_pdf::PdfReadInput::new("a"),
+            path,
+            offset,
+            limit,
+            ocr,
+            timeout_ms
+        ),
+        dump!(
+            roomkit_tools_pdf::PdfReadLimits::default(),
+            max_file_bytes,
+            max_pages,
+            max_output_bytes,
+            max_ocr_pages,
+            max_render_pixels,
+            max_image_pixels,
+            default_timeout_ms,
+            max_timeout_ms
+        ),
+        dump!(
             roomkit_tools_ocr_llama::LlamaOcrConfig::new("a"),
             endpoint,
             model_name,

@@ -6,15 +6,46 @@ use std::sync::{Mutex, PoisonError};
 use super::{Cancellation, CancelledError, InvalidInputError, ToolError, tool_error};
 use pyo3::{prelude::*, pybacked::PyBackedBytes};
 use roomkit_tools_ocr::{
-    DecodedImage, OcrBackend, OcrIdentity, OcrInput, OcrPage, OcrTool, OcrWorkspace,
+    DecodedImage, OcrBackend, OcrBlock, OcrIdentity, OcrInput, OcrPage, OcrTool, OcrWorkspace,
 };
 use roomkit_tools_ocr_llama::LlamaOcr;
 
-fn encode<T: serde::Serialize>(value: &T) -> PyResult<String> {
+pub(super) fn encode<T: serde::Serialize>(value: &T) -> PyResult<String> {
     serde_json::to_string(value).map_err(|_| ToolError::new_err("Unable to serialize OCR data"))
 }
-fn decode<T: serde::de::DeserializeOwned>(json: &str) -> PyResult<T> {
+pub(super) fn decode<T: serde::de::DeserializeOwned>(json: &str) -> PyResult<T> {
     serde_json::from_str(json).map_err(|e| InvalidInputError::new_err(e.to_string()))
+}
+
+/// The fields of Python's `DecodedImage`, in order.
+pub(super) type ImageFields = (&'static str, u32, u32, bool, u32, u32, Cow<'static, [u8]>);
+
+pub(super) fn image_fields(image: DecodedImage) -> ImageFields {
+    (
+        image.mime.as_str(),
+        image.original_width,
+        image.original_height,
+        image.orientation_applied,
+        image.width,
+        image.height,
+        Cow::Owned(image.pixels),
+    )
+}
+
+/// What a Python backend answered: its identity and the blocks of an image.
+pub(super) fn recognized(
+    identity_json: &str,
+    blocks_json: &str,
+) -> PyResult<(OcrIdentity, Vec<OcrBlock>)> {
+    let invalid = |e: serde_json::Error| {
+        tool_error(&roomkit_tools_core::ToolError::UnsupportedResource(
+            format!("OCR backend returned an invalid identity or blocks: {e}"),
+        ))
+    };
+    Ok((
+        serde_json::from_str(identity_json).map_err(invalid)?,
+        serde_json::from_str(blocks_json).map_err(invalid)?,
+    ))
 }
 
 #[pyfunction]
@@ -84,16 +115,7 @@ impl PythonOcrTool {
             let page = PythonOcrPage {
                 page: Mutex::new(Some(page)),
             };
-            let fields = (
-                image.mime.as_str(),
-                image.original_width,
-                image.original_height,
-                image.orientation_applied,
-                image.width,
-                image.height,
-                Cow::<[u8]>::Owned(image.pixels),
-            );
-            Ok((page, fields))
+            Ok((page, image_fields(image)))
         })
     }
 }
@@ -118,13 +140,7 @@ impl PythonOcrPage {
 impl PythonOcrPage {
     /// The bounded envelope of what the backend recognized.
     fn output(&self, identity_json: &str, blocks_json: &str) -> PyResult<String> {
-        let invalid = |e: serde_json::Error| {
-            tool_error(&roomkit_tools_core::ToolError::UnsupportedResource(
-                format!("OCR backend returned an invalid identity or blocks: {e}"),
-            ))
-        };
-        let identity = serde_json::from_str(identity_json).map_err(invalid)?;
-        let blocks = serde_json::from_str(blocks_json).map_err(invalid)?;
+        let (identity, blocks) = recognized(identity_json, blocks_json)?;
         let page = self
             .take()
             .ok_or_else(|| ToolError::new_err("OCR page already completed"))?;

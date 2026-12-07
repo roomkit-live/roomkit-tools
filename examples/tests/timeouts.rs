@@ -49,6 +49,7 @@ fn says_positive(schema: &Value, tool: &str) {
 fn a_timeout_of_zero_is_refused_and_one_accepted() {
     refuses_zero::<CodeOutlineInput>(json!({"path": "a.rs"}));
     refuses_zero::<roomkit_tools_ocr::OcrInput>(json!({"path": "a.png"}));
+    refuses_zero::<roomkit_tools_pdf::PdfReadInput>(json!({"path": "a.pdf"}));
     refuses_zero::<ViewImageInput>(json!({"path": "a.png"}));
     refuses_zero::<WebSearchInput>(json!({"query": "q"}));
     refuses_zero::<WebFetchInput>(json!({"url": "https://example.com"}));
@@ -59,6 +60,7 @@ fn each_schema_tells_the_model_the_timeout_is_positive() {
     for (definition, tool) in [
         (CodeOutlineTool::definition(), "code_outline"),
         (roomkit_tools_ocr::OcrTool::definition(), "ocr"),
+        (roomkit_tools_pdf::PdfReadTool::definition(), "pdf_read"),
         (ViewImageTool::definition(), "view_image"),
         (WebSearchTool::definition(), "web_search"),
         (WebFetchTool::definition(), "web_fetch"),

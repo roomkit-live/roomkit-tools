@@ -21,6 +21,7 @@ mod ends;
 mod fork;
 mod memory;
 mod ocr;
+mod pdf;
 mod plans;
 
 pyo3::create_exception!(roomkit_tools, ToolError, PyException, "Base tool failure.");
@@ -409,6 +410,8 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<ocr::PythonLlamaOcr>()?;
     module.add_class::<ocr::PythonOcrTool>()?;
     module.add_class::<ocr::PythonOcrPage>()?;
+    module.add_class::<pdf::PythonPdfReadTool>()?;
+    module.add_class::<pdf::PythonPdfReading>()?;
     module.add_class::<Cancellation>()?;
     module.add_class::<PythonCodeOutlineTool>()?;
     module.add_class::<PythonViewImageTool>()?;

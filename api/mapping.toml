@@ -144,6 +144,7 @@ roomkit_tools_image = ["roomkit_tools", "roomkit_tools.image"]
 roomkit_tools_ocr = ["roomkit_tools", "roomkit_tools.ocr"]
 roomkit_tools_ocr_rusto = ["roomkit_tools_ocr_rusto"]
 roomkit_tools_ocr_llama = ["roomkit_tools", "roomkit_tools.ocr"]
+roomkit_tools_pdf = ["roomkit_tools", "roomkit_tools.pdf"]
 roomkit_tools_docs = ["roomkit_tools", "roomkit_tools.docs"]
 roomkit_tools_plans = ["roomkit_tools", "roomkit_tools.plans"]
 roomkit_tools_agents = ["roomkit_tools", "roomkit_tools.agents"]
@@ -256,10 +257,14 @@ covers = [
 
 [[hidden]]
 decision = "luge-hitl:92eb3fde Q26"
-reason = "an item only sibling crates use is hidden and listed here: append_facts, ShellTool::has_output_store, ImageMime::as_str and ImagePayload::data_url, which only the RoomKit adapter reads; OcrWorkspace and its OcrPage, what OcrTool does around a recognition, which the Python binding runs around a Python backend"
+reason = "an item only sibling crates use is hidden and listed here: append_facts, ShellTool::has_output_store, ImageMime::as_str and ImagePayload::data_url, which only the RoomKit adapter reads; OcrWorkspace and its OcrPage, what OcrTool does around a recognition, which the Python binding runs around a Python backend; likewise PdfWorkspace, its PdfStep and PdfReading for PdfReadTool, and OcrIdentity::validate, which both tools call"
 covers = [
   "rust roomkit_tools_ocr::OcrWorkspace (hidden)",
   "rust roomkit_tools_ocr::OcrPage (hidden)",
+  "rust roomkit_tools_ocr::OcrIdentity::validate (hidden)",
+  "rust roomkit_tools_pdf::PdfWorkspace (hidden)",
+  "rust roomkit_tools_pdf::PdfStep (hidden)",
+  "rust roomkit_tools_pdf::PdfReading (hidden)",
   "rust roomkit_tools_process::ShellTool::has_output_store (hidden)",
   "rust roomkit_tools_image::ImageMime::as_str (hidden)",
   "rust roomkit_tools_image::ImagePayload::data_url (hidden)",

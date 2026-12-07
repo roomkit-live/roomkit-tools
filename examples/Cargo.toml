@@ -17,6 +17,7 @@ roomkit-tools-image.workspace = true
 roomkit-tools-fs.workspace = true
 roomkit-tools-process.workspace = true
 roomkit-tools-web.workspace = true
+roomkit-tools-pdf.workspace = true
 roomkit-tools-search = { workspace = true, features = ["exa", "ollama", "openai"] }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt"] }
@@ -89,6 +90,10 @@ path = "outline_code.rs"
 [[example]]
 name = "view_image"
 path = "view_image.rs"
+
+[[example]]
+name = "read_pdf"
+path = "read_pdf.rs"
 
 [[example]]
 name = "plan_progress"

@@ -33,6 +33,7 @@ from .image import DecodedImage, ViewImageTool
 from .memory import FileMemory, MemoryBackend, MemoryTool
 from .ocr import LlamaOcr, OcrBackend, OcrTool
 from .output import OutputStore
+from .pdf import PdfReadTool
 from .plans import (
     MemoryPlanBackend,
     PlanBackend,
@@ -66,6 +67,7 @@ from .roomkit import (
     OutputForget,
     OutputRead,
     Patch,
+    PdfRead,
     PlanCreate,
     PlanDelete,
     PlanList,
@@ -168,6 +170,8 @@ __all__ = [
     "OutputForget",
     "Patch",
     "PatchTool",
+    "PdfRead",
+    "PdfReadTool",
     "ProcessRead",
     "ProcessSession",
     "ProcessStart",

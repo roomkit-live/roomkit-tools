@@ -35,6 +35,7 @@ from roomkit_tools.fs import (
 from roomkit_tools.image import ViewImageTool
 from roomkit_tools.memory import MemoryTool
 from roomkit_tools.ocr import OcrTool
+from roomkit_tools.pdf import PdfReadTool
 from roomkit_tools.plans import (
     PlanCreateTool,
     PlanDeleteTool,
@@ -88,6 +89,7 @@ def definitions() -> list[dict]:
         ListTool,
         OcrTool,
         PatchTool,
+        PdfReadTool,
         PlanCreateTool,
         PlanDeleteTool,
         PlanListTool,

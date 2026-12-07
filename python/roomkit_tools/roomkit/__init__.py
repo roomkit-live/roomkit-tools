@@ -23,7 +23,7 @@ from .computer import ComputerAct, ComputerInspectWindow, ComputerListWindows
 from .docs import DocsList, DocsRead, DocsSearch
 from .ends import notify_job_ends
 from .files import CodeOutline, Diff, Glob, Grep, List, Read
-from .images import Ocr, ViewImage
+from .images import Ocr, PdfRead, ViewImage
 from .memory import Memory
 from .mutations import Edit, Patch, Write
 from .plans import PlanCreate, PlanDelete, PlanList, PlanRead, PlanUpdate
@@ -52,6 +52,7 @@ __all__ = [
     "OutputForget",
     "OutputRead",
     "Patch",
+    "PdfRead",
     "PlanCreate",
     "PlanDelete",
     "PlanList",

@@ -61,7 +61,7 @@ Static PNG, JPEG and WebP are detected from bytes, independently of extensions.
 The tool applies EXIF orientation, reduces oversized images while preserving
 aspect ratio, and re-encodes to 8-bit PNG, preserving alpha and stripping source
 metadata. It does not upscale or perform color-profile conversion. Animated
-PNG/WebP, GIF, SVG, PDF and remote URLs are unsupported. The source is unchanged.
+PNG/WebP, GIF, SVG, PDF (see [`pdf_read`](pdf.md)) and remote URLs are unsupported. The source is unchanged.
 Results include its workspace-relative `path` (the host's absolute path is not
 returned), its SHA-256 `revision`, original and preview dimensions,
 `orientation_applied`, `resized`, and byte counts. Photographs compress poorly
