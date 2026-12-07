@@ -617,3 +617,59 @@ async fn a_comparison_past_its_bound_previews_the_changed_lines_whole() {
         new
     );
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn additional_roots_keep_paths_roundtrippable_and_validate_every_patch_target() {
+    use roomkit_tools_core::WorkspaceRoot;
+    use std::os::unix::fs::symlink;
+    let tree = tempfile::tempdir().unwrap();
+    let tree = tree.path().canonicalize().unwrap();
+    let project = tree.join("project");
+    let extra = tree.join("extra");
+    let private = project.join("private");
+    for directory in [&project, &extra, &private] {
+        std::fs::create_dir(directory).unwrap();
+    }
+    let scope = WorkspaceRoot::new(project.clone(), &project).with_access(
+        vec![WorkspaceRoot::new(extra.clone(), &extra)],
+        vec![private.clone()],
+    );
+    let workspace = Workspace::new(&project)
+        .await
+        .unwrap()
+        .with_root(scope.clone());
+    let patch = PatchTool::from_workspace(workspace);
+    let run = |changes| {
+        let mut input = PatchInput::new(changes);
+        input.dry_run = false;
+        let tool = patch.clone();
+        async move { tool.patch(input, &CancellationToken::new()).await }
+    };
+    let add = |path: &std::path::Path| PatchChange::Add {
+        path: path.display().to_string(),
+        content: "hello".into(),
+    };
+    let outside = extra.join("result");
+    for denied in [tree.join("denied"), private.join("denied")] {
+        assert!(run(vec![add(&outside), add(&denied)]).await.is_err());
+        assert!(!outside.exists());
+    }
+    run(vec![add(&outside), add(&project.join("inside"))])
+        .await
+        .unwrap();
+    assert_eq!(scope.relative(&outside).unwrap(), outside.to_str().unwrap());
+    symlink(&extra, project.join("link")).unwrap();
+    assert!(
+        scope
+            .resolve(&project.join("link/result"), "read", |p| p.canonicalize())
+            .is_err()
+    );
+    symlink(&private, project.join("link-private")).unwrap();
+    assert!(
+        run(vec![add(&project.join("link-private/missing/file"))])
+            .await
+            .is_err()
+    );
+    assert!(!private.join("missing").exists());
+}

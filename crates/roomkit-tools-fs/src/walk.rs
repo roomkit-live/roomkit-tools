@@ -124,13 +124,20 @@ pub(crate) async fn directory_entries(
             scan.skipped += 1;
             continue;
         };
+        let relative = match root.relative(&entry.path()) {
+            Err(ToolError::AccessRefused(_)) => {
+                scan.skipped += 1;
+                continue;
+            }
+            other => other?,
+        };
         let kind = entry.file_type().await.map_err(|source| ToolError::Io {
             operation: "inspect the directory entry",
             source,
         })?;
         scan.entries.push(PathEntry {
             name,
-            path: root.relative(&entry.path())?,
+            path: relative,
             kind: kind_of(kind),
         });
     }

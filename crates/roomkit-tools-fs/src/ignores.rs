@@ -66,10 +66,10 @@ impl Ignores {
             exclude: None,
             budget: Arc::new(Mutex::new(MAX_SCAN_BYTES)),
         };
-        if let Some(repository) = repository(root.path()).await {
+        let owner = root.0.owning_root(directory);
+        if let Some(repository) = repository(owner).await {
             rules.exclude = rules.exclude_rules(&repository).await?;
-            let mut outside: Vec<&Path> = root
-                .path()
+            let mut outside: Vec<&Path> = owner
                 .ancestors()
                 .skip(1)
                 .take_while(|ancestor| ancestor.starts_with(&repository))
@@ -82,7 +82,7 @@ impl Ignores {
         let mut inside: Vec<&Path> = directory
             .ancestors()
             .skip(1)
-            .take_while(|ancestor| ancestor.starts_with(root.path()))
+            .take_while(|ancestor| ancestor.starts_with(owner))
             .collect();
         inside.reverse();
         for ancestor in inside {

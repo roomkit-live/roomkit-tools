@@ -20,6 +20,8 @@ use crate::ToolError;
 pub struct WorkspaceRoot {
     canonical: PathBuf,
     alias: Option<PathBuf>,
+    extra: Vec<Self>,
+    excluded: Vec<PathBuf>,
 }
 
 impl WorkspaceRoot {
@@ -35,7 +37,41 @@ impl WorkspaceRoot {
         let parent = given.components().any(|c| c == Component::ParentDir);
         let given: PathBuf = given.components().collect();
         let alias = (given.is_absolute() && !parent && given != canonical).then_some(given);
-        Self { canonical, alias }
+        Self {
+            canonical,
+            alias,
+            extra: Vec::new(),
+            excluded: Vec::new(),
+        }
+    }
+
+    /// Add host-authorized absolute roots to this scope. Exclusions apply to the
+    /// primary root. An explicit extra root may grant a private subdirectory
+    /// of an excluded tree without granting access to its siblings.
+    #[must_use]
+    pub fn with_access(mut self, extra: Vec<Self>, excluded: Vec<PathBuf>) -> Self {
+        self.extra = extra;
+        self.excluded = excluded;
+        self
+    }
+
+    fn selected(&self, path: &Path) -> &Self {
+        self.extra
+            .iter()
+            .find(|root| root.below_root(path).is_ok())
+            .unwrap_or(self)
+    }
+
+    /// The owning root for a joined path, e.g. for directory ignore rules.
+    pub fn owning_root(&self, path: &Path) -> &Path {
+        self.selected(path).path()
+    }
+
+    fn permitted(&self, path: &Path) -> Result<(), ToolError> {
+        if self.excluded.iter().any(|dir| path.starts_with(dir)) {
+            return Err(outside());
+        }
+        Ok(())
     }
 
     /// The canonical root directory.
@@ -60,17 +96,34 @@ impl WorkspaceRoot {
     /// absolute path that does not start with the root, or a path whose `..`
     /// components go above the root at any point.
     pub fn join(&self, input: &str) -> Result<PathBuf, ToolError> {
+        self.join_inner(input)
+            .map_err(|error| self.describe(error, Path::new(input)))
+    }
+
+    fn describe(&self, error: ToolError, path: &Path) -> ToolError {
+        if (!self.extra.is_empty() || !self.excluded.is_empty())
+            && let ToolError::AccessRefused(reason) = &error
+        {
+            return ToolError::AccessRefused(format!("{reason}: {path:?}"));
+        }
+        error
+    }
+
+    fn join_inner(&self, input: &str) -> Result<PathBuf, ToolError> {
         if input.is_empty() {
             return Err(ToolError::InvalidInput("path must not be empty".into()));
         }
         let input = Path::new(input);
+        let root = self.selected(input);
         let below = if input.is_absolute() {
-            self.below_root(input)?
+            root.below_root(input)?
         } else {
             input
         };
         stays_below(below)?;
-        Ok(self.canonical.join(below))
+        let joined = root.canonical.join(below);
+        root.permitted(&joined)?;
+        Ok(joined)
     }
 
     /// The part of an absolute path below the canonical root or its alias.
@@ -102,10 +155,23 @@ impl WorkspaceRoot {
         operation: &'static str,
         canonicalize: impl Fn(&Path) -> io::Result<PathBuf>,
     ) -> Result<PathBuf, ToolError> {
+        self.resolve_inner(path, operation, canonicalize)
+            .map_err(|error| self.describe(error, path))
+    }
+
+    fn resolve_inner(
+        &self,
+        path: &Path,
+        operation: &'static str,
+        canonicalize: impl Fn(&Path) -> io::Result<PathBuf>,
+    ) -> Result<PathBuf, ToolError> {
+        let root = self.selected(path);
+        root.below_root(path)?;
+        root.permitted(path)?;
         match canonicalize(path) {
-            Ok(resolved) => self.contain(resolved),
+            Ok(resolved) => root.contain(resolved),
             Err(source) => {
-                self.refuse_outside_ancestor(path, canonicalize)?;
+                root.refuse_outside_ancestor(path, canonicalize)?;
                 if source.kind() == io::ErrorKind::NotFound {
                     return Err(self.missing(path));
                 }
@@ -123,6 +189,7 @@ impl WorkspaceRoot {
     }
 
     fn contain(&self, resolved: PathBuf) -> Result<PathBuf, ToolError> {
+        self.permitted(&resolved)?;
         if resolved.starts_with(&self.canonical) {
             Ok(resolved)
         } else {
@@ -155,9 +222,16 @@ impl WorkspaceRoot {
     /// Returns an access refusal outside the root, or unsupported for a path
     /// that is not valid UTF-8.
     pub fn relative(&self, resolved: &Path) -> Result<String, ToolError> {
-        let relative = resolved
-            .strip_prefix(&self.canonical)
+        let root = self.selected(resolved);
+        root.permitted(resolved)?;
+        let below = resolved
+            .strip_prefix(&root.canonical)
             .map_err(|_| outside())?;
+        let relative = if std::ptr::eq(root, self) {
+            below
+        } else {
+            resolved
+        };
         let relative = relative
             .to_str()
             .ok_or_else(|| ToolError::UnsupportedResource("path is not UTF-8".into()))?;

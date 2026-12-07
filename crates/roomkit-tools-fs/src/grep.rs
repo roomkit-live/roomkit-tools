@@ -193,6 +193,13 @@ impl GrepTool {
         })
     }
 
+    /// Use a host-authorized path scope for this call, keeping the configured limits.
+    #[must_use]
+    pub fn with_root(mut self, root: roomkit_tools_core::WorkspaceRoot) -> Self {
+        self.root = Root(std::sync::Arc::new(root));
+        self
+    }
+
     /// Set positive host-owned bounds.
     ///
     /// # Errors

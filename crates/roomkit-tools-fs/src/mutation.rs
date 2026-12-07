@@ -41,6 +41,13 @@ impl Workspace {
         })
     }
 
+    /// Use this path scope while sharing the lock with every other workspace clone.
+    #[must_use]
+    pub fn with_root(mut self, root: roomkit_tools_core::WorkspaceRoot) -> Self {
+        self.root = Root(Arc::new(root));
+        self
+    }
+
     pub(crate) async fn run<T, F>(
         &self,
         cancel: &CancellationToken,
@@ -132,7 +139,9 @@ pub(crate) fn destination(root: &Root, input: &str) -> Result<PathBuf, ToolError
             "destination parent must be a directory".into(),
         ));
     }
-    Ok(parent.join(name))
+    let target = parent.join(name);
+    root.relative(&target)?;
+    Ok(target)
 }
 
 /// Refuse an input whose last component cannot name a file.
@@ -214,7 +223,9 @@ fn missing_parents(root: &Root, joined: &Path) -> Result<(PathBuf, Vec<PathBuf>)
         parent.push(name);
         missing.push(parent.clone());
     }
-    Ok((parent.join(name), missing))
+    let target = parent.join(name);
+    root.relative(&target)?;
+    Ok((target, missing))
 }
 
 /// Create planned parents under the shared workspace lock, rechecking each
@@ -234,8 +245,8 @@ pub(crate) fn create_parents(
         match fs::create_dir(path) {
             Ok(()) => created.push(root.relative(path)?),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-                let resolved = fs::canonicalize(path).map_err(|e| io(RESOLVE_PARENT, e))?;
-                if !resolved.starts_with(root.path()) || !resolved.is_dir() {
+                let resolved = root.canonical(path, RESOLVE_PARENT)?;
+                if !resolved.is_dir() {
                     return Err(ToolError::AccessRefused(
                         "destination parent changed during creation".into(),
                     ));

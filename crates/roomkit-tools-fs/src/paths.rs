@@ -69,7 +69,7 @@ pub struct PathPage {
 }
 
 #[derive(Clone, Debug)]
-pub(crate) struct Root(Arc<WorkspaceRoot>);
+pub(crate) struct Root(pub(crate) Arc<WorkspaceRoot>);
 
 impl Root {
     pub(crate) fn path(&self) -> &Path {

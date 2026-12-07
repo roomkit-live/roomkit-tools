@@ -52,6 +52,13 @@ impl CodeOutlineTool {
         })
     }
 
+    /// Use a host-authorized path scope, retaining the shared worker slots.
+    #[must_use]
+    pub fn with_root(mut self, root: WorkspaceRoot) -> Self {
+        self.root = root;
+        self
+    }
+
     /// Configure positive host-owned bounds.
     ///
     /// # Errors
