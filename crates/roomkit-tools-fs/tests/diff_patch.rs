@@ -662,7 +662,11 @@ async fn additional_roots_keep_paths_roundtrippable_and_validate_every_patch_tar
     symlink(&extra, project.join("link")).unwrap();
     assert!(
         scope
-            .resolve(&project.join("link/result"), "read", |p| p.canonicalize())
+            .resolve(
+                &project.join("link/result"),
+                "read",
+                std::path::Path::canonicalize
+            )
             .is_err()
     );
     symlink(&private, project.join("link-private")).unwrap();
