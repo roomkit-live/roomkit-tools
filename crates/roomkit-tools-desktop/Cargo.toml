@@ -1,0 +1,30 @@
+[package]
+name = "roomkit-tools-desktop"
+description = "Simple desktop assistance: screen capture, clipboard, paste and opening applications"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["agent", "desktop", "clipboard", "screenshot"]
+categories = ["asynchronous", "os"]
+
+[dependencies]
+roomkit-tools-core.workspace = true
+roomkit-tools-image.workspace = true
+base64.workspace = true
+image.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["io-util", "macros", "process", "rt", "time"] }
+tokio-util.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+
+[lints]
+workspace = true

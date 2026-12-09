@@ -10,6 +10,16 @@
    "input": "AgentSendInput",
    "output": "SendResult"
   },
+  "app_list": {
+   "class": "roomkit_tools.AppListTool",
+   "input": "AppListInput",
+   "output": "AppListResult"
+  },
+  "app_open": {
+   "class": "roomkit_tools.AppOpenTool",
+   "input": "AppOpenInput",
+   "output": "AppOpenResult"
+  },
   "ask_user": {
    "class": "roomkit_tools.AskUserTool",
    "input": "AskUserInput",
@@ -19,6 +29,21 @@
    "class": "roomkit_tools.CancelTaskTool",
    "input": "CancelTaskInput",
    "output": "CancelResult"
+  },
+  "clipboard_paste": {
+   "class": "roomkit_tools.ClipboardPasteTool",
+   "input": "ClipboardPasteInput",
+   "output": "ClipboardPasteResult"
+  },
+  "clipboard_read": {
+   "class": "roomkit_tools.ClipboardReadTool",
+   "input": "ClipboardReadInput",
+   "output": "ClipboardReadResult"
+  },
+  "clipboard_write": {
+   "class": "roomkit_tools.ClipboardWriteTool",
+   "input": "ClipboardWriteInput",
+   "output": "ClipboardWriteResult"
   },
   "code_outline": {
    "class": "roomkit_tools.CodeOutlineTool",
@@ -170,6 +195,11 @@
    "input": "ReadInput",
    "output": "ReadPage"
   },
+  "screen_capture": {
+   "class": "roomkit_tools.ScreenCaptureTool",
+   "input": "ScreenCaptureInput",
+   "output": "ScreenCaptureResult"
+  },
   "shell": {
    "class": "roomkit_tools.ShellTool",
    "input": "ShellInput",
@@ -222,6 +252,27 @@
     "message"
    ]
   },
+  "AppListInput": {
+   "fields": []
+  },
+  "AppListResult": {
+   "fields": [
+    "applications",
+    "truncated"
+   ]
+  },
+  "AppOpenInput": {
+   "fields": [
+    "application",
+    "url"
+   ]
+  },
+  "AppOpenResult": {
+   "fields": [
+    "application",
+    "url"
+   ]
+  },
   "AskUserAnswer": {
    "fields": [
     "other",
@@ -270,6 +321,36 @@
     "text",
     "total_bytes",
     "truncated"
+   ]
+  },
+  "ClipboardPasteInput": {
+   "fields": [
+    "text"
+   ]
+  },
+  "ClipboardPasteResult": {
+   "fields": [
+    "chars",
+    "keys"
+   ]
+  },
+  "ClipboardReadInput": {
+   "fields": []
+  },
+  "ClipboardReadResult": {
+   "fields": [
+    "text",
+    "truncated"
+   ]
+  },
+  "ClipboardWriteInput": {
+   "fields": [
+    "text"
+   ]
+  },
+  "ClipboardWriteResult": {
+   "fields": [
+    "chars"
    ]
   },
   "CodeLanguage": {
@@ -1094,6 +1175,30 @@
     "path",
     "revision",
     "truncated"
+   ]
+  },
+  "ScreenCaptureInput": {
+   "fields": [
+    "target"
+   ]
+  },
+  "ScreenCaptureResult": {
+   "fields": [
+    "application",
+    "height",
+    "image",
+    "original_height",
+    "original_width",
+    "resized",
+    "target",
+    "title",
+    "width"
+   ]
+  },
+  "ScreenCaptureTarget": {
+   "values": [
+    "window",
+    "screen"
    ]
   },
   "SearchCitation": {

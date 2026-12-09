@@ -21,6 +21,14 @@ from roomkit_tools.computer import (
     ComputerInspectWindowTool,
     ComputerListWindowsTool,
 )
+from roomkit_tools.desktop import (
+    AppListTool,
+    AppOpenTool,
+    ClipboardPasteTool,
+    ClipboardReadTool,
+    ClipboardWriteTool,
+    ScreenCaptureTool,
+)
 from roomkit_tools.docs import DocsListTool, DocsReadTool, DocsSearchTool
 from roomkit_tools.fs import (
     DiffTool,
@@ -71,8 +79,13 @@ def definitions() -> list[dict]:
     tools = (
         AgentFollowupTool,
         AgentSendTool,
+        AppListTool,
+        AppOpenTool,
         AskUserTool,
         CancelTaskTool,
+        ClipboardPasteTool,
+        ClipboardReadTool,
+        ClipboardWriteTool,
         CodeOutlineTool,
         ComputerActTool,
         ComputerInspectWindowTool,
@@ -96,6 +109,7 @@ def definitions() -> list[dict]:
         PlanReadTool,
         PlanUpdateTool,
         ReadTool,
+        ScreenCaptureTool,
         ShellTool,
         TaskStatusTool,
         ViewImageTool,

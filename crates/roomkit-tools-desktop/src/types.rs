@@ -1,0 +1,151 @@
+use roomkit_tools_image::ImagePayload;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+/// Which pixels `screen_capture` returns.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ScreenCaptureTarget {
+    /// The frontmost window that does not belong to the host application.
+    #[default]
+    Window,
+    /// The whole main display.
+    Screen,
+}
+
+/// Capture what the person sees.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ScreenCaptureInput {
+    /// "window" (default) for the frontmost window, "screen" for the whole main display.
+    #[serde(default)]
+    pub target: ScreenCaptureTarget,
+}
+
+/// A prepared capture and what it shows.
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+pub struct ScreenCaptureResult {
+    /// What was captured.
+    pub target: ScreenCaptureTarget,
+    /// Application that owns the captured window, when the desktop reports it.
+    pub application: Option<String>,
+    /// Title of the captured window, when the desktop reports it.
+    pub title: Option<String>,
+    /// Captured width in pixels, before preparation.
+    pub original_width: u32,
+    /// Captured height in pixels, before preparation.
+    pub original_height: u32,
+    /// Prepared image width.
+    pub width: u32,
+    /// Prepared image height.
+    pub height: u32,
+    /// Whether the capture was reduced to fit the host's maximum edge or byte budget.
+    pub resized: bool,
+    /// Complete PNG of the capture, for a vision-capable model.
+    pub image: ImagePayload,
+}
+
+/// Read the text on the clipboard.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ClipboardReadInput {}
+
+/// The clipboard's text.
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+pub struct ClipboardReadResult {
+    /// The text, empty when the clipboard holds none.
+    pub text: String,
+    /// The text was cut at the host's byte limit.
+    pub truncated: bool,
+}
+
+/// Put text on the clipboard.
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ClipboardWriteInput {
+    /// The text to copy.
+    pub text: String,
+}
+
+/// What was copied.
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+pub struct ClipboardWriteResult {
+    /// Characters now on the clipboard.
+    pub chars: usize,
+}
+
+/// Paste text where the keyboard focus is.
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ClipboardPasteInput {
+    /// The text to paste.
+    pub text: String,
+}
+
+/// What was pasted, and how.
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+pub struct ClipboardPasteResult {
+    /// Characters put on the clipboard and pasted.
+    pub chars: usize,
+    /// The paste shortcut pressed, such as "cmd+v" or "ctrl+shift+v".
+    pub keys: String,
+}
+
+/// List the installed applications.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AppListInput {}
+
+/// Installed applications, by the names `app_open` accepts.
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+pub struct AppListResult {
+    /// Application names in alphabetical order.
+    pub applications: Vec<String>,
+    /// More applications were installed than the listing returns.
+    pub truncated: bool,
+}
+
+/// Open an application, a URL, or a URL in an application.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AppOpenInput {
+    /// Installed application to open, by name, such as "Google Chrome" or "Chrome".
+    pub application: Option<String>,
+    /// An http, https or mailto URL, opened in `application` or else in the default application.
+    pub url: Option<String>,
+}
+
+/// What was opened.
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+pub struct AppOpenResult {
+    /// The installed application's full name, when one was requested.
+    pub application: Option<String>,
+    /// The URL that was opened, if any.
+    pub url: Option<String>,
+}
+
+/// Host-owned limits of the local desktop.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct DesktopLimits {
+    /// Maximum clipboard text bytes, read or written (default 100,000).
+    pub max_text_bytes: usize,
+    /// Maximum width or height of a prepared capture (default 1,568); no upscaling.
+    pub max_edge: usize,
+    /// Maximum encoded PNG bytes of a capture (default 4 MiB). A capture over it
+    /// is made again with an edge three quarters as long until it fits.
+    pub max_image_bytes: usize,
+    /// Deadline of each call, helper programs included (default 10 seconds).
+    pub timeout_ms: usize,
+}
+
+impl Default for DesktopLimits {
+    fn default() -> Self {
+        Self {
+            max_text_bytes: 100_000,
+            max_edge: 1568,
+            max_image_bytes: 4 * 1024 * 1024,
+            timeout_ms: 10_000,
+        }
+    }
+}

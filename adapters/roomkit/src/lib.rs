@@ -27,6 +27,14 @@ mod computer;
 pub use computer::{ComputerAct, ComputerInspectWindow};
 #[cfg(feature = "computer-use")]
 use roomkit_tools_computer_use::ComputerListWindowsTool;
+#[cfg(feature = "desktop")]
+mod desktop;
+#[cfg(feature = "desktop")]
+pub use desktop::ScreenCapture;
+#[cfg(feature = "desktop")]
+use roomkit_tools_desktop::{
+    AppListTool, AppOpenTool, ClipboardPasteTool, ClipboardReadTool, ClipboardWriteTool,
+};
 mod ask;
 mod bridge;
 #[cfg(feature = "plans")]
@@ -122,6 +130,32 @@ macro_rules! adapter {
 adapter!(
     /// List windows on the configured desktop.
     ComputerListWindows, ComputerListWindowsTool, call, "computer_list_windows"
+);
+
+#[cfg(feature = "desktop")]
+adapter!(
+    /// Read the text the person copied.
+    ClipboardRead, ClipboardReadTool, call, "clipboard_read"
+);
+#[cfg(feature = "desktop")]
+adapter!(
+    /// Put text on the clipboard for the person to paste.
+    ClipboardWrite, ClipboardWriteTool, call, "clipboard_write"
+);
+#[cfg(feature = "desktop")]
+adapter!(
+    /// Paste text where the person put the keyboard focus.
+    ClipboardPaste, ClipboardPasteTool, call, "clipboard_paste"
+);
+#[cfg(feature = "desktop")]
+adapter!(
+    /// List the installed applications.
+    AppList, AppListTool, call, "app_list"
+);
+#[cfg(feature = "desktop")]
+adapter!(
+    /// Open an application, a web page or a mail address.
+    AppOpen, AppOpenTool, call, "app_open"
 );
 
 adapter!(

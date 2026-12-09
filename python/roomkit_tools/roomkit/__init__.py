@@ -20,6 +20,14 @@ from .commands import (
     roomkit_owner,
 )
 from .computer import ComputerAct, ComputerInspectWindow, ComputerListWindows
+from .desktop import (
+    AppList,
+    AppOpen,
+    ClipboardPaste,
+    ClipboardRead,
+    ClipboardWrite,
+    ScreenCapture,
+)
 from .docs import DocsList, DocsRead, DocsSearch
 from .ends import notify_job_ends
 from .files import CodeOutline, Diff, Glob, Grep, List, Read
@@ -31,6 +39,12 @@ from .run_tests import RunTests
 from .web import WebFetch, WebSearch
 
 __all__ = [
+    "AppList",
+    "AppOpen",
+    "ClipboardPaste",
+    "ClipboardRead",
+    "ClipboardWrite",
+    "ScreenCapture",
     "ComputerAct",
     "ComputerInspectWindow",
     "ComputerListWindows",

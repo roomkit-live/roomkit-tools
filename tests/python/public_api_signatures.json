@@ -33,6 +33,26 @@
     "call": ["async def", "arguments", "*", "scope"],
     "definition": ["classmethod"]
   },
+  "roomkit_tools.AppList": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
+  "roomkit_tools.AppListTool": {
+    "__init__": ["def", "backend"],
+    "call": ["async def", "arguments"],
+    "definition": ["classmethod"]
+  },
+  "roomkit_tools.AppOpen": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
+  "roomkit_tools.AppOpenTool": {
+    "__init__": ["def", "backend"],
+    "call": ["async def", "arguments"],
+    "definition": ["classmethod"]
+  },
   "roomkit_tools.AskUserTool": {
     "__init__": ["def", "backend"],
     "call": ["async def", "arguments", "*", "scope"],
@@ -47,6 +67,36 @@
   "roomkit_tools.CancelTaskTool": {
     "__init__": ["def", "backend"],
     "call": ["async def", "arguments", "*", "scope"],
+    "definition": ["classmethod"]
+  },
+  "roomkit_tools.ClipboardPaste": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
+  "roomkit_tools.ClipboardPasteTool": {
+    "__init__": ["def", "backend"],
+    "call": ["async def", "arguments"],
+    "definition": ["classmethod"]
+  },
+  "roomkit_tools.ClipboardRead": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
+  "roomkit_tools.ClipboardReadTool": {
+    "__init__": ["def", "backend"],
+    "call": ["async def", "arguments"],
+    "definition": ["classmethod"]
+  },
+  "roomkit_tools.ClipboardWrite": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
+  "roomkit_tools.ClipboardWriteTool": {
+    "__init__": ["def", "backend"],
+    "call": ["async def", "arguments"],
     "definition": ["classmethod"]
   },
   "roomkit_tools.CodeOutline": {
@@ -121,6 +171,15 @@
     "__init__": ["def", "backend"],
     "call": ["async def", "arguments", "*", "scope"],
     "definition": ["classmethod"]
+  },
+  "roomkit_tools.DesktopBackend": {
+    "capture_screen": ["async def", "arguments"],
+    "is_available": ["def"],
+    "list_applications": ["async def", "arguments"],
+    "open_application": ["async def", "arguments"],
+    "paste": ["async def", "arguments"],
+    "read_clipboard": ["async def", "arguments"],
+    "write_clipboard": ["async def", "arguments"]
   },
   "roomkit_tools.Diff": {
     "__init__": ["def", "tool"],
@@ -249,6 +308,17 @@
     "__init__": ["def", "endpoint", "*", "model_name='unlimited-ocr'", "max_tokens=8192", "api_key=None"],
     "identity": ["def"],
     "recognize": ["async def", "image"]
+  },
+  "roomkit_tools.LocalDesktop": {
+    "__bases__": ["bases", "roomkit_tools.DesktopBackend"],
+    "__init__": ["def", "*", "max_text_bytes=None", "max_edge=None", "max_image_bytes=None", "timeout_ms=None"],
+    "capture_screen": ["async def", "arguments"],
+    "is_available": ["def"],
+    "list_applications": ["async def", "arguments"],
+    "open_application": ["async def", "arguments"],
+    "paste": ["async def", "arguments"],
+    "read_clipboard": ["async def", "arguments"],
+    "write_clipboard": ["async def", "arguments"]
   },
   "roomkit_tools.Memory": {
     "__init__": ["def", "tool"],
@@ -456,6 +526,16 @@
     "__init__": ["def", "tool"],
     "definition": ["property"],
     "handler": ["async def", "name", "arguments"]
+  },
+  "roomkit_tools.ScreenCapture": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
+  "roomkit_tools.ScreenCaptureTool": {
+    "__init__": ["def", "backend"],
+    "call": ["async def", "arguments"],
+    "definition": ["classmethod"]
   },
   "roomkit_tools.Shell": {
     "__init__": ["def", "tool"],

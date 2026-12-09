@@ -28,6 +28,7 @@ base64.workspace = true
 roomkit-tools-core.workspace = true
 # The API parity gate's defaults dump (tests/api_defaults.rs) reads every crate.
 roomkit-tools-agents.workspace = true
+roomkit-tools-desktop.workspace = true
 roomkit-tools-ocr.workspace = true
 roomkit-tools-ocr-rusto.workspace = true
 roomkit-tools-ocr-llama.workspace = true

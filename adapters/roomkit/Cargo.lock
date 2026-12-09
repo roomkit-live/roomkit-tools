@@ -1926,6 +1926,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "roomkit-tools-desktop"
+version = "0.2.0"
+dependencies = [
+ "base64",
+ "image",
+ "roomkit-tools-core",
+ "roomkit-tools-image",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "url",
+]
+
+[[package]]
 name = "roomkit-tools-docs"
 version = "0.2.0"
 dependencies = [
@@ -2061,6 +2078,7 @@ dependencies = [
  "roomkit-tools-code",
  "roomkit-tools-computer-use",
  "roomkit-tools-core",
+ "roomkit-tools-desktop",
  "roomkit-tools-docs",
  "roomkit-tools-fs",
  "roomkit-tools-image",

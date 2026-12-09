@@ -12,6 +12,7 @@ repository = "https://github.com/roomkit-live/roomkit-tools"
 
 [workspace.dependencies]
 roomkit-tools-computer-use = { version = "0.2.0", path = "crates/roomkit-tools-computer-use" }
+roomkit-tools-desktop = { version = "0.2.0", path = "crates/roomkit-tools-desktop" }
 rmcp = { version = "3.12", default-features = false }
 roomkit-tools-docs = { version = "0.2.0", path = "crates/roomkit-tools-docs", default-features = false }
 roomkit-tools-plans = { version = "0.2.0", path = "crates/roomkit-tools-plans" }

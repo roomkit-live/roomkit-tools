@@ -18,6 +18,7 @@ resolver = "3"
 [features]
 default = []
 computer-use = ["dep:roomkit-tools-computer-use"]
+desktop = ["dep:roomkit-tools-desktop"]
 memory = ["dep:roomkit-tools-memory"]
 docs = ["dep:roomkit-tools-docs"]
 plans = ["dep:roomkit-tools-plans"]
@@ -27,6 +28,7 @@ pdf = ["dep:roomkit-tools-pdf"]
 
 [dependencies]
 roomkit-tools-computer-use = { version = "0.2.0", path = "../../crates/roomkit-tools-computer-use", optional = true }
+roomkit-tools-desktop = { version = "0.2.0", path = "../../crates/roomkit-tools-desktop", optional = true }
 roomkit-tools-memory = { version = "0.2.0", path = "../../crates/roomkit-tools-memory", optional = true }
 roomkit-tools-docs = { version = "0.2.0", path = "../../crates/roomkit-tools-docs", optional = true }
 roomkit-tools-plans = { version = "0.2.0", path = "../../crates/roomkit-tools-plans", optional = true }

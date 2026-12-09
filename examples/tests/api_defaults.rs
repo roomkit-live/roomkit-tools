@@ -294,6 +294,13 @@ fn media() -> Vec<(String, Value)> {
             max_timeout_ms
         ),
         dump!(
+            roomkit_tools_desktop::DesktopLimits::default(),
+            max_text_bytes,
+            max_edge,
+            max_image_bytes,
+            timeout_ms
+        ),
+        dump!(
             roomkit_tools_image::ViewImageInput::new("a"),
             path,
             timeout_ms

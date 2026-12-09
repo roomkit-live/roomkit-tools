@@ -27,6 +27,16 @@ from .computer import (
     ComputerListWindowsTool,
     CuaDriver,
 )
+from .desktop import (
+    AppListTool,
+    AppOpenTool,
+    ClipboardPasteTool,
+    ClipboardReadTool,
+    ClipboardWriteTool,
+    DesktopBackend,
+    LocalDesktop,
+    ScreenCaptureTool,
+)
 from .docs import DocsBackend, DocsListTool, DocsReadTool, DocsSearchTool, FileDocs
 from .fs import DiffTool, EditTool, GlobTool, GrepTool, ListTool, PatchTool, ReadTool, WriteTool
 from .image import DecodedImage, ViewImageTool
@@ -48,7 +58,12 @@ from .process import DEFAULT_INHERITED_ENV, ProcessSession, ShellTool
 from .roomkit import (
     AgentFollowup,
     AgentSend,
+    AppList,
+    AppOpen,
     CancelTask,
+    ClipboardPaste,
+    ClipboardRead,
+    ClipboardWrite,
     CodeOutline,
     ComputerAct,
     ComputerInspectWindow,
@@ -80,6 +95,7 @@ from .roomkit import (
     ProcessWrite,
     Read,
     RunTests,
+    ScreenCapture,
     Shell,
     TaskStatus,
     ViewImage,
@@ -95,6 +111,20 @@ from .web import WebFetchTool
 from .workspace import Workspace
 
 __all__ = [
+    "AppList",
+    "AppListTool",
+    "AppOpen",
+    "AppOpenTool",
+    "ClipboardPaste",
+    "ClipboardPasteTool",
+    "ClipboardRead",
+    "ClipboardReadTool",
+    "ClipboardWrite",
+    "ClipboardWriteTool",
+    "DesktopBackend",
+    "LocalDesktop",
+    "ScreenCapture",
+    "ScreenCaptureTool",
     "ComputerBackend",
     "ComputerAct",
     "ComputerActTool",
