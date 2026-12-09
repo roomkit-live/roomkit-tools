@@ -15,6 +15,8 @@ from ..desktop import (
     MediaControlTool,
     ScreenCaptureTool,
     SelectedTextTool,
+    TimerCancelTool,
+    TimerListTool,
     TimerStartTool,
 )
 from ._adapter import _mapped, _structured, _ToolAdapter
@@ -88,6 +90,18 @@ class TimerStart(_ToolAdapter[TimerStartTool]):
     """Start a timer that tells the person when it ends."""
 
     _tool_type = TimerStartTool
+
+
+class TimerList(_ToolAdapter[TimerListTool]):
+    """List the timers this application runs."""
+
+    _tool_type = TimerListTool
+
+
+class TimerCancel(_ToolAdapter[TimerCancelTool]):
+    """Cancel a timer this application runs."""
+
+    _tool_type = TimerCancelTool
 
 
 class AppList(_ToolAdapter[AppListTool]):

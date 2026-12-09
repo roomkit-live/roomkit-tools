@@ -3,7 +3,8 @@ use pyo3::prelude::*;
 use roomkit_tools_desktop::{
     ActiveWindowTool, AppListTool, AppOpenTool, AudioVolumeTool, ClipboardPasteTool,
     ClipboardReadTool, ClipboardWriteTool, DesktopBackend, DesktopLimits, LocalDesktop,
-    MediaControlTool, ScreenCaptureTool, SelectedTextTool, TimerStartTool,
+    MediaControlTool, ScreenCaptureTool, SelectedTextTool, TimerCancelTool, TimerListTool,
+    TimerStartTool,
 };
 use std::sync::Arc;
 
@@ -55,6 +56,8 @@ impl PythonLocalDesktop {
             "audio_volume" => AudioVolumeTool::definition(),
             "media_control" => MediaControlTool::definition(),
             "timer_start" => TimerStartTool::definition(),
+            "timer_list" => TimerListTool::definition(),
+            "timer_cancel" => TimerCancelTool::definition(),
             "app_list" => AppListTool::definition(),
             "app_open" => AppOpenTool::definition(),
             _ => return Err(InvalidInputError::new_err("unknown desktop tool")),
@@ -95,6 +98,8 @@ impl PythonLocalDesktop {
                 "audio_volume" => serve!(AudioVolumeTool),
                 "media_control" => serve!(MediaControlTool),
                 "timer_start" => serve!(TimerStartTool),
+                "timer_list" => serve!(TimerListTool),
+                "timer_cancel" => serve!(TimerCancelTool),
                 "app_list" => serve!(AppListTool),
                 "app_open" => serve!(AppOpenTool),
                 _ => return Err(InvalidInputError::new_err("unknown desktop tool")),

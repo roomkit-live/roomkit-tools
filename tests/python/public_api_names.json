@@ -108,6 +108,10 @@
     "ShellTool",
     "TaskStatus",
     "TaskStatusTool",
+    "TimerCancel",
+    "TimerCancelTool",
+    "TimerList",
+    "TimerListTool",
     "TimerStart",
     "TimerStartTool",
     "ToolError",
@@ -159,6 +163,8 @@
     "MediaControlTool",
     "ScreenCaptureTool",
     "SelectedTextTool",
+    "TimerCancelTool",
+    "TimerListTool",
     "TimerStartTool"
   ],
   "roomkit_tools.docs": [
@@ -260,6 +266,8 @@
     "SelectedText",
     "Shell",
     "TaskStatus",
+    "TimerCancel",
+    "TimerList",
     "TimerStart",
     "ViewImage",
     "WebFetch",
@@ -304,6 +312,8 @@
     "MediaControl",
     "ScreenCapture",
     "SelectedText",
+    "TimerCancel",
+    "TimerList",
     "TimerStart"
   ],
   "roomkit_tools.roomkit.docs": [

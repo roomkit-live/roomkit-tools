@@ -14,6 +14,8 @@ drives; each tool does one thing when asked:
 | `audio_volume` | Reads the output volume (0 to 100) and the mute, or changes them |
 | `media_control` | Presses a media key: `play_pause`, `next` or `previous` |
 | `timer_start` | Starts a timer of some seconds, with an optional label, in the Clock app (macOS, through the person's shortcut) or in the host with a notification at the end |
+| `timer_list` | Lists the timers the host runs, with the time each has left |
+| `timer_cancel` | Cancels a timer the host runs, by its number, which may be omitted when only one runs |
 | `app_list` | Lists the installed applications |
 | `app_open` | Opens an application by name (`"Chrome"` finds Google Chrome), an `http`, `https` or `mailto` URL in its default application, or a URL in a named application |
 
@@ -82,7 +84,9 @@ keystroke may have landed.
 A timer runs in the Clock app on macOS when the host names the person's
 shortcut that starts one (`LocalDesktop::with_timer_shortcut`, see the desktop
 guide). Otherwise the desktop runs it, as long as it is not dropped, and shows a
-notification when it ends; at most 20 run at once.
+notification when it ends; at most 20 run at once. Those timers are numbered,
+listed by `timer_list` and cancelled by `timer_cancel`; a Clock timer is
+neither, the person sees and stops it in Clock.
 
 `selected_text` reads the selection through Accessibility on macOS. Where an
 application does not expose it, it presses Command-C and reads the clipboard,

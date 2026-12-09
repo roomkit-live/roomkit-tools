@@ -234,6 +234,50 @@ pub struct TimerStartResult {
     pub label: Option<String>,
     /// What runs it: the system's clock application or this application.
     pub runs_in: TimerClock,
+    /// The number of a timer this application runs, for `timer_cancel`; none
+    /// for a timer in the system's clock application.
+    pub id: Option<u64>,
+}
+
+/// List the timers this application runs.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TimerListInput {}
+
+/// A timer this application runs.
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+pub struct TimerInfo {
+    /// Its number.
+    pub id: u64,
+    /// Its length in seconds.
+    pub seconds: u32,
+    /// What it is for, when given.
+    pub label: Option<String>,
+    /// Seconds left before it rings, rounded up.
+    pub remaining_seconds: u32,
+}
+
+/// The timers this application runs.
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+pub struct TimerListResult {
+    /// The running timers, by number.
+    pub timers: Vec<TimerInfo>,
+}
+
+/// Cancel a timer this application runs.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TimerCancelInput {
+    /// The timer's number from `timer_start` or `timer_list`; may be omitted
+    /// when only one runs.
+    pub id: Option<u64>,
+}
+
+/// The timer cancelled.
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+pub struct TimerCancelResult {
+    /// The timer, with the time it had left.
+    pub cancelled: TimerInfo,
 }
 
 /// Host-owned limits of the local desktop.

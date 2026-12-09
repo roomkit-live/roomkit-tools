@@ -66,7 +66,7 @@ their own, without RoomKit or a model.
 | Output archives | `output_read`, `output_forget` | [Processes](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/processes.md#optional-command-output-retention) |
 | Web | `web_fetch`, `web_search` | [Web](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/web.md) |
 | Desktop windows | `computer_list_windows`, `computer_inspect_window`, `computer_act` | [Computer use](https://github.com/roomkit-live/roomkit-tools/blob/main/crates/roomkit-tools-computer-use/README.md) |
-| Desktop assistance | `screen_capture`, `clipboard_read`, `clipboard_write`, `clipboard_paste`, `active_window`, `selected_text`, `audio_volume`, `media_control`, `timer_start`, `app_list`, `app_open` | [Desktop](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/desktop.md) |
+| Desktop assistance | `screen_capture`, `clipboard_read`, `clipboard_write`, `clipboard_paste`, `active_window`, `selected_text`, `audio_volume`, `media_control`, `timer_start`, `timer_list`, `timer_cancel`, `app_list`, `app_open` | [Desktop](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/desktop.md) |
 | Images | `view_image` for PNG, JPEG and WebP | [Images](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/images.md) |
 | PDF documents | `pdf_read`, scanned pages included with an OCR engine | [PDF](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/pdf.md) |
 | Text recognition | `ocr`, with a separately installed local engine or a `llama-server` | [OCR](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/ocr.md) |

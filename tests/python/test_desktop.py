@@ -31,6 +31,8 @@ from roomkit_tools import (
     MediaControlTool,
     ScreenCaptureTool,
     SelectedTextTool,
+    TimerCancelTool,
+    TimerListTool,
     TimerStartTool,
     UnsupportedResourceError,
 )
@@ -257,6 +259,8 @@ class LocalDesktopTest(unittest.IsolatedAsyncioTestCase):
             AudioVolumeTool: ("audio_volume", {"level", "muted"}),
             MediaControlTool: ("media_control", {"action"}),
             TimerStartTool: ("timer_start", {"seconds", "label"}),
+            TimerListTool: ("timer_list", set()),
+            TimerCancelTool: ("timer_cancel", {"id"}),
             AppListTool: ("app_list", set()),
             AppOpenTool: ("app_open", {"application", "url"}),
         }
@@ -515,11 +519,13 @@ class LocalDesktopTest(unittest.IsolatedAsyncioTestCase):
     async def test_a_timer_runs_here_and_notifies_when_it_ends(self) -> None:
         desktop = LocalDesktop()
         started = await TimerStartTool(desktop).call({"seconds": 1, "label": " Pâtes "})
-        self.assertEqual(started["data"], {"seconds": 1, "label": "Pâtes", "runs_in": "host"})
+        self.assertEqual(
+            started["data"], {"seconds": 1, "label": "Pâtes", "runs_in": "host", "id": 1}
+        )
         self.assertEqual(
             started["text"],
             "Started a 0:01 timer (Pâtes). A notification shows when it ends,"
-            " while this application runs.",
+            " while this application runs.\n[id=1]\n",
         )
         notifier = "osascript" if MACOS else "notify-send"
         for _ in range(100):
@@ -527,6 +533,10 @@ class LocalDesktopTest(unittest.IsolatedAsyncioTestCase):
                 break
             await asyncio.sleep(0.05)
         self.assertEqual(self.fakes.calls(notifier)[-1][-2:], ["⏱ 0:01", "Pâtes"])
+        # Once it rang, it is listed no more.
+        listed = await TimerListTool(desktop).call({})
+        self.assertEqual(listed["data"], {"timers": []})
+        self.assertEqual(listed["text"], "No timer of this application is running.\n")
         refused = (
             {"seconds": 0},
             {"seconds": 86_401},
@@ -545,12 +555,44 @@ class LocalDesktopTest(unittest.IsolatedAsyncioTestCase):
                 await TimerStartTool(desktop).call({"seconds": 60})
             self.assertIn("notify-send", str(raised.exception))
 
+    async def test_timers_are_listed_and_cancelled_by_number(self) -> None:
+        desktop = LocalDesktop()
+        with self.assertRaises(InvalidInputError):
+            await TimerCancelTool(desktop).call({})
+        await TimerStartTool(desktop).call({"seconds": 300, "label": "Pâtes"})
+        await TimerStartTool(desktop).call({"seconds": 180})
+        listed = await TimerListTool(desktop).call({})
+        self.assertEqual(
+            listed["data"]["timers"],
+            [
+                {"id": 1, "seconds": 300, "label": "Pâtes", "remaining_seconds": 300},
+                {"id": 2, "seconds": 180, "label": None, "remaining_seconds": 180},
+            ],
+        )
+        self.assertEqual(listed["text"], "1 (Pâtes): 5:00 left of 5:00\n2: 3:00 left of 3:00\n")
+        with self.assertRaises(InvalidInputError) as raised:
+            await TimerCancelTool(desktop).call({})
+        self.assertIn("Several timers are running", str(raised.exception))
+        with self.assertRaises(InvalidInputError):
+            await TimerCancelTool(desktop).call({"id": 9})
+        cancelled = await TimerCancelTool(desktop).call({"id": 2})
+        self.assertEqual(cancelled["data"]["cancelled"]["id"], 2)
+        self.assertEqual(cancelled["text"], "Cancelled timer 2: 3:00 left of 3:00.")
+        # The only one left needs no number.
+        only = await TimerCancelTool(desktop).call({})
+        self.assertEqual(only["data"]["cancelled"]["label"], "Pâtes")
+        self.assertEqual((await TimerListTool(desktop).call({}))["data"], {"timers": []})
+
     @unittest.skipUnless(MACOS, "The Clock shortcut is a macOS case")
     async def test_a_timer_runs_in_the_clock_app_through_the_named_shortcut(self) -> None:
         desktop = LocalDesktop(timer_shortcut="Minuteur")
         started = await TimerStartTool(desktop).call({"seconds": 300, "label": "Pâtes"})
-        self.assertEqual(started["data"], {"seconds": 300, "label": "Pâtes", "runs_in": "system"})
-        self.assertEqual(started["text"], "Started a 5:00 timer (Pâtes) in the Clock app.")
+        self.assertEqual(
+            started["data"], {"seconds": 300, "label": "Pâtes", "runs_in": "system", "id": None}
+        )
+        self.assertEqual(started["text"], "Started a 5:00 timer (Pâtes) in the Clock app.\n")
+        listed = await TimerListTool(desktop).call({})
+        self.assertIn("Timers in the Clock app are not listed", listed["text"])
         self.assertEqual(self.fakes.calls("shortcuts")[-1][:2], ["run", "Minuteur"])
         self.assertEqual((self.fakes.state / "shortcut-input").read_text(encoding="utf-8"), "300")
         self.environ({"DESKTOP_FAKE_REFUSE": "Error: Le raccourci est introuvable."})
@@ -571,6 +613,8 @@ class LocalDesktopTest(unittest.IsolatedAsyncioTestCase):
             AudioVolumeTool,
             MediaControlTool,
             TimerStartTool,
+            TimerListTool,
+            TimerCancelTool,
             AppListTool,
             AppOpenTool,
         ]

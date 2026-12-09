@@ -40,6 +40,8 @@ from .desktop import (
     MediaControlTool,
     ScreenCaptureTool,
     SelectedTextTool,
+    TimerCancelTool,
+    TimerListTool,
     TimerStartTool,
 )
 from .docs import DocsBackend, DocsListTool, DocsReadTool, DocsSearchTool, FileDocs
@@ -107,6 +109,8 @@ from .roomkit import (
     SelectedText,
     Shell,
     TaskStatus,
+    TimerCancel,
+    TimerList,
     TimerStart,
     ViewImage,
     WebFetch,
@@ -143,6 +147,10 @@ __all__ = [
     "ScreenCaptureTool",
     "SelectedText",
     "SelectedTextTool",
+    "TimerCancel",
+    "TimerCancelTool",
+    "TimerList",
+    "TimerListTool",
     "TimerStart",
     "TimerStartTool",
     "ComputerBackend",

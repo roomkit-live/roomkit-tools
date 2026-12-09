@@ -31,6 +31,8 @@ from .desktop import (
     MediaControl,
     ScreenCapture,
     SelectedText,
+    TimerCancel,
+    TimerList,
     TimerStart,
 )
 from .docs import DocsList, DocsRead, DocsSearch
@@ -54,6 +56,8 @@ __all__ = [
     "MediaControl",
     "ScreenCapture",
     "SelectedText",
+    "TimerCancel",
+    "TimerList",
     "TimerStart",
     "ComputerAct",
     "ComputerInspectWindow",

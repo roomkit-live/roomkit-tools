@@ -30,6 +30,8 @@ _TOOLS = (
     "audio_volume",
     "media_control",
     "timer_start",
+    "timer_list",
+    "timer_cancel",
     "app_list",
     "app_open",
 )
@@ -87,6 +89,14 @@ class DesktopBackend:
 
     async def start_timer(self, arguments: dict[str, Any]) -> dict[str, Any]:
         """Start a timer that tells the person when it ends."""
+        raise _native.UnsupportedResourceError(_UNSUPPORTED)
+
+    async def list_timers(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        """List the timers this desktop runs."""
+        raise _native.UnsupportedResourceError(_UNSUPPORTED)
+
+    async def cancel_timer(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        """Cancel a timer this desktop runs."""
         raise _native.UnsupportedResourceError(_UNSUPPORTED)
 
     async def list_applications(self, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -180,6 +190,12 @@ class LocalDesktop(DesktopBackend):
 
     async def start_timer(self, arguments: dict[str, Any]) -> dict[str, Any]:
         return await self._call("timer_start", arguments)
+
+    async def list_timers(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        return await self._call("timer_list", arguments)
+
+    async def cancel_timer(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        return await self._call("timer_cancel", arguments)
 
     async def list_applications(self, arguments: dict[str, Any]) -> dict[str, Any]:
         return await self._call("app_list", arguments)
@@ -311,6 +327,24 @@ class TimerStartTool(_DesktopTool):
                 "Invalid input: A timer's label is one line of at most 100 characters."
             )
         return await self._backend.start_timer(arguments)
+
+
+class TimerListTool(_DesktopTool):
+    """List the timers this application runs."""
+
+    _name = "timer_list"
+
+    async def call(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        return await self._backend.list_timers(arguments)
+
+
+class TimerCancelTool(_DesktopTool):
+    """Cancel a timer this application runs."""
+
+    _name = "timer_cancel"
+
+    async def call(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        return await self._backend.cancel_timer(arguments)
 
 
 class AppListTool(_DesktopTool):

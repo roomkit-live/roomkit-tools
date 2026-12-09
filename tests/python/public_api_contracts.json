@@ -230,6 +230,16 @@
    "input": "TaskStatusInput",
    "output": "TaskList"
   },
+  "timer_cancel": {
+   "class": "roomkit_tools.TimerCancelTool",
+   "input": "TimerCancelInput",
+   "output": "TimerCancelResult"
+  },
+  "timer_list": {
+   "class": "roomkit_tools.TimerListTool",
+   "input": "TimerListInput",
+   "output": "TimerListResult"
+  },
   "timer_start": {
    "class": "roomkit_tools.TimerStartTool",
    "input": "TimerStartInput",
@@ -1422,10 +1432,36 @@
     "task_id"
    ]
   },
+  "TimerCancelInput": {
+   "fields": [
+    "id"
+   ]
+  },
+  "TimerCancelResult": {
+   "fields": [
+    "cancelled"
+   ]
+  },
   "TimerClock": {
    "values": [
     "system",
     "host"
+   ]
+  },
+  "TimerInfo": {
+   "fields": [
+    "id",
+    "label",
+    "remaining_seconds",
+    "seconds"
+   ]
+  },
+  "TimerListInput": {
+   "fields": []
+  },
+  "TimerListResult": {
+   "fields": [
+    "timers"
    ]
   },
   "TimerStartInput": {
@@ -1436,6 +1472,7 @@
   },
   "TimerStartResult": {
    "fields": [
+    "id",
     "label",
     "runs_in",
     "seconds"

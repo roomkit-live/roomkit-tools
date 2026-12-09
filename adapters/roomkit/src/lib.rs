@@ -34,7 +34,8 @@ pub use desktop::ScreenCapture;
 #[cfg(feature = "desktop")]
 use roomkit_tools_desktop::{
     ActiveWindowTool, AppListTool, AppOpenTool, AudioVolumeTool, ClipboardPasteTool,
-    ClipboardReadTool, ClipboardWriteTool, MediaControlTool, SelectedTextTool, TimerStartTool,
+    ClipboardReadTool, ClipboardWriteTool, MediaControlTool, SelectedTextTool, TimerCancelTool,
+    TimerListTool, TimerStartTool,
 };
 mod ask;
 mod bridge;
@@ -172,6 +173,16 @@ adapter!(
 adapter!(
     /// Start a timer that tells the person when it ends.
     TimerStart, TimerStartTool, call, "timer_start"
+);
+#[cfg(feature = "desktop")]
+adapter!(
+    /// List the timers this application runs.
+    TimerList, TimerListTool, call, "timer_list"
+);
+#[cfg(feature = "desktop")]
+adapter!(
+    /// Cancel a timer this application runs.
+    TimerCancel, TimerCancelTool, call, "timer_cancel"
 );
 #[cfg(feature = "desktop")]
 adapter!(

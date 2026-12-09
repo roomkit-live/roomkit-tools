@@ -29,7 +29,8 @@ pub use types::{
     AppOpenResult, AudioVolumeInput, AudioVolumeResult, ClipboardPasteInput, ClipboardPasteResult,
     ClipboardReadInput, ClipboardReadResult, ClipboardWriteInput, ClipboardWriteResult,
     DesktopLimits, MediaAction, MediaControlInput, MediaControlResult, ScreenCaptureInput,
-    ScreenCaptureResult, ScreenCaptureTarget, SelectedTextInput, SelectedTextResult, TimerClock,
+    ScreenCaptureResult, ScreenCaptureTarget, SelectedTextInput, SelectedTextResult,
+    TimerCancelInput, TimerCancelResult, TimerClock, TimerInfo, TimerListInput, TimerListResult,
     TimerStartInput, TimerStartResult,
 };
 
@@ -38,7 +39,7 @@ use std::{fmt::Debug, future::Future, pin::Pin, sync::Arc};
 use tokio_util::sync::CancellationToken;
 
 /// The names of the desktop tools, as their definitions give them.
-pub(crate) const DESKTOP_TOOLS: [&str; 11] = [
+pub(crate) const DESKTOP_TOOLS: [&str; 13] = [
     "screen_capture",
     "clipboard_read",
     "clipboard_write",
@@ -48,6 +49,8 @@ pub(crate) const DESKTOP_TOOLS: [&str; 11] = [
     "audio_volume",
     "media_control",
     "timer_start",
+    "timer_list",
+    "timer_cancel",
     "app_list",
     "app_open",
 ];
@@ -158,6 +161,24 @@ pub trait DesktopBackend: Debug + Send + Sync {
         _arguments: TimerStartInput,
         _cancel: &'a CancellationToken,
     ) -> DesktopFuture<'a, TimerStartResult> {
+        unsupported()
+    }
+
+    /// List the timers this desktop runs.
+    fn list_timers<'a>(
+        &'a self,
+        _arguments: TimerListInput,
+        _cancel: &'a CancellationToken,
+    ) -> DesktopFuture<'a, TimerListResult> {
+        unsupported()
+    }
+
+    /// Cancel a timer this desktop runs.
+    fn cancel_timer<'a>(
+        &'a self,
+        _arguments: TimerCancelInput,
+        _cancel: &'a CancellationToken,
+    ) -> DesktopFuture<'a, TimerCancelResult> {
         unsupported()
     }
 
@@ -382,6 +403,33 @@ desktop_tool! {
 }
 
 desktop_tool! {
+    /// List the timers this application runs.
+    TimerListTool(
+        "timer_list",
+        "List the timers this application runs, with their numbers and the time each has left. Timers in the Clock app are not listed: the person sees them there."
+    ): TimerListInput => TimerListResult by list_timers;
+    /// Read the running timers.
+    ///
+    /// # Errors
+    /// Reports an unsupported desktop.
+    check(arguments) {}
+}
+
+desktop_tool! {
+    /// Cancel a timer this application runs.
+    TimerCancelTool(
+        "timer_cancel",
+        "Cancel a timer this application runs, by its id from timer_start or timer_list; the id may be omitted when only one runs. A timer in the Clock app is cancelled there by the person."
+    ): TimerCancelInput => TimerCancelResult by cancel_timer;
+    /// Cancel the timer.
+    ///
+    /// # Errors
+    /// Refuses an unknown id, and no id while none or several run; reports an
+    /// unsupported desktop.
+    check(arguments) {}
+}
+
+desktop_tool! {
     /// List the installed applications.
     AppListTool(
         "app_list",
@@ -533,6 +581,8 @@ mod tests {
             AudioVolumeTool::definition(),
             MediaControlTool::definition(),
             TimerStartTool::definition(),
+            TimerListTool::definition(),
+            TimerCancelTool::definition(),
             AppListTool::definition(),
             AppOpenTool::definition(),
         ]

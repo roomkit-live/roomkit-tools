@@ -20,8 +20,8 @@ use crate::{
     ClipboardReadInput, ClipboardReadResult, ClipboardWriteInput, ClipboardWriteResult,
     DesktopBackend, DesktopFuture, DesktopLimits, MediaAction, MediaControlInput,
     MediaControlResult, ScreenCaptureInput, ScreenCaptureResult, ScreenCaptureTarget,
-    SelectedTextInput, SelectedTextResult, TimerClock, TimerStartInput, TimerStartResult, linux,
-    macos,
+    SelectedTextInput, SelectedTextResult, TimerCancelInput, TimerCancelResult, TimerClock,
+    TimerListInput, TimerListResult, TimerStartInput, TimerStartResult, linux, macos,
 };
 
 /// Applications returned by one listing.
@@ -558,7 +558,7 @@ impl DesktopBackend for LocalDesktop {
                 .map(|label| label.trim().to_owned())
                 .filter(|label| !label.is_empty());
             let length = timer::clock(seconds);
-            let runs_in = match (session, &self.timer_shortcut) {
+            let (runs_in, id) = match (session, &self.timer_shortcut) {
                 (Session::MacOs, Some(name)) => {
                     let deadline = self.deadline();
                     let folder = blocking(move || {
@@ -575,7 +575,7 @@ impl DesktopBackend for LocalDesktop {
                     })?;
                     let input = folder.path().join("seconds.txt");
                     macos::run_shortcut(name, &input, deadline, cancel).await?;
-                    TimerClock::System
+                    (TimerClock::System, None)
                 }
                 (Session::MacOs | Session::X11 | Session::Wayland, _) => {
                     // The notification comes when nobody waits for an error:
@@ -588,34 +588,82 @@ impl DesktopBackend for LocalDesktop {
                     let within = Duration::from_millis(
                         u64::try_from(self.limits.timeout_ms).unwrap_or(u64::MAX),
                     );
-                    self.timers.start(
+                    let id = self.timers.start(
                         seconds,
                         format!("⏱ {length}"),
-                        label.clone().unwrap_or_default(),
+                        label.clone(),
                         session,
                         within,
                     )?;
-                    TimerClock::Host
+                    (TimerClock::Host, Some(id))
                 }
             };
             let what = label
                 .as_ref()
                 .map(|label| format!(" ({label})"))
                 .unwrap_or_default();
-            let text = match runs_in {
-                TimerClock::System => format!("Started a {length} timer{what} in the Clock app."),
+            let mut text = match runs_in {
+                TimerClock::System => format!("Started a {length} timer{what} in the Clock app.\n"),
                 TimerClock::Host => format!(
-                    "Started a {length} timer{what}. A notification shows when it ends, while this application runs."
+                    "Started a {length} timer{what}. A notification shows when it ends, while this application runs.\n"
                 ),
             };
+            append_facts(&mut text, [("id", id.map(|id| id.to_string()))]);
             Ok(Output::new(
                 TimerStartResult {
                     seconds,
                     label,
                     runs_in,
+                    id,
                 },
                 text,
             ))
+        })
+    }
+
+    fn list_timers<'a>(
+        &'a self,
+        _arguments: TimerListInput,
+        _cancel: &'a CancellationToken,
+    ) -> DesktopFuture<'a, TimerListResult> {
+        Box::pin(async move {
+            let session = session_for("timer_list")?;
+            let timers = self.timers.list();
+            let mut text = if timers.is_empty() {
+                "No timer of this application is running.\n".to_owned()
+            } else {
+                timers
+                    .iter()
+                    .map(|info| timer::describe(info) + "\n")
+                    .collect()
+            };
+            if session == Session::MacOs && self.timer_shortcut.is_some() {
+                text.push_str(
+                    "Timers in the Clock app are not listed: the person sees them there.\n",
+                );
+            }
+            Ok(Output::new(TimerListResult { timers }, text))
+        })
+    }
+
+    fn cancel_timer<'a>(
+        &'a self,
+        arguments: TimerCancelInput,
+        _cancel: &'a CancellationToken,
+    ) -> DesktopFuture<'a, TimerCancelResult> {
+        Box::pin(async move {
+            let session = session_for("timer_cancel")?;
+            let clock = session == Session::MacOs && self.timer_shortcut.is_some();
+            let cancelled = match self.timers.cancel(arguments.id) {
+                Err(ToolError::InvalidInput(message)) if clock => {
+                    return Err(ToolError::InvalidInput(format!(
+                        "{message} A timer in the Clock app is cancelled there by the person."
+                    )));
+                }
+                done => done?,
+            };
+            let text = format!("Cancelled timer {}.", timer::describe(&cancelled));
+            Ok(Output::new(TimerCancelResult { cancelled }, text))
         })
     }
 

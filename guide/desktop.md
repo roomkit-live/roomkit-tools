@@ -19,6 +19,8 @@ Driver: these need no driver and suit a voice assistant.
 | `audio_volume` | Reads the output volume (0 to 100) and the mute, or changes them: `{"level": 30}`, `{"muted": true}` |
 | `media_control` | Presses a media key for the player in use: `play_pause`, `next` or `previous` |
 | `timer_start` | Starts a timer: `{"seconds": 300, "label": "pasta"}`. In the Clock app on macOS through the person's shortcut, otherwise in the host, which shows a notification at the end |
+| `timer_list` | Lists the timers the host runs, with their numbers and the time each has left |
+| `timer_cancel` | Cancels a timer the host runs: `{"id": 2}`, or `{}` when only one runs |
 | `app_list` | Lists the installed applications, by the names `app_open` accepts |
 | `app_open` | Opens an application by name, an `http`, `https` or `mailto` URL in its default application, or a URL in a named application |
 
@@ -27,8 +29,9 @@ A typical exchange: "can you read this post and explain it?" (`screen_capture`),
 says "paste" (`clipboard_paste`). Or "make the sentence I selected more polite"
 (`selected_text`, then `clipboard_paste` over the selection), "what page am I
 on?" (`active_window`), "lower the sound" (`audio_volume`), "next song"
-(`media_control`), "a 5-minute timer for the pasta" (`timer_start`), "open
-Chrome" (`app_open`).
+(`media_control`), "a 5-minute timer for the pasta" (`timer_start`), "how long
+is left?" (`timer_list`), "cancel the timer" (`timer_cancel`), "open Chrome"
+(`app_open`).
 
 ## Privacy is the person's responsibility
 
@@ -77,8 +80,8 @@ serves, and each action it does not implement reports
 The `roomkit-tools-desktop` crate has the same tools, `LocalDesktop` and the
 `DesktopBackend` trait. The RoomKit Rust adapter provides `ScreenCapture`,
 `ClipboardRead`, `ClipboardWrite`, `ClipboardPaste`, `ActiveWindow`,
-`SelectedText`, `AudioVolume`, `MediaControl`, `TimerStart`, `AppList` and
-`AppOpen` with its `desktop` feature. `LocalDesktop::with_timer_shortcut` names
+`SelectedText`, `AudioVolume`, `MediaControl`, `TimerStart`, `TimerList`,
+`TimerCancel`, `AppList` and `AppOpen` with its `desktop` feature. `LocalDesktop::with_timer_shortcut` names
 the timer shortcut.
 
 ## The local desktop
@@ -162,6 +165,12 @@ A timer runs in one of two places, said by `runs_in` in the result:
   label when it ends. It lasts as long as the `LocalDesktop`; at most 20 run at
   once. On macOS the notification comes from Script Editor, whose notifications
   must be allowed in System Settings > Notifications.
+
+A host timer has a number, given by `timer_start` (`id`). `timer_list` lists the
+running ones with the time left ("1 (pasta): 4:12 left of 5:00");
+`timer_cancel` cancels one by number, or the only one running without a number.
+A timer that rang is listed no more. Clock timers are not listed nor cancelled
+by these tools: the person sees and stops them in Clock, and the tools say so.
 
 A timer lasts from 1 second to 24 hours; its label is one line of at most 100
 characters.

@@ -202,10 +202,12 @@
   "roomkit_tools.DesktopBackend": {
     "active_window": ["async def", "arguments"],
     "audio_volume": ["async def", "arguments"],
+    "cancel_timer": ["async def", "arguments"],
     "capture_screen": ["async def", "arguments"],
     "control_media": ["async def", "arguments"],
     "is_available": ["def"],
     "list_applications": ["async def", "arguments"],
+    "list_timers": ["async def", "arguments"],
     "open_application": ["async def", "arguments"],
     "paste": ["async def", "arguments"],
     "read_clipboard": ["async def", "arguments"],
@@ -347,10 +349,12 @@
     "__init__": ["def", "*", "max_text_bytes=None", "max_edge=None", "max_image_bytes=None", "timeout_ms=None", "timer_shortcut=None"],
     "active_window": ["async def", "arguments"],
     "audio_volume": ["async def", "arguments"],
+    "cancel_timer": ["async def", "arguments"],
     "capture_screen": ["async def", "arguments"],
     "control_media": ["async def", "arguments"],
     "is_available": ["def"],
     "list_applications": ["async def", "arguments"],
+    "list_timers": ["async def", "arguments"],
     "open_application": ["async def", "arguments"],
     "paste": ["async def", "arguments"],
     "read_clipboard": ["async def", "arguments"],
@@ -624,6 +628,28 @@
     "__init__": ["def", "backend"],
     "call": ["async def", "arguments", "*", "scope"],
     "definition": ["classmethod"]
+  },
+  "roomkit_tools.TimerCancel": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
+  "roomkit_tools.TimerCancelTool": {
+    "__init__": ["def", "backend"],
+    "call": ["async def", "arguments"],
+    "definition": ["classmethod"],
+    "is_available": ["def"]
+  },
+  "roomkit_tools.TimerList": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
+  "roomkit_tools.TimerListTool": {
+    "__init__": ["def", "backend"],
+    "call": ["async def", "arguments"],
+    "definition": ["classmethod"],
+    "is_available": ["def"]
   },
   "roomkit_tools.TimerStart": {
     "__init__": ["def", "tool"],
