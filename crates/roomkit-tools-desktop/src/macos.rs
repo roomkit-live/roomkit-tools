@@ -155,6 +155,13 @@ on run argv
 end run
 "#;
 
+/// Show the notification titled argv[0] with the message argv[1], with a sound.
+const NOTIFY: &str = r#"-- notify
+on run argv
+  display notification (item 2 of argv) with title (item 1 of argv) sound name "Glass"
+end run
+"#;
+
 /// Press and release the system media key argv[0] (`NX_KEYTYPE_*`), as the
 /// keyboard does, if this process may post events (Accessibility); else ask
 /// macOS to show its request. `NSEvent`'s `CGEvent` property does not bridge
@@ -572,6 +579,45 @@ pub(crate) async fn capture(
     Ok(shot)
 }
 
+/// Show a notification with a sound.
+pub(crate) async fn notify(
+    title: &str,
+    message: &str,
+    deadline: Instant,
+    cancel: &CancellationToken,
+) -> Result<(), ToolError> {
+    let ran = Helper::new("osascript", ["-e", NOTIFY, title, message], Capture::Errors)
+        .run(deadline, cancel)
+        .await?;
+    failed("osascript", &ran)
+}
+
+/// Run the person's shortcut `name` with the text file `input`, which holds
+/// a timer's length in seconds.
+pub(crate) async fn run_shortcut(
+    name: &str,
+    input: &Path,
+    deadline: Instant,
+    cancel: &CancellationToken,
+) -> Result<(), ToolError> {
+    let input = input.to_string_lossy();
+    let ran = Helper::new(
+        "shortcuts",
+        ["run", name, "--input-path", input.as_ref()],
+        Capture::Errors,
+    )
+    .run(deadline, cancel)
+    .await?;
+    if ran.success() {
+        return Ok(());
+    }
+    // Its message is in the system's language: it is passed on as is.
+    Err(ToolError::UnsupportedResource(format!(
+        "The shortcut \"{name}\" did not start the timer ({}). The desktop guide says how to create it.",
+        ran.reason()
+    )))
+}
+
 /// Open a bundle, a URL, or a URL in a bundle.
 pub(crate) async fn open(
     bundle: Option<&Path>,
@@ -648,6 +694,7 @@ mod tests {
             ("JavaScript", SELECTION),
             ("JavaScript", MEDIA),
             ("AppleScript", VOLUME),
+            ("AppleScript", NOTIFY),
             ("AppleScript", PASTE),
         ];
         for (language, script) in scripts {

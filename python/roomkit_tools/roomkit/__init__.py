@@ -31,6 +31,7 @@ from .desktop import (
     MediaControl,
     ScreenCapture,
     SelectedText,
+    TimerStart,
 )
 from .docs import DocsList, DocsRead, DocsSearch
 from .ends import notify_job_ends
@@ -53,6 +54,7 @@ __all__ = [
     "MediaControl",
     "ScreenCapture",
     "SelectedText",
+    "TimerStart",
     "ComputerAct",
     "ComputerInspectWindow",
     "ComputerListWindows",

@@ -1,6 +1,7 @@
 //! The desktop of the host's own session, through the system's helper programs.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use roomkit_tools_core::{Output, ToolError, append_facts};
@@ -8,17 +9,19 @@ use tokio_util::sync::CancellationToken;
 
 use crate::apps::{self, App, Launch};
 use crate::capture::{self, MAX_CAPTURE_BYTES};
-use crate::helper::Ran;
+use crate::helper::{self, Ran};
 use crate::linux::Board;
 use crate::macos::{Selected, Selection};
 use crate::platform::Platform;
+use crate::timer::{self, Timers};
 use crate::{
     ActiveWindowInput, ActiveWindowResult, AppListInput, AppListResult, AppOpenInput,
     AppOpenResult, AudioVolumeInput, AudioVolumeResult, ClipboardPasteInput, ClipboardPasteResult,
     ClipboardReadInput, ClipboardReadResult, ClipboardWriteInput, ClipboardWriteResult,
     DesktopBackend, DesktopFuture, DesktopLimits, MediaAction, MediaControlInput,
     MediaControlResult, ScreenCaptureInput, ScreenCaptureResult, ScreenCaptureTarget,
-    SelectedTextInput, SelectedTextResult, linux, macos,
+    SelectedTextInput, SelectedTextResult, TimerClock, TimerStartInput, TimerStartResult, linux,
+    macos,
 };
 
 /// Applications returned by one listing.
@@ -65,11 +68,18 @@ fn session_for(tool: &str) -> Result<Session, ToolError> {
 /// `pbcopy`, `pbpaste`, `osascript`, `screencapture` and `open` on macOS;
 /// `xclip`, `xdotool`, `xprop` and `maim` or `import` on X11; `wl-copy`,
 /// `wl-paste`, `wtype` and `grim` on Wayland; `gtk-launch` or `gio`,
-/// `xdg-open`, `wpctl` or `pactl`, and `playerctl` on Linux. A missing
-/// program is reported by name with the package that provides it.
+/// `xdg-open`, `wpctl` or `pactl`, `playerctl` and `notify-send` on Linux. A
+/// missing program is reported by name with the package that provides it.
+///
+/// A timer runs in the system's Clock application on macOS when the host
+/// names the person's shortcut that starts one
+/// ([`LocalDesktop::with_timer_shortcut`]); otherwise this application runs it
+/// and shows a notification when it ends, while the desktop is not dropped.
 #[derive(Clone, Debug, Default)]
 pub struct LocalDesktop {
     limits: DesktopLimits,
+    timer_shortcut: Option<String>,
+    timers: Arc<Timers>,
 }
 
 impl LocalDesktop {
@@ -97,6 +107,27 @@ impl LocalDesktop {
             ));
         }
         self.limits = limits;
+        Ok(self)
+    }
+
+    /// Start timers on macOS with the person's shortcut named
+    /// `timer_shortcut`, which receives the length in seconds as text and
+    /// starts a Clock timer. The desktop guide says how to create it. Other
+    /// systems ignore it.
+    ///
+    /// # Errors
+    /// Refuses an empty name.
+    pub fn with_timer_shortcut(
+        mut self,
+        timer_shortcut: impl Into<String>,
+    ) -> Result<Self, ToolError> {
+        let timer_shortcut = timer_shortcut.into();
+        if timer_shortcut.trim().is_empty() {
+            return Err(ToolError::InvalidInput(
+                "the timer shortcut's name is empty".into(),
+            ));
+        }
+        self.timer_shortcut = Some(timer_shortcut);
         Ok(self)
     }
 
@@ -510,6 +541,80 @@ impl DesktopBackend for LocalDesktop {
             Ok(Output::new(
                 MediaControlResult { action },
                 format!("Pressed the {key} media key."),
+            ))
+        })
+    }
+
+    fn start_timer<'a>(
+        &'a self,
+        arguments: TimerStartInput,
+        cancel: &'a CancellationToken,
+    ) -> DesktopFuture<'a, TimerStartResult> {
+        Box::pin(async move {
+            let session = session_for("timer_start")?;
+            let seconds = arguments.seconds;
+            let label = arguments
+                .label
+                .map(|label| label.trim().to_owned())
+                .filter(|label| !label.is_empty());
+            let length = timer::clock(seconds);
+            let runs_in = match (session, &self.timer_shortcut) {
+                (Session::MacOs, Some(name)) => {
+                    let deadline = self.deadline();
+                    let folder = blocking(move || {
+                        let folder = tempfile::Builder::new()
+                            .prefix("roomkit-timer-")
+                            .tempdir()?;
+                        std::fs::write(folder.path().join("seconds.txt"), seconds.to_string())?;
+                        Ok::<_, std::io::Error>(folder)
+                    })
+                    .await?
+                    .map_err(|source| ToolError::Io {
+                        operation: "write the timer's length for the shortcut",
+                        source,
+                    })?;
+                    let input = folder.path().join("seconds.txt");
+                    macos::run_shortcut(name, &input, deadline, cancel).await?;
+                    TimerClock::System
+                }
+                (Session::MacOs | Session::X11 | Session::Wayland, _) => {
+                    // The notification comes when nobody waits for an error:
+                    // its program is checked now.
+                    if session != Session::MacOs && !helper::installed("notify-send") {
+                        return Err(ToolError::UnsupportedResource(helper::missing_helper(
+                            "notify-send",
+                        )));
+                    }
+                    let within = Duration::from_millis(
+                        u64::try_from(self.limits.timeout_ms).unwrap_or(u64::MAX),
+                    );
+                    self.timers.start(
+                        seconds,
+                        format!("⏱ {length}"),
+                        label.clone().unwrap_or_default(),
+                        session,
+                        within,
+                    )?;
+                    TimerClock::Host
+                }
+            };
+            let what = label
+                .as_ref()
+                .map(|label| format!(" ({label})"))
+                .unwrap_or_default();
+            let text = match runs_in {
+                TimerClock::System => format!("Started a {length} timer{what} in the Clock app."),
+                TimerClock::Host => format!(
+                    "Started a {length} timer{what}. A notification shows when it ends, while this application runs."
+                ),
+            };
+            Ok(Output::new(
+                TimerStartResult {
+                    seconds,
+                    label,
+                    runs_in,
+                },
+                text,
             ))
         })
     }

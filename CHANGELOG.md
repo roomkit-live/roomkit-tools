@@ -11,9 +11,10 @@ part of an existing published preview.
   `clipboard_read`, `clipboard_write`, `clipboard_paste` (copies the text and
   presses the paste shortcut where the person clicked), `active_window` (the
   application, title and browser page in front), `selected_text`,
-  `audio_volume`, `media_control` (play or pause, next, previous), `app_list`
-  and `app_open` (an application by name, or an `http`, `https` or `mailto`
-  URL). `LocalDesktop` uses the system's own programs on macOS and on Linux
+  `audio_volume`, `media_control` (play or pause, next, previous),
+  `timer_start` (in the Clock app on macOS through the person's shortcut,
+  otherwise in the host with a notification), `app_list` and `app_open` (an
+  application by name, or an `http`, `https` or `mailto` URL). `LocalDesktop` uses the system's own programs on macOS and on Linux
   (X11, wlroots Wayland compositors, partly GNOME and KDE under Wayland). Each
   tool's `is_available()` says whether the host's platform serves it, and a call
   it does not serve is refused naming the platform. The tools filter nothing:

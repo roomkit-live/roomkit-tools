@@ -1,6 +1,6 @@
 """Simple desktop assistance: look at the screen, use the clipboard and the
-selection, name the window in front, set the volume, press media keys and open
-applications.
+selection, name the window in front, set the volume, press media keys, start a
+timer and open applications.
 
 The person drives; each tool does one action when asked. These tools do not
 filter what they see or copy: the person keeps secrets off the screen and out of
@@ -11,6 +11,7 @@ each tool's ``is_available()`` says whether the host's desktop serves it.
 from __future__ import annotations
 
 import json
+import unicodedata
 from typing import Any, ClassVar
 from urllib.parse import urlsplit
 
@@ -28,6 +29,7 @@ _TOOLS = (
     "selected_text",
     "audio_volume",
     "media_control",
+    "timer_start",
     "app_list",
     "app_open",
 )
@@ -83,6 +85,10 @@ class DesktopBackend:
         """Press a media key for the player in use."""
         raise _native.UnsupportedResourceError(_UNSUPPORTED)
 
+    async def start_timer(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        """Start a timer that tells the person when it ends."""
+        raise _native.UnsupportedResourceError(_UNSUPPORTED)
+
     async def list_applications(self, arguments: dict[str, Any]) -> dict[str, Any]:
         """List the installed applications."""
         raise _native.UnsupportedResourceError(_UNSUPPORTED)
@@ -105,6 +111,11 @@ class LocalDesktop(DesktopBackend):
     Every call runs the system's helper programs with the host's environment;
     a missing one is reported by name with the package that provides it.
     Omitted limits use the Rust defaults.
+
+    ``timer_shortcut`` names the person's shortcut that starts a Clock timer on
+    macOS, given the length in seconds as text (the desktop guide says how to
+    create it). Without it, and on Linux, this application runs the timer and
+    shows a notification when it ends, while the desktop is alive.
     """
 
     def __init__(
@@ -114,6 +125,7 @@ class LocalDesktop(DesktopBackend):
         max_edge: int | None = None,
         max_image_bytes: int | None = None,
         timeout_ms: int | None = None,
+        timer_shortcut: str | None = None,
     ) -> None:
         options = {
             key: value
@@ -125,7 +137,7 @@ class LocalDesktop(DesktopBackend):
             }.items()
             if value is not None
         }
-        self._native = _native._LocalDesktop(json.dumps(options, allow_nan=False))
+        self._native = _native._LocalDesktop(json.dumps(options, allow_nan=False), timer_shortcut)
 
     def is_available(self) -> bool:
         return self._native.is_available()
@@ -165,6 +177,9 @@ class LocalDesktop(DesktopBackend):
 
     async def control_media(self, arguments: dict[str, Any]) -> dict[str, Any]:
         return await self._call("media_control", arguments)
+
+    async def start_timer(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        return await self._call("timer_start", arguments)
 
     async def list_applications(self, arguments: dict[str, Any]) -> dict[str, Any]:
         return await self._call("app_list", arguments)
@@ -271,6 +286,31 @@ class MediaControlTool(_DesktopTool):
 
     async def call(self, arguments: dict[str, Any]) -> dict[str, Any]:
         return await self._backend.control_media(arguments)
+
+
+class TimerStartTool(_DesktopTool):
+    """Start a timer that tells the person when it ends."""
+
+    _name = "timer_start"
+
+    async def call(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        seconds = arguments.get("seconds")
+        if (
+            isinstance(seconds, int)
+            and not isinstance(seconds, bool)
+            and not 1 <= seconds <= 86_400
+        ):
+            raise _native.InvalidInputError(
+                "Invalid input: A timer lasts from 1 second to 24 hours (86,400 seconds)."
+            )
+        label = arguments.get("label")
+        if isinstance(label, str) and (
+            len(label) > 100 or any(unicodedata.category(c) == "Cc" for c in label)
+        ):
+            raise _native.InvalidInputError(
+                "Invalid input: A timer's label is one line of at most 100 characters."
+            )
+        return await self._backend.start_timer(arguments)
 
 
 class AppListTool(_DesktopTool):

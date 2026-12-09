@@ -32,6 +32,7 @@ from roomkit_tools.desktop import (
     MediaControlTool,
     ScreenCaptureTool,
     SelectedTextTool,
+    TimerStartTool,
 )
 from roomkit_tools.docs import DocsListTool, DocsReadTool, DocsSearchTool
 from roomkit_tools.fs import (
@@ -120,6 +121,7 @@ def definitions() -> list[dict]:
         SelectedTextTool,
         ShellTool,
         TaskStatusTool,
+        TimerStartTool,
         ViewImageTool,
         WebFetchTool,
         WebSearchTool,

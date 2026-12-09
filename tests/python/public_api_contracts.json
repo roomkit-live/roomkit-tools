@@ -230,6 +230,11 @@
    "input": "TaskStatusInput",
    "output": "TaskList"
   },
+  "timer_start": {
+   "class": "roomkit_tools.TimerStartTool",
+   "input": "TimerStartInput",
+   "output": "TimerStartResult"
+  },
   "view_image": {
    "class": "roomkit_tools.ViewImageTool",
    "input": "ViewImageInput",
@@ -1415,6 +1420,25 @@
   "TaskStatusInput": {
    "fields": [
     "task_id"
+   ]
+  },
+  "TimerClock": {
+   "values": [
+    "system",
+    "host"
+   ]
+  },
+  "TimerStartInput": {
+   "fields": [
+    "label",
+    "seconds"
+   ]
+  },
+  "TimerStartResult": {
+   "fields": [
+    "label",
+    "runs_in",
+    "seconds"
    ]
   },
   "ViewImageInput": {

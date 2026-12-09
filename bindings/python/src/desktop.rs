@@ -3,7 +3,7 @@ use pyo3::prelude::*;
 use roomkit_tools_desktop::{
     ActiveWindowTool, AppListTool, AppOpenTool, AudioVolumeTool, ClipboardPasteTool,
     ClipboardReadTool, ClipboardWriteTool, DesktopBackend, DesktopLimits, LocalDesktop,
-    MediaControlTool, ScreenCaptureTool, SelectedTextTool,
+    MediaControlTool, ScreenCaptureTool, SelectedTextTool, TimerStartTool,
 };
 use std::sync::Arc;
 
@@ -18,12 +18,18 @@ pub(super) struct PythonLocalDesktop {
 #[pymethods]
 impl PythonLocalDesktop {
     #[new]
-    fn new(options_json: &str) -> PyResult<Self> {
+    #[pyo3(signature = (options_json, timer_shortcut=None))]
+    fn new(options_json: &str, timer_shortcut: Option<String>) -> PyResult<Self> {
         let limits: DesktopLimits = serde_json::from_str(options_json)
             .map_err(|e| InvalidInputError::new_err(e.to_string()))?;
-        let desktop = LocalDesktop::new()
+        let mut desktop = LocalDesktop::new()
             .with_limits(limits)
             .map_err(|e| tool_error(&e))?;
+        if let Some(name) = timer_shortcut {
+            desktop = desktop
+                .with_timer_shortcut(name)
+                .map_err(|e| tool_error(&e))?;
+        }
         Ok(Self {
             backend: Arc::new(desktop),
         })
@@ -48,6 +54,7 @@ impl PythonLocalDesktop {
             "selected_text" => SelectedTextTool::definition(),
             "audio_volume" => AudioVolumeTool::definition(),
             "media_control" => MediaControlTool::definition(),
+            "timer_start" => TimerStartTool::definition(),
             "app_list" => AppListTool::definition(),
             "app_open" => AppOpenTool::definition(),
             _ => return Err(InvalidInputError::new_err("unknown desktop tool")),
@@ -87,6 +94,7 @@ impl PythonLocalDesktop {
                 "selected_text" => serve!(SelectedTextTool),
                 "audio_volume" => serve!(AudioVolumeTool),
                 "media_control" => serve!(MediaControlTool),
+                "timer_start" => serve!(TimerStartTool),
                 "app_list" => serve!(AppListTool),
                 "app_open" => serve!(AppOpenTool),
                 _ => return Err(InvalidInputError::new_err("unknown desktop tool")),

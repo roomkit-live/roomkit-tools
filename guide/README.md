@@ -20,7 +20,7 @@ distinguishes development builds from available previews.
 | [Source outlines](code.md) | Rust, Python and TypeScript symbols, signatures, ranges and parsing limits |
 | [Processes and archives](processes.md) | Shell, persistent stdin/stdout, deadlines, logs and cleanup |
 | [Web](web.md) | Fetching, origin policy, search providers, citations and budgets |
-| [Desktop assistance](desktop.md) | Screen capture, clipboard, paste, selection, window in front, volume, media keys and opening applications beside a person |
+| [Desktop assistance](desktop.md) | Screen capture, clipboard, paste, selection, window in front, volume, media keys, timers and opening applications beside a person |
 | [Images](images.md) | Supported formats, preview preparation and multimodal results |
 | [PDF](pdf.md) | Text, document information, scanned pages and bounds |
 | [OCR](ocr.md) | Text recognition with RustO or a `llama-server`, models and positioned blocks |

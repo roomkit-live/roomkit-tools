@@ -493,6 +493,30 @@ pub(crate) async fn control_media(
     ))
 }
 
+/// Show a notification through the desktop's notification service.
+pub(crate) async fn notify(
+    title: &str,
+    message: &str,
+    deadline: Instant,
+    cancel: &CancellationToken,
+) -> Result<(), ToolError> {
+    let ran = Helper::new(
+        "notify-send",
+        ["--urgency=critical", "--", title, message],
+        Capture::Errors,
+    )
+    .run(deadline, cancel)
+    .await?;
+    if ran.success() {
+        Ok(())
+    } else {
+        Err(ToolError::UnsupportedResource(format!(
+            "notify-send could not show the notification ({})",
+            ran.reason()
+        )))
+    }
+}
+
 /// Start a desktop entry, optionally with a URL; or a URL in its default application.
 pub(crate) async fn open(
     entry: Option<(&str, &Path)>,

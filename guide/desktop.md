@@ -3,8 +3,8 @@
 Simple tools for an assistant working beside a person on their computer. The
 person drives; each tool does one thing when asked: look at the screen, read or
 fill the clipboard, paste where the person clicked, read the selection, name the
-window in front, set the volume, press a media key, open an application or a web
-page. They differ from the [computer use](../crates/roomkit-tools-computer-use/README.md)
+window in front, set the volume, press a media key, start a timer, open an
+application or a web page. They differ from the [computer use](../crates/roomkit-tools-computer-use/README.md)
 tools, where the agent operates a window itself in several steps through Cua
 Driver: these need no driver and suit a voice assistant.
 
@@ -18,6 +18,7 @@ Driver: these need no driver and suit a voice assistant.
 | `selected_text` | Reads the text the person selected |
 | `audio_volume` | Reads the output volume (0 to 100) and the mute, or changes them: `{"level": 30}`, `{"muted": true}` |
 | `media_control` | Presses a media key for the player in use: `play_pause`, `next` or `previous` |
+| `timer_start` | Starts a timer: `{"seconds": 300, "label": "pasta"}`. In the Clock app on macOS through the person's shortcut, otherwise in the host, which shows a notification at the end |
 | `app_list` | Lists the installed applications, by the names `app_open` accepts |
 | `app_open` | Opens an application by name, an `http`, `https` or `mailto` URL in its default application, or a URL in a named application |
 
@@ -26,7 +27,8 @@ A typical exchange: "can you read this post and explain it?" (`screen_capture`),
 says "paste" (`clipboard_paste`). Or "make the sentence I selected more polite"
 (`selected_text`, then `clipboard_paste` over the selection), "what page am I
 on?" (`active_window`), "lower the sound" (`audio_volume`), "next song"
-(`media_control`), "open Chrome" (`app_open`).
+(`media_control`), "a 5-minute timer for the pasta" (`timer_start`), "open
+Chrome" (`app_open`).
 
 ## Privacy is the person's responsibility
 
@@ -75,8 +77,9 @@ serves, and each action it does not implement reports
 The `roomkit-tools-desktop` crate has the same tools, `LocalDesktop` and the
 `DesktopBackend` trait. The RoomKit Rust adapter provides `ScreenCapture`,
 `ClipboardRead`, `ClipboardWrite`, `ClipboardPaste`, `ActiveWindow`,
-`SelectedText`, `AudioVolume`, `MediaControl`, `AppList` and `AppOpen` with its
-`desktop` feature.
+`SelectedText`, `AudioVolume`, `MediaControl`, `TimerStart`, `AppList` and
+`AppOpen` with its `desktop` feature. `LocalDesktop::with_timer_shortcut` names
+the timer shortcut.
 
 ## The local desktop
 
@@ -105,6 +108,8 @@ Each call runs the system's own helper programs, with the host's environment:
 | Linux, Wayland (wlroots compositors: Sway, Hyprland) | `wl-copy` and `wl-paste` (wl-clipboard), `wtype`, `grim` |
 | Linux, applications and URLs | `gtk-launch` or `gio`, and `xdg-open`; applications are the visible entries of the XDG `applications` folders |
 | Linux, sound and media | `wpctl` (WirePlumber, `PipeWire`) or `pactl` (PulseAudio), and `playerctl` |
+| Linux, timers | `notify-send` (libnotify), checked when the timer starts |
+| macOS, timers | `shortcuts` with the person's shortcut; otherwise `osascript` for the notification |
 
 A missing program is reported by name with the package that provides it.
 
@@ -142,6 +147,38 @@ needs no copy and may belong to a window that lost the focus: no application is
 named there. To
 replace the selection, the model calls `clipboard_paste` while it is still
 selected.
+
+### Timers
+
+A timer runs in one of two places, said by `runs_in` in the result:
+
+- `"system"`: in macOS's Clock app, when the host names the person's shortcut
+  that starts a timer: `LocalDesktop(timer_shortcut="Minuteur")` in Python,
+  `LocalDesktop::with_timer_shortcut("Minuteur")` in Rust. The timer shows in
+  Clock and rings as Clock does, even if the host quits, and the person stops it
+  there.
+- `"host"`: everywhere else, and on macOS without a shortcut. The desktop runs
+  the timer and shows a notification titled with its length (`⏱ 5:00`) and its
+  label when it ends. It lasts as long as the `LocalDesktop`; at most 20 run at
+  once. On macOS the notification comes from Script Editor, whose notifications
+  must be allowed in System Settings > Notifications.
+
+A timer lasts from 1 second to 24 hours; its label is one line of at most 100
+characters.
+
+The shortcut receives the length in seconds as text and starts the timer. To
+create it in the Shortcuts app:
+
+1. Create a shortcut named as the host says, for example "Minuteur".
+2. Make it receive text: in its details, use it as a Quick Action, then set the
+   input it receives to Text.
+3. Add the Clock app's Start Timer action, with the Shortcut Input as its
+   duration, in seconds.
+4. Try it in Terminal: `echo 10 > /tmp/timer.txt; shortcuts run Minuteur
+   --input-path /tmp/timer.txt` starts a 10-second timer in Clock.
+
+A shortcut that is missing or fails is reported with its name and the reason
+macOS gives, in the system's language.
 
 ### Volume and media keys
 

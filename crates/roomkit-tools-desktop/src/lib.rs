@@ -1,7 +1,7 @@
 //! Simple desktop assistance for an agent working beside a person: look at the
 //! screen, read and write the clipboard, paste where the person clicked, read
-//! the selection and the window in front, set the volume, press media keys, and
-//! open applications and web pages.
+//! the selection and the window in front, set the volume, press media keys,
+//! start a timer, and open applications and web pages.
 //!
 //! The person drives; each tool does one action when asked. These tools do not
 //! filter what they see or copy: a capture shows whatever is on screen and the
@@ -20,6 +20,7 @@ mod linux;
 mod local;
 mod macos;
 mod platform;
+mod timer;
 mod types;
 
 pub use local::LocalDesktop;
@@ -28,7 +29,8 @@ pub use types::{
     AppOpenResult, AudioVolumeInput, AudioVolumeResult, ClipboardPasteInput, ClipboardPasteResult,
     ClipboardReadInput, ClipboardReadResult, ClipboardWriteInput, ClipboardWriteResult,
     DesktopLimits, MediaAction, MediaControlInput, MediaControlResult, ScreenCaptureInput,
-    ScreenCaptureResult, ScreenCaptureTarget, SelectedTextInput, SelectedTextResult,
+    ScreenCaptureResult, ScreenCaptureTarget, SelectedTextInput, SelectedTextResult, TimerClock,
+    TimerStartInput, TimerStartResult,
 };
 
 use roomkit_tools_core::{Definition, Output, ToolError};
@@ -36,7 +38,7 @@ use std::{fmt::Debug, future::Future, pin::Pin, sync::Arc};
 use tokio_util::sync::CancellationToken;
 
 /// The names of the desktop tools, as their definitions give them.
-pub(crate) const DESKTOP_TOOLS: [&str; 10] = [
+pub(crate) const DESKTOP_TOOLS: [&str; 11] = [
     "screen_capture",
     "clipboard_read",
     "clipboard_write",
@@ -45,6 +47,7 @@ pub(crate) const DESKTOP_TOOLS: [&str; 10] = [
     "selected_text",
     "audio_volume",
     "media_control",
+    "timer_start",
     "app_list",
     "app_open",
 ];
@@ -146,6 +149,15 @@ pub trait DesktopBackend: Debug + Send + Sync {
         _arguments: MediaControlInput,
         _cancel: &'a CancellationToken,
     ) -> DesktopFuture<'a, MediaControlResult> {
+        unsupported()
+    }
+
+    /// Start a timer that tells the person when it ends.
+    fn start_timer<'a>(
+        &'a self,
+        _arguments: TimerStartInput,
+        _cancel: &'a CancellationToken,
+    ) -> DesktopFuture<'a, TimerStartResult> {
         unsupported()
     }
 
@@ -342,6 +354,34 @@ desktop_tool! {
 }
 
 desktop_tool! {
+    /// Start a timer that tells the person when it ends.
+    TimerStartTool(
+        "timer_start",
+        "Start a timer of the given number of seconds, with an optional label in the person's words: \"a 5-minute timer for the pasta\" is seconds=300, label=\"pasta\". The person is told when it ends."
+    ): TimerStartInput => TimerStartResult by start_timer;
+    /// Start the timer.
+    ///
+    /// # Errors
+    /// Refuses a length outside 1 second to 24 hours and a label over one line
+    /// of 100 characters; reports an unsupported desktop, a missing shortcut or
+    /// helper program, too many running timers and the deadline.
+    check(arguments) {
+        if !(1..=86_400).contains(&arguments.seconds) {
+            return Err(ToolError::InvalidInput(
+                "A timer lasts from 1 second to 24 hours (86,400 seconds).".into(),
+            ));
+        }
+        if let Some(label) = &arguments.label
+            && (label.chars().count() > 100 || label.chars().any(char::is_control))
+        {
+            return Err(ToolError::InvalidInput(
+                "A timer's label is one line of at most 100 characters.".into(),
+            ));
+        }
+    }
+}
+
+desktop_tool! {
     /// List the installed applications.
     AppListTool(
         "app_list",
@@ -447,6 +487,12 @@ mod tests {
             .call(AppOpenInput::default(), &cancel)
             .await;
         assert!(matches!(nothing, Err(ToolError::InvalidInput(_))));
+        for (seconds, label) in [(0, None), (86_401, None), (60, Some("a\nb".to_owned()))] {
+            let refused = TimerStartTool::new(Arc::clone(&backend))
+                .call(TimerStartInput { seconds, label }, &cancel)
+                .await;
+            assert!(matches!(refused, Err(ToolError::InvalidInput(_))));
+        }
         let loud = AudioVolumeTool::new(Arc::clone(&backend))
             .call(
                 AudioVolumeInput {
@@ -486,6 +532,7 @@ mod tests {
             SelectedTextTool::definition(),
             AudioVolumeTool::definition(),
             MediaControlTool::definition(),
+            TimerStartTool::definition(),
             AppListTool::definition(),
             AppOpenTool::definition(),
         ]

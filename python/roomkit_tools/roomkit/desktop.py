@@ -15,6 +15,7 @@ from ..desktop import (
     MediaControlTool,
     ScreenCaptureTool,
     SelectedTextTool,
+    TimerStartTool,
 )
 from ._adapter import _mapped, _structured, _ToolAdapter
 
@@ -81,6 +82,12 @@ class MediaControl(_ToolAdapter[MediaControlTool]):
     """Press a media key: play or pause, next or previous track."""
 
     _tool_type = MediaControlTool
+
+
+class TimerStart(_ToolAdapter[TimerStartTool]):
+    """Start a timer that tells the person when it ends."""
+
+    _tool_type = TimerStartTool
 
 
 class AppList(_ToolAdapter[AppListTool]):

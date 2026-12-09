@@ -188,6 +188,30 @@ fn spawn_error(program: &str, error: std::io::Error) -> ToolError {
     }
 }
 
+/// Whether `program` is an executable file in a folder of `PATH`, found
+/// without running it.
+pub(crate) fn installed(program: &str) -> bool {
+    let Some(paths) = std::env::var_os("PATH") else {
+        return false;
+    };
+    std::env::split_paths(&paths).any(|folder| executable(&folder.join(program)))
+}
+
+fn executable(path: &std::path::Path) -> bool {
+    let Ok(metadata) = std::fs::metadata(path) else {
+        return false;
+    };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        metadata.is_file() && metadata.permissions().mode() & 0o111 != 0
+    }
+    #[cfg(not(unix))]
+    {
+        metadata.is_file()
+    }
+}
+
 /// The message for a helper program that is not installed, naming its package on Linux.
 pub(crate) fn missing_helper(program: &str) -> String {
     let package = match program {
@@ -203,6 +227,7 @@ pub(crate) fn missing_helper(program: &str) -> String {
         "gio" => Some("libglib2.0-bin (glib2 on Fedora and Arch)"),
         "xdg-open" => Some("xdg-utils"),
         "playerctl" => Some("playerctl"),
+        "notify-send" => Some("libnotify-bin (libnotify on Fedora and Arch)"),
         "wpctl" => Some("wireplumber"),
         "pactl" => Some("pulseaudio-utils (libpulse on Fedora and Arch)"),
         _ => None,

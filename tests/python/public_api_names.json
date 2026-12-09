@@ -108,6 +108,8 @@
     "ShellTool",
     "TaskStatus",
     "TaskStatusTool",
+    "TimerStart",
+    "TimerStartTool",
     "ToolError",
     "ToolIOError",
     "UnsupportedResourceError",
@@ -156,7 +158,8 @@
     "LocalDesktop",
     "MediaControlTool",
     "ScreenCaptureTool",
-    "SelectedTextTool"
+    "SelectedTextTool",
+    "TimerStartTool"
   ],
   "roomkit_tools.docs": [
     "DocsBackend",
@@ -257,6 +260,7 @@
     "SelectedText",
     "Shell",
     "TaskStatus",
+    "TimerStart",
     "ViewImage",
     "WebFetch",
     "WebSearch",
@@ -299,7 +303,8 @@
     "ClipboardWrite",
     "MediaControl",
     "ScreenCapture",
-    "SelectedText"
+    "SelectedText",
+    "TimerStart"
   ],
   "roomkit_tools.roomkit.docs": [
     "DocsList",

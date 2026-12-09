@@ -13,6 +13,7 @@ drives; each tool does one thing when asked:
 | `selected_text` | Reads the text the person selected |
 | `audio_volume` | Reads the output volume (0 to 100) and the mute, or changes them |
 | `media_control` | Presses a media key: `play_pause`, `next` or `previous` |
+| `timer_start` | Starts a timer of some seconds, with an optional label, in the Clock app (macOS, through the person's shortcut) or in the host with a notification at the end |
 | `app_list` | Lists the installed applications |
 | `app_open` | Opens an application by name (`"Chrome"` finds Google Chrome), an `http`, `https` or `mailto` URL in its default application, or a URL in a named application |
 
@@ -56,6 +57,8 @@ Each call runs the system's own helper programs, with the host's environment:
 | Linux, Wayland (wlroots: Sway, Hyprland) | `wl-copy` and `wl-paste` (wl-clipboard), `wtype`, `grim` |
 | Linux, applications and URLs | `gtk-launch` or `gio`, and `xdg-open` |
 | Linux, sound and media | `wpctl` (WirePlumber) or `pactl` (PulseAudio), and `playerctl` |
+| Linux, timers | `notify-send` (libnotify) |
+| macOS, timers | `shortcuts` with the person's shortcut, or `osascript` for the notification |
 
 A missing program is reported by name with the package that provides it.
 
@@ -75,6 +78,11 @@ started it:
 When the paste keystroke is refused or times out, the text is still on the
 clipboard and the error says so; a timed-out paste is not retried, since the
 keystroke may have landed.
+
+A timer runs in the Clock app on macOS when the host names the person's
+shortcut that starts one (`LocalDesktop::with_timer_shortcut`, see the desktop
+guide). Otherwise the desktop runs it, as long as it is not dropped, and shows a
+notification when it ends; at most 20 run at once.
 
 `selected_text` reads the selection through Accessibility on macOS. Where an
 application does not expose it, it presses Command-C and reads the clipboard,

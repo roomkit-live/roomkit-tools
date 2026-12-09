@@ -40,6 +40,7 @@ from .desktop import (
     MediaControlTool,
     ScreenCaptureTool,
     SelectedTextTool,
+    TimerStartTool,
 )
 from .docs import DocsBackend, DocsListTool, DocsReadTool, DocsSearchTool, FileDocs
 from .fs import DiffTool, EditTool, GlobTool, GrepTool, ListTool, PatchTool, ReadTool, WriteTool
@@ -106,6 +107,7 @@ from .roomkit import (
     SelectedText,
     Shell,
     TaskStatus,
+    TimerStart,
     ViewImage,
     WebFetch,
     WebSearch,
@@ -141,6 +143,8 @@ __all__ = [
     "ScreenCaptureTool",
     "SelectedText",
     "SelectedTextTool",
+    "TimerStart",
+    "TimerStartTool",
     "ComputerBackend",
     "ComputerAct",
     "ComputerActTool",

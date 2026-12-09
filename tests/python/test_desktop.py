@@ -31,6 +31,7 @@ from roomkit_tools import (
     MediaControlTool,
     ScreenCaptureTool,
     SelectedTextTool,
+    TimerStartTool,
     UnsupportedResourceError,
 )
 
@@ -129,6 +130,12 @@ elif name == "pactl":
             % (level, level))
     else:
         print("Mute: " + ("yes" if volume()[1] else "no"))
+elif name == "shortcuts":
+    if refusal:
+        refuse(refusal)
+    with open(args[args.index("--input-path") + 1], encoding="utf-8") as given:
+        with open(os.path.join(state, "shortcut-input"), "w", encoding="utf-8") as out:
+            out.write(given.read())
 elif name == "playerctl":
     if os.environ.get("DESKTOP_FAKE_NO_PLAYER"):
         refuse("No players found")
@@ -164,6 +171,8 @@ HELPERS = [
     "wpctl",
     "pactl",
     "playerctl",
+    "shortcuts",
+    "notify-send",
 ]
 
 
@@ -247,6 +256,7 @@ class LocalDesktopTest(unittest.IsolatedAsyncioTestCase):
             SelectedTextTool: ("selected_text", set()),
             AudioVolumeTool: ("audio_volume", {"level", "muted"}),
             MediaControlTool: ("media_control", {"action"}),
+            TimerStartTool: ("timer_start", {"seconds", "label"}),
             AppListTool: ("app_list", set()),
             AppOpenTool: ("app_open", {"application", "url"}),
         }
@@ -502,6 +512,53 @@ class LocalDesktopTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(InvalidInputError):
             await MediaControlTool(desktop).call({"action": "louder"})
 
+    async def test_a_timer_runs_here_and_notifies_when_it_ends(self) -> None:
+        desktop = LocalDesktop()
+        started = await TimerStartTool(desktop).call({"seconds": 1, "label": " Pâtes "})
+        self.assertEqual(started["data"], {"seconds": 1, "label": "Pâtes", "runs_in": "host"})
+        self.assertEqual(
+            started["text"],
+            "Started a 0:01 timer (Pâtes). A notification shows when it ends,"
+            " while this application runs.",
+        )
+        notifier = "osascript" if MACOS else "notify-send"
+        for _ in range(100):
+            if self.fakes.calls(notifier):
+                break
+            await asyncio.sleep(0.05)
+        self.assertEqual(self.fakes.calls(notifier)[-1][-2:], ["⏱ 0:01", "Pâtes"])
+        refused = (
+            {"seconds": 0},
+            {"seconds": 86_401},
+            {"seconds": 60, "label": "x" * 101},
+            {"seconds": 60, "label": "a\nb"},
+        )
+        for arguments in refused:
+            with self.subTest(arguments), self.assertRaises(InvalidInputError):
+                await TimerStartTool(desktop).call(arguments)
+        with self.assertRaises(InvalidInputError):
+            LocalDesktop(timer_shortcut=" ")
+        if not MACOS:
+            # Checked when the timer starts: nobody waits for its end's error.
+            (self.fakes.bin / "notify-send").unlink()
+            with self.assertRaises(UnsupportedResourceError) as raised:
+                await TimerStartTool(desktop).call({"seconds": 60})
+            self.assertIn("notify-send", str(raised.exception))
+
+    @unittest.skipUnless(MACOS, "The Clock shortcut is a macOS case")
+    async def test_a_timer_runs_in_the_clock_app_through_the_named_shortcut(self) -> None:
+        desktop = LocalDesktop(timer_shortcut="Minuteur")
+        started = await TimerStartTool(desktop).call({"seconds": 300, "label": "Pâtes"})
+        self.assertEqual(started["data"], {"seconds": 300, "label": "Pâtes", "runs_in": "system"})
+        self.assertEqual(started["text"], "Started a 5:00 timer (Pâtes) in the Clock app.")
+        self.assertEqual(self.fakes.calls("shortcuts")[-1][:2], ["run", "Minuteur"])
+        self.assertEqual((self.fakes.state / "shortcut-input").read_text(encoding="utf-8"), "300")
+        self.environ({"DESKTOP_FAKE_REFUSE": "Error: Le raccourci est introuvable."})
+        with self.assertRaises(UnsupportedResourceError) as raised:
+            await TimerStartTool(desktop).call({"seconds": 60})
+        self.assertIn('"Minuteur"', str(raised.exception))
+        self.assertIn("introuvable", str(raised.exception))
+
     def test_each_tool_says_whether_this_desktop_serves_it(self) -> None:
         desktop = LocalDesktop()
         tools = [
@@ -513,6 +570,7 @@ class LocalDesktopTest(unittest.IsolatedAsyncioTestCase):
             SelectedTextTool,
             AudioVolumeTool,
             MediaControlTool,
+            TimerStartTool,
             AppListTool,
             AppOpenTool,
         ]

@@ -205,6 +205,37 @@ pub struct MediaControlResult {
     pub action: MediaAction,
 }
 
+/// Start a timer.
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TimerStartInput {
+    /// Length of the timer in seconds, from 1 to 86,400 (24 hours).
+    pub seconds: u32,
+    /// What the timer is for, in the person's words, shown when it ends.
+    pub label: Option<String>,
+}
+
+/// What runs a timer.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum TimerClock {
+    /// The system's clock application, through the shortcut the host names.
+    System,
+    /// This application, which shows a notification when the timer ends.
+    Host,
+}
+
+/// The timer started.
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+pub struct TimerStartResult {
+    /// Length of the timer in seconds.
+    pub seconds: u32,
+    /// What the timer is for, when given.
+    pub label: Option<String>,
+    /// What runs it: the system's clock application or this application.
+    pub runs_in: TimerClock,
+}
+
 /// Host-owned limits of the local desktop.
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]

@@ -210,6 +210,7 @@
     "paste": ["async def", "arguments"],
     "read_clipboard": ["async def", "arguments"],
     "selected_text": ["async def", "arguments"],
+    "start_timer": ["async def", "arguments"],
     "supports": ["def", "tool"],
     "write_clipboard": ["async def", "arguments"]
   },
@@ -343,7 +344,7 @@
   },
   "roomkit_tools.LocalDesktop": {
     "__bases__": ["bases", "roomkit_tools.DesktopBackend"],
-    "__init__": ["def", "*", "max_text_bytes=None", "max_edge=None", "max_image_bytes=None", "timeout_ms=None"],
+    "__init__": ["def", "*", "max_text_bytes=None", "max_edge=None", "max_image_bytes=None", "timeout_ms=None", "timer_shortcut=None"],
     "active_window": ["async def", "arguments"],
     "audio_volume": ["async def", "arguments"],
     "capture_screen": ["async def", "arguments"],
@@ -354,6 +355,7 @@
     "paste": ["async def", "arguments"],
     "read_clipboard": ["async def", "arguments"],
     "selected_text": ["async def", "arguments"],
+    "start_timer": ["async def", "arguments"],
     "supports": ["def", "tool"],
     "write_clipboard": ["async def", "arguments"]
   },
@@ -622,6 +624,17 @@
     "__init__": ["def", "backend"],
     "call": ["async def", "arguments", "*", "scope"],
     "definition": ["classmethod"]
+  },
+  "roomkit_tools.TimerStart": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
+  "roomkit_tools.TimerStartTool": {
+    "__init__": ["def", "backend"],
+    "call": ["async def", "arguments"],
+    "definition": ["classmethod"],
+    "is_available": ["def"]
   },
   "roomkit_tools.ToolError": {},
   "roomkit_tools.ToolIOError": {

@@ -34,7 +34,7 @@ pub use desktop::ScreenCapture;
 #[cfg(feature = "desktop")]
 use roomkit_tools_desktop::{
     ActiveWindowTool, AppListTool, AppOpenTool, AudioVolumeTool, ClipboardPasteTool,
-    ClipboardReadTool, ClipboardWriteTool, MediaControlTool, SelectedTextTool,
+    ClipboardReadTool, ClipboardWriteTool, MediaControlTool, SelectedTextTool, TimerStartTool,
 };
 mod ask;
 mod bridge;
@@ -167,6 +167,11 @@ adapter!(
 adapter!(
     /// Press a media key: play or pause, next or previous track.
     MediaControl, MediaControlTool, call, "media_control"
+);
+#[cfg(feature = "desktop")]
+adapter!(
+    /// Start a timer that tells the person when it ends.
+    TimerStart, TimerStartTool, call, "timer_start"
 );
 #[cfg(feature = "desktop")]
 adapter!(
