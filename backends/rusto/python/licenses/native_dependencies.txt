@@ -21485,7 +21485,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
---- serde-1.0.229/LICENSE-APACHE (MIT OR Apache-2.0) ---
+--- serde-1.0.230/LICENSE-APACHE (MIT OR Apache-2.0) ---
 
                               Apache License
                         Version 2.0, January 2004
@@ -21664,7 +21664,7 @@ TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 
 END OF TERMS AND CONDITIONS
 
---- serde-1.0.229/LICENSE-MIT (MIT OR Apache-2.0) ---
+--- serde-1.0.230/LICENSE-MIT (MIT OR Apache-2.0) ---
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -21690,7 +21690,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
---- serde_core-1.0.229/LICENSE-APACHE (MIT OR Apache-2.0) ---
+--- serde_core-1.0.230/LICENSE-APACHE (MIT OR Apache-2.0) ---
 
                               Apache License
                         Version 2.0, January 2004
@@ -21869,7 +21869,7 @@ TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 
 END OF TERMS AND CONDITIONS
 
---- serde_core-1.0.229/LICENSE-MIT (MIT OR Apache-2.0) ---
+--- serde_core-1.0.230/LICENSE-MIT (MIT OR Apache-2.0) ---
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -21895,7 +21895,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
---- serde_derive-1.0.229/LICENSE-APACHE (MIT OR Apache-2.0) ---
+--- serde_derive-1.0.230/LICENSE-APACHE (MIT OR Apache-2.0) ---
 
                               Apache License
                         Version 2.0, January 2004
@@ -22074,7 +22074,7 @@ TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 
 END OF TERMS AND CONDITIONS
 
---- serde_derive-1.0.229/LICENSE-MIT (MIT OR Apache-2.0) ---
+--- serde_derive-1.0.230/LICENSE-MIT (MIT OR Apache-2.0) ---
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -22305,7 +22305,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
---- serde_json-1.0.154/LICENSE-APACHE (MIT OR Apache-2.0) ---
+--- serde_json-1.0.157/LICENSE-APACHE (MIT OR Apache-2.0) ---
 
                               Apache License
                         Version 2.0, January 2004
@@ -22484,7 +22484,7 @@ TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 
 END OF TERMS AND CONDITIONS
 
---- serde_json-1.0.154/LICENSE-MIT (MIT OR Apache-2.0) ---
+--- serde_json-1.0.157/LICENSE-MIT (MIT OR Apache-2.0) ---
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
