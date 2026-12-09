@@ -39,11 +39,11 @@ from the build target and the environment (`WAYLAND_DISPLAY`, `DISPLAY`,
 
 | Platform | Tools served |
 | --- | --- |
-| macOS, Linux X11 | All |
+| macOS, Windows, Linux X11 | All |
 | Linux Wayland, wlroots compositors (Sway, Hyprland) | All but `active_window`: Wayland shows no application the other windows |
-| Linux Wayland, GNOME or KDE Plasma | All but `active_window`, `clipboard_paste` and `screen_capture`, which need the desktop portals (not yet) |
+| Linux Wayland, GNOME or KDE Plasma | All but `active_window`; `clipboard_paste` and `screen_capture` (the whole screen) through the desktop portals, which ask the person |
 | Linux without a graphical session | `audio_volume` and `media_control` |
-| Windows and other systems | None yet |
+| Other systems | None |
 
 Each tool's `is_available()` answers for its own tool, so a host offers the
 model only what works; `DesktopBackend::supports` answers by tool name. A tool
@@ -61,8 +61,20 @@ Each call runs the system's own helper programs, with the host's environment:
 | Linux, sound and media | `wpctl` (WirePlumber) or `pactl` (PulseAudio), and `playerctl` |
 | Linux, timers | `notify-send` (libnotify) |
 | macOS, timers | `shortcuts` with the person's shortcut, or `osascript` for the notification |
+| Linux, GNOME or KDE under Wayland | The `RemoteDesktop` and `Screenshot` portals over the session bus |
+| Windows | Win32 itself, and `powershell.exe` to list the Start menu |
 
 A missing program is reported by name with the package that provides it.
+
+On GNOME and KDE under Wayland, the first paste asks the person to allow remote
+interaction; a restore token, kept readable by its owner only under
+`$XDG_STATE_HOME/roomkit-tools`, skips the question afterwards. The person has a
+minute to answer; a question left unanswered is taken off the screen.
+
+On Windows the tools call Win32 in the person's session; `win32` is the crate's
+only unsafe module. A keystroke to a window running as administrator, or while
+the session is locked, is refused and reported, with the text left on the
+clipboard.
 
 macOS gives its permissions to the host application, or to the terminal that
 started it:
@@ -92,9 +104,17 @@ neither, the person sees and stops it in Clock.
 application does not expose it, it presses Command-C and reads the clipboard,
 which then holds the selection: the result says so with `copied`, and names the
 application read. On Linux it reads the primary selection, which needs no copy.
+On Windows it reads it through UI Automation, and presses Ctrl+C where the
+application does not offer it, but never in a terminal, where Ctrl+C
+interrupts the program.
 
 On X11, a terminal (recognized by its window class) gets Ctrl+Shift+V and other
-windows Ctrl+V. macOS gets Command-V.
+windows Ctrl+V. macOS gets Command-V; Windows Ctrl+V, and Shift+Insert in a
+terminal.
+
+`active_window` and a window capture skip the host's own window, on macOS,
+Windows and X11: when the person clicked the assistant to talk, they name or
+capture the window below it.
 
 ## Limits
 

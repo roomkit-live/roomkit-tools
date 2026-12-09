@@ -16,7 +16,9 @@ part of an existing published preview.
   otherwise in the host with a notification), `timer_list` and `timer_cancel`
   (the host's timers, by number), `app_list` and `app_open` (an application by
   name, or an `http`, `https` or `mailto` URL). `LocalDesktop` uses the system's own programs on macOS and on Linux
-  (X11, wlroots Wayland compositors, partly GNOME and KDE under Wayland). Each
+  (X11, wlroots Wayland compositors; on GNOME and KDE under Wayland, the paste
+  and the screen capture go through the desktop portals, which ask the person),
+  and Win32 on Windows. Each
   tool's `is_available()` says whether the host's platform serves it, and a call
   it does not serve is refused naming the platform. The tools filter nothing:
   the person keeps secrets off the screen and out of the clipboard. Available

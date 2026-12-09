@@ -19,11 +19,14 @@ pub(crate) enum Platform {
     /// A Wayland compositor with the wlroots protocols the helpers use (Sway,
     /// Hyprland, ...).
     Wayland,
-    /// GNOME or KDE Plasma under Wayland, named: their compositors let no
-    /// application press keys or copy the screen without a desktop portal.
+    /// GNOME or KDE Plasma under Wayland, named: their compositors let
+    /// applications press keys and copy the screen only through the desktop
+    /// portals, which ask the person.
     PortalWayland(&'static str),
     /// Linux or another Unix without a graphical session (SSH, a service).
     NoDisplay,
+    /// Windows, driven through Win32.
+    Windows,
     /// A system the local desktop does not drive, named.
     Other(&'static str),
 }
@@ -51,7 +54,7 @@ impl Platform {
     ) -> Self {
         match os {
             "macos" => return Self::MacOs,
-            "windows" => return Self::Other("Windows"),
+            "windows" => return Self::Windows,
             "linux" | "freebsd" | "openbsd" | "netbsd" | "dragonfly" => {}
             _ => return Self::Other("this system"),
         }
@@ -81,6 +84,12 @@ impl Platform {
             Self::MacOs => Ok(Session::MacOs),
             Self::X11 => Ok(Session::X11),
             Self::Wayland | Self::PortalWayland(_) => Ok(Session::Wayland),
+            #[cfg(windows)]
+            Self::Windows => Ok(Session::Windows),
+            #[cfg(not(windows))]
+            Self::Windows => Err(ToolError::UnsupportedResource(
+                "Windows is driven only by a build for Windows.".into(),
+            )),
             Self::NoDisplay | Self::Other(_) => Err(ToolError::UnsupportedResource(
                 "No graphical session is available.".into(),
             )),
@@ -101,7 +110,7 @@ impl Platform {
         }
         match (self, tool) {
             (Self::Other(system), _) => refuse(format!(
-                "{tool} is not supported on {system} yet: the local desktop drives macOS and Linux."
+                "{tool} is not supported on {system} yet: the local desktop drives macOS, Linux and Windows."
             )),
             (Self::NoDisplay, _) if WITHOUT_DISPLAY.contains(&tool) => Ok(()),
             (Self::NoDisplay, _) => refuse(format!(
@@ -111,12 +120,6 @@ impl Platform {
                 "active_window is not supported under Wayland: it lets no application see the other windows."
                     .into(),
             ),
-            (Self::PortalWayland(desktop), "clipboard_paste") => refuse(format!(
-                "clipboard_paste is not supported on {desktop} under Wayland yet: it lets no application press keys. clipboard_write puts the text on the clipboard for the person to paste."
-            )),
-            (Self::PortalWayland(desktop), "screen_capture") => refuse(format!(
-                "screen_capture is not supported on {desktop} under Wayland yet: it lets no application copy the screen without a desktop portal."
-            )),
             _ => Ok(()),
         }
     }
@@ -137,10 +140,7 @@ mod tests {
     fn the_system_and_its_session_are_found_from_the_environment() {
         let at = |os, wayland, x11, desktop| Platform::from_parts(os, wayland, x11, desktop);
         assert_eq!(at("macos", false, false, None), Platform::MacOs);
-        assert_eq!(
-            at("windows", false, false, None),
-            Platform::Other("Windows")
-        );
+        assert_eq!(at("windows", false, false, None), Platform::Windows);
         assert_eq!(at("linux", false, true, Some("XFCE")), Platform::X11);
         assert_eq!(at("linux", true, true, Some("sway")), Platform::Wayland);
         assert_eq!(
@@ -164,26 +164,26 @@ mod tests {
         assert!(served(Platform::Wayland).contains(&"clipboard_paste"));
         let gnome = served(Platform::PortalWayland("GNOME"));
         assert!(gnome.contains(&"clipboard_write") && gnome.contains(&"selected_text"));
-        assert!(!gnome.contains(&"clipboard_paste") && !gnome.contains(&"screen_capture"));
+        // Through the portals, which ask the person.
+        assert!(gnome.contains(&"clipboard_paste") && gnome.contains(&"screen_capture"));
+        assert!(!gnome.contains(&"active_window"));
         assert_eq!(served(Platform::NoDisplay), WITHOUT_DISPLAY);
         assert!(Platform::NoDisplay.serves_anything());
-        assert!(!Platform::Other("Windows").serves_anything());
+        assert_eq!(served(Platform::Windows), DESKTOP_TOOLS);
+        assert!(!Platform::Other("this system").serves_anything());
 
-        let Err(ToolError::UnsupportedResource(windows)) =
-            Platform::Other("Windows").check("clipboard_paste")
+        let Err(ToolError::UnsupportedResource(other)) =
+            Platform::Other("this system").check("clipboard_paste")
         else {
-            panic!("Windows is not served");
+            panic!("an unknown system is not served");
         };
-        assert!(windows.contains("Windows"), "{windows}");
+        assert!(other.contains("this system"), "{other}");
         let Err(ToolError::UnsupportedResource(gnome)) =
-            Platform::PortalWayland("GNOME").check("clipboard_paste")
+            Platform::PortalWayland("GNOME").check("active_window")
         else {
-            panic!("GNOME Wayland does not paste");
+            panic!("GNOME Wayland shows no other window");
         };
-        assert!(
-            gnome.contains("GNOME") && gnome.contains("clipboard_write"),
-            "{gnome}"
-        );
+        assert!(gnome.contains("Wayland"), "{gnome}");
         assert!(Platform::MacOs.check("no_such_tool").is_err());
     }
 }

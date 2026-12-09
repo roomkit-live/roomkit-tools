@@ -2,10 +2,9 @@
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime};
 
 use roomkit_tools_core::ToolError;
-use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use crate::TimerInfo;
@@ -14,6 +13,11 @@ use crate::{linux, macos};
 
 /// Timers running at once in one desktop.
 pub(crate) const MAX_TIMERS: usize = 20;
+
+/// The longest a timer sleeps before it reads the wall clock again. Tokio's
+/// clock stops while the computer sleeps; the wall clock does not, so a timer
+/// that ended during sleep rings within this time of waking.
+const STEP: Duration = Duration::from_secs(5);
 
 /// The running timers of one desktop, by number. They stop when the last
 /// clone of the desktop is dropped.
@@ -33,13 +37,13 @@ struct State {
 struct Running {
     seconds: u32,
     label: Option<String>,
-    ends: Instant,
+    ends: SystemTime,
     cancel: CancellationToken,
 }
 
 impl Running {
-    fn info(&self, id: u64, now: Instant) -> TimerInfo {
-        let left = self.ends.saturating_duration_since(now);
+    fn info(&self, id: u64, now: SystemTime) -> TimerInfo {
+        let left = self.ends.duration_since(now).unwrap_or_default();
         // Rounded up: a timer with half a second left still shows 0:01.
         let seconds = left.as_secs() + u64::from(left.subsec_nanos() > 0);
         TimerInfo {
@@ -91,7 +95,7 @@ impl Timers {
                 "A timer of this application needs a Tokio runtime.".into(),
             )
         })?;
-        let ends = Instant::now() + Duration::from_secs(u64::from(seconds));
+        let ends = SystemTime::now() + Duration::from_secs(u64::from(seconds));
         let cancel = self.stop.child_token();
         let id = {
             let mut state = lock(&self.state);
@@ -118,19 +122,28 @@ impl Timers {
             id,
         };
         let message = label.unwrap_or_default();
+        let ring = async move {
+            while let Ok(left) = ends.duration_since(SystemTime::now())
+                && !left.is_zero()
+            {
+                tokio::time::sleep(left.min(STEP)).await;
+            }
+        };
         runtime.spawn(async move {
             tokio::select! {
                 () = cancel.cancelled() => {}
-                () = tokio::time::sleep_until(ends) => {
+                () = ring => {
                     // Listed no more once it rings.
                     drop(entry);
-                    let deadline = std::time::Instant::now() + notify_within;
+                    let deadline = Instant::now() + notify_within;
                     // Nobody waits for the notification: a failure has no one to tell.
                     drop(match session {
                         Session::MacOs => macos::notify(&title, &message, deadline, &cancel).await,
                         Session::X11 | Session::Wayland => {
                             linux::notify(&title, &message, deadline, &cancel).await
                         }
+                        #[cfg(windows)]
+                        Session::Windows => crate::win::notify(&title, &message).await,
                     });
                 }
             }
@@ -140,7 +153,7 @@ impl Timers {
 
     /// The running timers, by number.
     pub(crate) fn list(&self) -> Vec<TimerInfo> {
-        let now = Instant::now();
+        let now = SystemTime::now();
         lock(&self.state)
             .running
             .iter()
@@ -150,7 +163,7 @@ impl Timers {
 
     /// Cancel timer `id`, or the only one running when `id` is `None`.
     pub(crate) fn cancel(&self, id: Option<u64>) -> Result<TimerInfo, ToolError> {
-        let now = Instant::now();
+        let now = SystemTime::now();
         let mut state = lock(&self.state);
         let id = match id {
             Some(id) if state.running.contains_key(&id) => id,

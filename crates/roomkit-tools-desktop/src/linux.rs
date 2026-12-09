@@ -60,6 +60,8 @@ pub(crate) async fn read_clipboard(
             ["--primary", "--no-newline", "--type", "text"],
             Capture::Output(max),
         ),
+        #[cfg(windows)]
+        (Session::Windows, _) => return Err(not_here()),
         (Session::X11 | Session::MacOs, board) => Helper::new(
             "xclip",
             [
@@ -103,6 +105,8 @@ pub(crate) async fn write_clipboard(
             ["-selection", "clipboard", "-in"],
             Capture::Nothing,
         ),
+        #[cfg(windows)]
+        Session::Windows => return Err(not_here()),
     };
     let ran = helper.stdin(text).run(deadline, cancel).await?;
     if ran.success() {
@@ -121,6 +125,8 @@ pub(crate) async fn press_paste(
     cancel: &CancellationToken,
 ) -> Result<&'static str, ToolError> {
     match session {
+        #[cfg(windows)]
+        Session::Windows => Err(not_here()),
         Session::Wayland => {
             let ran = Helper::new("wtype", ["-M", "ctrl", "v", "-m", "ctrl"], Capture::Errors)
                 .run(deadline, cancel)
@@ -171,12 +177,18 @@ async fn focused_terminal(
     ))
 }
 
-/// Name the focused X11 window: its class and title.
+/// Windows reaching the Linux helpers: the desktop routes it to Win32 first.
+#[cfg(windows)]
+fn not_here() -> ToolError {
+    ToolError::UnsupportedResource("The Linux helper programs do not drive Windows.".into())
+}
+
+/// Name the X11 window the person works in: its class and title.
 pub(crate) async fn focused_window(
     deadline: Instant,
     cancel: &CancellationToken,
 ) -> Result<ActiveWindowResult, ToolError> {
-    let Some(window) = active_window(deadline, cancel).await? else {
+    let Some(window) = person_window(deadline, cancel).await? else {
         return Ok(ActiveWindowResult {
             application: None,
             title: None,
@@ -216,6 +228,98 @@ async fn active_window(
         (ran.success() && !window.is_empty() && window.bytes().all(|b| b.is_ascii_digit()))
             .then_some(window),
     )
+}
+
+/// The window the person works in: the focused one, or, when that one is this
+/// application's own (the person clicked it to talk), the highest other
+/// window that is shown, as macOS skips the host's windows.
+async fn person_window(
+    deadline: Instant,
+    cancel: &CancellationToken,
+) -> Result<Option<String>, ToolError> {
+    let Some(focused) = active_window(deadline, cancel).await? else {
+        return Ok(None);
+    };
+    let own = std::process::id();
+    if window_state(&focused, deadline, cancel).await?.pid != Some(own) {
+        return Ok(Some(focused));
+    }
+    let ran = Helper::new(
+        "xprop",
+        ["-root", "_NET_CLIENT_LIST_STACKING"],
+        Capture::Output(64 * 1024),
+    )
+    .run(deadline, cancel)
+    .await?;
+    // Bottom to top: the highest comes last.
+    for window in parse_window_list(&String::from_utf8_lossy(&ran.stdout))
+        .into_iter()
+        .rev()
+    {
+        let state = window_state(&window, deadline, cancel).await?;
+        if state.pid != Some(own) && state.person_uses {
+            return Ok(Some(window));
+        }
+    }
+    Ok(None)
+}
+
+/// What `xprop` tells of a window: its process, and whether it is shown and
+/// is not a panel or the desktop.
+pub(crate) struct WindowState {
+    pid: Option<u32>,
+    person_uses: bool,
+}
+
+async fn window_state(
+    window: &str,
+    deadline: Instant,
+    cancel: &CancellationToken,
+) -> Result<WindowState, ToolError> {
+    let ran = Helper::new(
+        "xprop",
+        [
+            "-id",
+            window,
+            "_NET_WM_PID",
+            "_NET_WM_STATE",
+            "_NET_WM_WINDOW_TYPE",
+        ],
+        Capture::Output(4096),
+    )
+    .run(deadline, cancel)
+    .await?;
+    Ok(parse_window_state(&String::from_utf8_lossy(&ran.stdout)))
+}
+
+/// `xprop -id W _NET_WM_PID _NET_WM_STATE _NET_WM_WINDOW_TYPE`.
+pub(crate) fn parse_window_state(text: &str) -> WindowState {
+    let pid = text.lines().find_map(|line| {
+        line.strip_prefix("_NET_WM_PID(CARDINAL) =")?
+            .trim()
+            .parse()
+            .ok()
+    });
+    let hidden = text.contains("_NET_WM_STATE_HIDDEN");
+    let furniture = ["_NET_WM_WINDOW_TYPE_DOCK", "_NET_WM_WINDOW_TYPE_DESKTOP"]
+        .iter()
+        .any(|kind| text.contains(kind));
+    WindowState {
+        pid,
+        person_uses: !hidden && !furniture,
+    }
+}
+
+/// The windows of `xprop -root _NET_CLIENT_LIST_STACKING`, in decimal as
+/// `xdotool` gives them.
+pub(crate) fn parse_window_list(text: &str) -> Vec<String> {
+    let Some((_, list)) = text.split_once('#') else {
+        return Vec::new();
+    };
+    list.split(',')
+        .filter_map(|id| u64::from_str_radix(id.trim().strip_prefix("0x")?, 16).ok())
+        .map(|id| id.to_string())
+        .collect()
 }
 
 async fn window_classes(
@@ -262,6 +366,8 @@ pub(crate) async fn capture(
 ) -> Result<Shot, ToolError> {
     let output = file.to_string_lossy().into_owned();
     match (session, target) {
+        #[cfg(windows)]
+        (Session::Windows, _) => Err(not_here()),
         (Session::Wayland, ScreenCaptureTarget::Screen) => {
             let ran = Helper::new("grim", ["-t", "png", output.as_str()], Capture::Errors)
                 .run(deadline, cancel)
@@ -278,7 +384,7 @@ pub(crate) async fn capture(
             Ok(Shot::default())
         }
         (Session::X11 | Session::MacOs, ScreenCaptureTarget::Window) => {
-            let window = active_window(deadline, cancel).await?.ok_or_else(|| {
+            let window = person_window(deadline, cancel).await?.ok_or_else(|| {
                 ToolError::UnsupportedResource(
                     "No window has the focus; capture target \"screen\" instead.".into(),
                 )
@@ -413,7 +519,8 @@ async fn pactl(
     parse_pactl(&volume, &mute)
 }
 
-/// Run a sound helper and return its output, or its refusal.
+/// Run a sound helper and return its output, or its refusal. It runs in the C
+/// locale: `pactl` translates "yes" and "no".
 async fn sound<const N: usize>(
     program: &'static str,
     args: [&str; N],
@@ -421,6 +528,7 @@ async fn sound<const N: usize>(
     cancel: &CancellationToken,
 ) -> Result<String, ToolError> {
     let ran = Helper::new(program, args, Capture::Output(4096))
+        .env("LC_ALL", "C")
         .run(deadline, cancel)
         .await?;
     if ran.success() {
@@ -454,7 +562,7 @@ pub(crate) fn parse_pactl(volume: &str, mute: &str) -> Result<(u8, bool), ToolEr
 }
 
 /// A volume in percent, rounded and capped at 100: a boosted output reads 100.
-fn percent(value: f64) -> u8 {
+pub(crate) fn percent(value: f64) -> u8 {
     let mut level = 0_u8;
     while level < 100 && f64::from(level) + 0.5 <= value {
         level += 1;
@@ -595,6 +703,28 @@ mod tests {
         assert!(is_terminal_class(&names(&["st-256color"])));
         assert!(!is_terminal_class(&names(&["firefox", "Firefox"])));
         assert!(!is_terminal_class(&names(&["steam"])));
+    }
+
+    #[test]
+    fn windows_read_from_xprop() {
+        let list = "_NET_CLIENT_LIST_STACKING(WINDOW): window id # 0x1a00003, 0x2c00007";
+        assert_eq!(parse_window_list(list), ["27262979", "46137351"]);
+        assert_eq!(
+            parse_window_list("_NET_CLIENT_LIST_STACKING:  not found."),
+            Vec::<String>::new()
+        );
+        let notes = parse_window_state(
+            "_NET_WM_PID(CARDINAL) = 4242\n_NET_WM_STATE(ATOM) = _NET_WM_STATE_FOCUSED\n\
+             _NET_WM_WINDOW_TYPE(ATOM) = _NET_WM_WINDOW_TYPE_NORMAL",
+        );
+        assert_eq!(notes.pid, Some(4242));
+        assert!(notes.person_uses);
+        let minimized = parse_window_state("_NET_WM_STATE(ATOM) = _NET_WM_STATE_HIDDEN");
+        assert_eq!(minimized.pid, None);
+        assert!(!minimized.person_uses);
+        assert!(
+            !parse_window_state("_NET_WM_WINDOW_TYPE(ATOM) = _NET_WM_WINDOW_TYPE_DOCK").person_uses
+        );
     }
 
     #[test]

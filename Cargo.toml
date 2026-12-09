@@ -68,6 +68,12 @@ tokio-util = { version = "0.7", default-features = false, features = ["rt"] }
 futures-core = { version = "0.3", default-features = false }
 # Atomic staged writes in filesystem tools; also test/example fixtures.
 tempfile = "3"
+# The desktop portals of GNOME and KDE under Wayland (RemoteDesktop for the
+# paste keystroke, Screenshot): one D-Bus connection holds a portal session.
+zbus = { version = "6", default-features = false, features = ["tokio"] }
+# Windows' clipboard, keystrokes, windows, captures, sound and notifications,
+# through Win32 and WinRT in the desktop crate's one unsafe module.
+windows = { version = "0.101", default-features = false }
 # Unix sessions and process-group signals. The only unsafe code is the
 # `setsid` call between fork and exec in roomkit-tools-process.
 rustix = { version = "1", features = ["process"] }
@@ -80,10 +86,12 @@ webpki-roots = "1"
 url = "2"
 
 [workspace.lints.rust]
-# The single exception is `new_session` in crates/roomkit-tools-process/src/unix.rs
-# (`setsid` between fork and exec), allowed on that function only. Every other
-# library crate root, every example target and every other module of the
-# process crate forbids unsafe code; integration tests deny it.
+# Two exceptions: `new_session` in crates/roomkit-tools-process/src/unix.rs
+# (`setsid` between fork and exec), allowed on that function only, and the
+# `win32` module of crates/roomkit-tools-desktop, Win32 on Windows, which has no
+# safe interface. Every other library crate root, every example target and
+# every other module of those two crates forbids unsafe code; integration tests
+# deny it.
 unsafe_code = "deny"
 missing_docs = "warn"
 missing_debug_implementations = "warn"

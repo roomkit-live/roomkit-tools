@@ -1,4 +1,5 @@
-//! Installed applications: macOS bundles and Linux desktop entries, and name lookup.
+//! Installed applications: macOS bundles, Linux desktop entries and the Windows
+//! Start menu, and name lookup.
 
 use std::collections::HashSet;
 use std::io::Read;
@@ -26,6 +27,12 @@ pub(crate) enum Launch {
     Bundle(PathBuf),
     /// A Linux desktop entry: its desktop file ID and its path.
     Desktop { id: String, path: PathBuf },
+    /// A Windows Start menu application, by its application ID.
+    #[cfg_attr(
+        not(any(windows, test)),
+        expect(dead_code, reason = "only Windows builds start these")
+    )]
+    StartApp(String),
 }
 
 /// The macOS application folders, in precedence order.
@@ -69,6 +76,27 @@ pub(crate) fn macos_apps(home: Option<&Path>) -> Vec<App> {
             launch: Launch::Bundle(finder),
         });
     }
+    unique(apps)
+}
+
+/// The Start menu's applications from `Get-StartApps` lines, "name<TAB>ID".
+#[cfg_attr(
+    not(any(windows, test)),
+    expect(dead_code, reason = "only Windows builds list the Start menu")
+)]
+pub(crate) fn windows_apps(listing: &str) -> Vec<App> {
+    let apps = listing
+        .lines()
+        .filter_map(|line| {
+            let (name, id) = line.trim_end_matches('\r').split_once('\t')?;
+            let (name, id) = (name.trim(), id.trim());
+            (!name.is_empty() && !id.is_empty()).then(|| App {
+                name: name.to_owned(),
+                launch: Launch::StartApp(id.to_owned()),
+            })
+        })
+        .take(MAX_SCANNED)
+        .collect();
     unique(apps)
 }
 
@@ -249,6 +277,20 @@ mod tests {
             name: name.into(),
             launch: Launch::Bundle(PathBuf::from(format!("/Applications/{name}.app"))),
         }
+    }
+
+    #[test]
+    fn the_windows_start_menu_lists_names_and_ids() {
+        let listing = "Google Chrome\tChrome\r\nCalculatrice\tMicrosoft.WindowsCalculator_8wekyb3d8bbwe!App\r\n\
+                       \tno name\r\nno id\t\r\nGoogle Chrome\tChrome\r\n";
+        let apps = windows_apps(listing);
+        let names: Vec<&str> = apps.iter().map(|app| app.name.as_str()).collect();
+        assert_eq!(names, ["Calculatrice", "Google Chrome"]);
+        assert_eq!(
+            apps.last().map(|app| &app.launch),
+            Some(&Launch::StartApp("Chrome".into()))
+        );
+        assert_eq!(resolve(&apps, "calculatrice").unwrap().name, "Calculatrice");
     }
 
     #[test]

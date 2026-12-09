@@ -92,15 +92,15 @@ the build target and the environment (`WAYLAND_DISPLAY`, `DISPLAY`,
 
 | Platform | Tools served |
 | --- | --- |
-| macOS, Linux X11 | All |
+| macOS, Windows, Linux X11 | All |
 | Linux Wayland, wlroots compositors (Sway, Hyprland) | All but `active_window`, since Wayland shows no application the other windows; `screen_capture` takes `"screen"` only |
-| Linux Wayland, GNOME or KDE Plasma | All but `active_window`, `clipboard_paste` and `screen_capture`, which need the desktop portals (not yet) |
+| Linux Wayland, GNOME or KDE Plasma | All but `active_window`; `clipboard_paste` and `screen_capture` (`"screen"` only) go through the desktop portals, which ask the person |
 | Linux without a graphical session | `audio_volume` and `media_control` |
-| Windows and other systems | None yet |
+| Other systems | None |
 
 A call to a tool the platform does not serve is refused with
-`UnsupportedResourceError` naming the platform ("clipboard_paste is not
-supported on GNOME under Wayland yet ...") before any program runs.
+`UnsupportedResourceError` naming the platform ("active_window is not supported
+under Wayland ...") before any program runs.
 
 Each call runs the system's own helper programs, with the host's environment:
 
@@ -111,8 +111,10 @@ Each call runs the system's own helper programs, with the host's environment:
 | Linux, Wayland (wlroots compositors: Sway, Hyprland) | `wl-copy` and `wl-paste` (wl-clipboard), `wtype`, `grim` |
 | Linux, applications and URLs | `gtk-launch` or `gio`, and `xdg-open`; applications are the visible entries of the XDG `applications` folders |
 | Linux, sound and media | `wpctl` (WirePlumber, `PipeWire`) or `pactl` (PulseAudio), and `playerctl` |
+| Linux, GNOME or KDE under Wayland | Besides wl-clipboard, the `RemoteDesktop` and `Screenshot` desktop portals over the session bus (xdg-desktop-portal-gnome or xdg-desktop-portal-kde) |
 | Linux, timers | `notify-send` (libnotify), checked when the timer starts |
 | macOS, timers | `shortcuts` with the person's shortcut; otherwise `osascript` for the notification |
+| Windows | Win32 itself, and `powershell.exe` (`Get-StartApps`) to list the Start menu's applications |
 
 A missing program is reported by name with the package that provides it.
 
@@ -136,6 +138,49 @@ macOS gives them to the host application, or to the terminal that started it:
   person to allow each. Refused or unanswered before the deadline, they are
   left out of the result.
 
+### GNOME and KDE under Wayland
+
+Their compositors let an application press keys or copy the screen only
+through the desktop portals, which ask the person:
+
+- `clipboard_paste` opens a remote interaction session to press Ctrl+V. The
+  first time, the desktop asks the person to allow remote interaction; the
+  answer comes with a restore token that skips the question next time, kept in
+  `$XDG_STATE_HOME/roomkit-tools/remote-desktop-token` (or
+  `~/.local/state/...`), readable by its owner only. The session closes after
+  each paste, which turns the desktop's remote-control indicator off.
+- `screen_capture` takes the whole screen (`"screen"`): the portal offers no
+  way to copy one window without asking the person to pick it. GNOME asks to
+  allow the first capture and keeps the answer; for applications outside a
+  sandbox (not Flatpak or Snap), that one answer covers them all. The file the
+  portal writes is removed once read.
+
+The person has a minute to answer the desktop's question. Unanswered, the call
+fails with `LimitExceededError`, which says the question went unanswered, and
+the question is taken off the screen; declined, it is an `AccessRefusedError`.
+
+### Windows
+
+The tools call Win32 directly, in the person's session: a program started
+outside it (a service, an SSH session) reaches no desktop, and a locked session
+gives no screen.
+
+- `clipboard_paste` presses Ctrl+V, or Shift+Insert in a terminal (the
+  console, Windows Terminal, Git Bash, PuTTY, ...), where Ctrl+V may reach the
+  program running. Windows refuses keystrokes to a window that
+  runs as administrator above the host, and while the session is locked: the
+  call is then an `AccessRefusedError` that says the text is on the clipboard.
+- `selected_text` reads the selection through UI Automation where the
+  application offers it, and presses Ctrl+C otherwise (`copied`), except in a
+  terminal, where Ctrl+C would interrupt the program: there the call is refused
+  and the person copies the text.
+- `active_window` and `screen_capture` name the application by its product name
+  ("Google Chrome"), without a page's address. A window under the assistant's
+  own is still captured whole.
+- `app_list` and `app_open` use the Start menu's applications, Store apps
+  included; a URL opens in the default browser.
+- Timer notifications come from Windows PowerShell and stay until dismissed.
+
 ### Selected text
 
 On macOS, `selected_text` reads the focused element's selection through
@@ -147,7 +192,7 @@ result says so with `copied`, and the text for the model with
 selected in Notes." rather than a bare refusal. Some editors copy the current
 line when nothing is selected. On Linux, it reads the primary selection, which
 needs no copy and may belong to a window that lost the focus: no application is
-named there. To
+named there. On Windows, see [Windows](#windows). To
 replace the selection, the model calls `clipboard_paste` while it is still
 selected.
 
@@ -163,8 +208,10 @@ A timer runs in one of two places, said by `runs_in` in the result:
 - `"host"`: everywhere else, and on macOS without a shortcut. The desktop runs
   the timer and shows a notification titled with its length (`⏱ 5:00`) and its
   label when it ends. It lasts as long as the `LocalDesktop`; at most 20 run at
-  once. On macOS the notification comes from Script Editor, whose notifications
-  must be allowed in System Settings > Notifications.
+  once. It counts by the wall clock: a timer that ended while the computer
+  slept rings within five seconds of waking. On macOS the notification comes
+  from Script Editor, whose notifications must be allowed in System Settings >
+  Notifications.
 
 A host timer has a number, given by `timer_start` (`id`). `timer_list` lists the
 running ones with the time left ("1 (pasta): 4:12 left of 5:00");
@@ -194,15 +241,17 @@ macOS gives, in the system's language.
 `audio_volume` reads the default output's volume and mute, after changing them
 when `level` or `muted` is given; a boosted output reads 100. An output without
 volume control (some HDMI and digital outputs on macOS) is reported as such.
-`media_control` presses the system media key on macOS, so it reaches whichever
-application plays, a web page included; on Linux, `playerctl` sends it to the
-player in use and reports when none runs.
+`media_control` presses the system media key on macOS and Windows, so it
+reaches whichever application plays, a web page included; on Linux, `playerctl`
+sends it to the player in use and reports when none runs.
 
 ### Paste
 
 The text goes on the clipboard first, then the shortcut is pressed: Command-V on
-macOS, Ctrl+V on Linux, Ctrl+Shift+V in an X11 terminal (recognized by its
-window class). If the keystroke fails or is not confirmed before the deadline,
+macOS, Ctrl+V on Windows and Linux (through the remote interaction portal on
+GNOME and KDE under Wayland), Ctrl+Shift+V in an X11 terminal (recognized by
+its window class) and Shift+Insert in a Windows terminal (recognized by its
+program). If the keystroke fails or is not confirmed before the deadline,
 the error says the text is still on the clipboard. A timed-out paste is not
 retried, since the keystroke may have landed. The text goes where the keyboard
 focus is: the person clicks there first.

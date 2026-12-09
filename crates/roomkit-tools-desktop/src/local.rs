@@ -33,6 +33,8 @@ pub(crate) enum Session {
     MacOs,
     X11,
     Wayland,
+    #[cfg(windows)]
+    Windows,
 }
 
 /// What a capture showed, besides its pixels.
@@ -49,27 +51,90 @@ fn platform_for(tool: &str) -> Result<Platform, ToolError> {
     Ok(platform)
 }
 
+/// Press Ctrl+V through the desktop's `RemoteDesktop` portal (GNOME, KDE).
+#[cfg_attr(
+    not(target_os = "linux"),
+    expect(clippy::unused_async, reason = "the portals are Linux only")
+)]
+async fn portal_paste(
+    desktop: &str,
+    deadline: Instant,
+    cancel: &CancellationToken,
+) -> Result<&'static str, ToolError> {
+    #[cfg(target_os = "linux")]
+    {
+        crate::portal::press_paste(desktop, deadline, cancel).await?;
+        Ok("ctrl+v")
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (deadline, cancel);
+        Err(ToolError::UnsupportedResource(format!(
+            "clipboard_paste is not supported on {desktop} under Wayland on this system."
+        )))
+    }
+}
+
+/// Copy the whole screen through the desktop's `Screenshot` portal (GNOME,
+/// KDE): it offers no way to copy one window without asking the person.
+#[cfg_attr(
+    not(target_os = "linux"),
+    expect(clippy::unused_async, reason = "the portals are Linux only")
+)]
+async fn portal_capture(
+    desktop: &str,
+    target: ScreenCaptureTarget,
+    file: &std::path::Path,
+    deadline: Instant,
+    cancel: &CancellationToken,
+) -> Result<(), ToolError> {
+    if target == ScreenCaptureTarget::Window {
+        return Err(ToolError::UnsupportedResource(format!(
+            "Capturing the focused window is not supported on {desktop} under Wayland; capture target \"screen\" instead."
+        )));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        crate::portal::capture_screen(desktop, file, deadline, cancel).await
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (file, deadline, cancel);
+        Err(ToolError::UnsupportedResource(format!(
+            "screen_capture is not supported on {desktop} under Wayland on this system."
+        )))
+    }
+}
+
+/// Refuse Windows on a build for another system, where `Platform::current`
+/// never finds it.
+#[cfg(not(windows))]
+fn windows_only() -> ToolError {
+    ToolError::UnsupportedResource("Windows is driven only by a build for Windows.".into())
+}
+
 /// The graphical session that serves `tool`.
 fn session_for(tool: &str) -> Result<Session, ToolError> {
     platform_for(tool)?.session()
 }
 
-/// The host's own desktop: macOS, or a Linux X11 or Wayland session.
+/// The host's own desktop: macOS, Windows, or a Linux X11 or Wayland session.
 ///
 /// What it serves depends on the system and the desktop, found from the build
-/// target and the environment: everything on macOS and X11; all but
-/// `active_window` on wlroots Wayland compositors (Sway, Hyprland, ...); on
-/// GNOME and KDE Plasma under Wayland, neither `clipboard_paste` nor
-/// `screen_capture` yet; without a graphical session, only `audio_volume` and
-/// `media_control`; nothing on Windows yet. A tool it does not serve reports
-/// an unsupported resource naming the platform, before any program runs.
+/// target and the environment: everything on macOS, Windows and X11; all but
+/// `active_window` under Wayland, where `clipboard_paste` and `screen_capture`
+/// go through the desktop portals on GNOME and KDE Plasma, which ask the
+/// person; without a graphical session, only `audio_volume` and
+/// `media_control`. A tool it does not serve reports an unsupported resource
+/// naming the platform, before any program runs.
 ///
-/// Every call runs the system's helper programs with the host's environment:
+/// Calls run the system's helper programs with the host's environment:
 /// `pbcopy`, `pbpaste`, `osascript`, `screencapture` and `open` on macOS;
 /// `xclip`, `xdotool`, `xprop` and `maim` or `import` on X11; `wl-copy`,
 /// `wl-paste`, `wtype` and `grim` on Wayland; `gtk-launch` or `gio`,
 /// `xdg-open`, `wpctl` or `pactl`, `playerctl` and `notify-send` on Linux. A
-/// missing program is reported by name with the package that provides it.
+/// missing program is reported by name with the package that provides it. On
+/// Windows they call Win32, and `PowerShell` lists the Start menu.
 ///
 /// A timer runs in the system's Clock application on macOS when the host
 /// names the person's shortcut that starts one
@@ -158,11 +223,23 @@ impl LocalDesktop {
             linux @ (Session::X11 | Session::Wayland) => {
                 linux::write_clipboard(linux, text, deadline, cancel).await
             }
+            #[cfg(windows)]
+            Session::Windows => crate::win::write_clipboard(text).await,
         }
     }
 
-    async fn applications(&self, tool: &str) -> Result<Vec<App>, ToolError> {
+    async fn applications(
+        &self,
+        tool: &str,
+        deadline: Instant,
+        cancel: &CancellationToken,
+    ) -> Result<Vec<App>, ToolError> {
         let session = session_for(tool)?;
+        #[cfg(windows)]
+        if session == Session::Windows {
+            return crate::win::applications(deadline, cancel).await;
+        }
+        let _ = (deadline, cancel);
         let home = std::env::var_os("HOME").map(PathBuf::from);
         let data_home = std::env::var("XDG_DATA_HOME").ok();
         let data_dirs = std::env::var("XDG_DATA_DIRS").ok();
@@ -171,12 +248,14 @@ impl LocalDesktop {
             Session::X11 | Session::Wayland => {
                 apps::linux_apps(data_home.as_deref(), data_dirs.as_deref(), home.as_deref())
             }
+            #[cfg(windows)]
+            Session::Windows => Vec::new(),
         })
         .await
     }
 }
 
-async fn blocking<T: Send + 'static>(
+pub(crate) async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, ToolError> {
     tokio::task::spawn_blocking(work)
@@ -230,7 +309,8 @@ impl DesktopBackend for LocalDesktop {
         cancel: &'a CancellationToken,
     ) -> DesktopFuture<'a, ScreenCaptureResult> {
         Box::pin(async move {
-            let session = session_for("screen_capture")?;
+            let platform = platform_for("screen_capture")?;
+            let session = platform.session()?;
             let deadline = self.deadline();
             let folder = blocking(|| {
                 tempfile::Builder::new()
@@ -244,11 +324,17 @@ impl DesktopBackend for LocalDesktop {
             })?;
             let file = folder.path().join("capture.png");
             let target = arguments.target;
-            let shot = match session {
-                Session::MacOs => macos::capture(target, &file, deadline, cancel).await?,
-                linux @ (Session::X11 | Session::Wayland) => {
+            let shot = match (platform, session) {
+                (Platform::PortalWayland(desktop), _) => {
+                    portal_capture(desktop, target, &file, deadline, cancel).await?;
+                    Shot::default()
+                }
+                (_, Session::MacOs) => macos::capture(target, &file, deadline, cancel).await?,
+                (_, linux @ (Session::X11 | Session::Wayland)) => {
                     linux::capture(linux, target, &file, deadline, cancel).await?
                 }
+                #[cfg(windows)]
+                (_, Session::Windows) => crate::win::capture(target, &file).await?,
             };
             check(cancel, deadline)?;
             let limits = self.limits;
@@ -329,6 +415,8 @@ impl DesktopBackend for LocalDesktop {
                 linux @ (Session::X11 | Session::Wayland) => {
                     linux::read_clipboard(linux, Board::Clipboard, max, deadline, cancel).await?
                 }
+                #[cfg(windows)]
+                Session::Windows => crate::win::read_clipboard(max).await?,
             };
             let (clipboard, truncated) = clipboard_text(ran);
             let mut text = if clipboard.is_empty() {
@@ -374,17 +462,23 @@ impl DesktopBackend for LocalDesktop {
         cancel: &'a CancellationToken,
     ) -> DesktopFuture<'a, ClipboardPasteResult> {
         Box::pin(async move {
-            let session = session_for("clipboard_paste")?;
+            let platform = platform_for("clipboard_paste")?;
+            let session = platform.session()?;
             self.check_text(&arguments.text)?;
             let deadline = self.deadline();
             self.write(&arguments.text, deadline, cancel).await?;
             // The text is on the clipboard from here: a failure says so, and a
             // timeout is not retried, since the keystroke may have landed.
-            let keys = match session {
-                Session::MacOs => macos::press_paste(deadline, cancel).await,
-                linux @ (Session::X11 | Session::Wayland) => {
+            let keys = match (platform, session) {
+                (Platform::PortalWayland(desktop), _) => {
+                    portal_paste(desktop, deadline, cancel).await
+                }
+                (_, Session::MacOs) => macos::press_paste(deadline, cancel).await,
+                (_, linux @ (Session::X11 | Session::Wayland)) => {
                     linux::press_paste(linux, deadline, cancel).await
                 }
+                #[cfg(windows)]
+                (_, Session::Windows) => crate::win::press_paste().await,
             }
             .map_err(|error| {
                 if matches!(error, ToolError::LimitExceeded(_)) {
@@ -423,6 +517,8 @@ impl DesktopBackend for LocalDesktop {
                         "active_window is not supported under Wayland.".into(),
                     ));
                 }
+                #[cfg(windows)]
+                Session::Windows => crate::win::active_window().await?,
             };
             let text = match (&window.application, &window.title) {
                 (None, None) => {
@@ -466,6 +562,17 @@ impl DesktopBackend for LocalDesktop {
                     let (text, truncated) = clipboard_text(ran);
                     (text, truncated, false, None)
                 }
+                #[cfg(windows)]
+                Session::Windows => {
+                    let Selected {
+                        way,
+                        application,
+                        text,
+                        truncated,
+                    } = crate::win::selected_text(max).await?;
+                    let (text, truncated) = whole_text(text, truncated);
+                    (text, truncated, way == Selection::Copied, application)
+                }
             };
             let mut text = match (selected.is_empty(), &application) {
                 (true, Some(application)) => format!("No text is selected in {application}.\n"),
@@ -503,10 +610,23 @@ impl DesktopBackend for LocalDesktop {
         Box::pin(async move {
             let platform = platform_for("audio_volume")?;
             let deadline = self.deadline();
-            let (level, muted) = if platform == Platform::MacOs {
-                macos::audio_volume(arguments.level, arguments.muted, deadline, cancel).await?
-            } else {
-                linux::audio_volume(arguments.level, arguments.muted, deadline, cancel).await?
+            let (level, muted) = match platform {
+                Platform::MacOs => {
+                    macos::audio_volume(arguments.level, arguments.muted, deadline, cancel).await?
+                }
+                #[cfg(windows)]
+                Platform::Windows => {
+                    crate::win::audio_volume(arguments.level, arguments.muted).await?
+                }
+                #[cfg(not(windows))]
+                Platform::Windows => return Err(windows_only()),
+                Platform::X11
+                | Platform::Wayland
+                | Platform::PortalWayland(_)
+                | Platform::NoDisplay
+                | Platform::Other(_) => {
+                    linux::audio_volume(arguments.level, arguments.muted, deadline, cancel).await?
+                }
             };
             let changed = arguments.level.is_some() || arguments.muted.is_some();
             let state = if muted { ", muted" } else { "" };
@@ -528,10 +648,17 @@ impl DesktopBackend for LocalDesktop {
             let platform = platform_for("media_control")?;
             let deadline = self.deadline();
             let action = arguments.action;
-            if platform == Platform::MacOs {
-                macos::control_media(action, deadline, cancel).await?;
-            } else {
-                linux::control_media(action, deadline, cancel).await?;
+            match platform {
+                Platform::MacOs => macos::control_media(action, deadline, cancel).await?,
+                #[cfg(windows)]
+                Platform::Windows => crate::win::control_media(action).await?,
+                #[cfg(not(windows))]
+                Platform::Windows => return Err(windows_only()),
+                Platform::X11
+                | Platform::Wayland
+                | Platform::PortalWayland(_)
+                | Platform::NoDisplay
+                | Platform::Other(_) => linux::control_media(action, deadline, cancel).await?,
             }
             let key = match action {
                 MediaAction::PlayPause => "play/pause",
@@ -558,45 +685,47 @@ impl DesktopBackend for LocalDesktop {
                 .map(|label| label.trim().to_owned())
                 .filter(|label| !label.is_empty());
             let length = timer::clock(seconds);
-            let (runs_in, id) = match (session, &self.timer_shortcut) {
-                (Session::MacOs, Some(name)) => {
-                    let deadline = self.deadline();
-                    let folder = blocking(move || {
-                        let folder = tempfile::Builder::new()
-                            .prefix("roomkit-timer-")
-                            .tempdir()?;
-                        std::fs::write(folder.path().join("seconds.txt"), seconds.to_string())?;
-                        Ok::<_, std::io::Error>(folder)
-                    })
-                    .await?
-                    .map_err(|source| ToolError::Io {
-                        operation: "write the timer's length for the shortcut",
-                        source,
-                    })?;
-                    let input = folder.path().join("seconds.txt");
-                    macos::run_shortcut(name, &input, deadline, cancel).await?;
-                    (TimerClock::System, None)
+            let shortcut = self
+                .timer_shortcut
+                .as_ref()
+                .filter(|_| session == Session::MacOs);
+            let (runs_in, id) = if let Some(name) = shortcut {
+                let deadline = self.deadline();
+                let folder = blocking(move || {
+                    let folder = tempfile::Builder::new()
+                        .prefix("roomkit-timer-")
+                        .tempdir()?;
+                    std::fs::write(folder.path().join("seconds.txt"), seconds.to_string())?;
+                    Ok::<_, std::io::Error>(folder)
+                })
+                .await?
+                .map_err(|source| ToolError::Io {
+                    operation: "write the timer's length for the shortcut",
+                    source,
+                })?;
+                let input = folder.path().join("seconds.txt");
+                macos::run_shortcut(name, &input, deadline, cancel).await?;
+                (TimerClock::System, None)
+            } else {
+                // The notification comes when nobody waits for an error:
+                // its program is checked now.
+                let linux = matches!(session, Session::X11 | Session::Wayland);
+                if linux && !helper::installed("notify-send") {
+                    return Err(ToolError::UnsupportedResource(helper::missing_helper(
+                        "notify-send",
+                    )));
                 }
-                (Session::MacOs | Session::X11 | Session::Wayland, _) => {
-                    // The notification comes when nobody waits for an error:
-                    // its program is checked now.
-                    if session != Session::MacOs && !helper::installed("notify-send") {
-                        return Err(ToolError::UnsupportedResource(helper::missing_helper(
-                            "notify-send",
-                        )));
-                    }
-                    let within = Duration::from_millis(
-                        u64::try_from(self.limits.timeout_ms).unwrap_or(u64::MAX),
-                    );
-                    let id = self.timers.start(
-                        seconds,
-                        format!("⏱ {length}"),
-                        label.clone(),
-                        session,
-                        within,
-                    )?;
-                    (TimerClock::Host, Some(id))
-                }
+                let within = Duration::from_millis(
+                    u64::try_from(self.limits.timeout_ms).unwrap_or(u64::MAX),
+                );
+                let id = self.timers.start(
+                    seconds,
+                    format!("⏱ {length}"),
+                    label.clone(),
+                    session,
+                    within,
+                )?;
+                (TimerClock::Host, Some(id))
             };
             let what = label
                 .as_ref()
@@ -673,7 +802,9 @@ impl DesktopBackend for LocalDesktop {
         cancel: &'a CancellationToken,
     ) -> DesktopFuture<'a, AppListResult> {
         Box::pin(async move {
-            let found = self.applications("app_list").await?;
+            let found = self
+                .applications("app_list", self.deadline(), cancel)
+                .await?;
             if cancel.is_cancelled() {
                 return Err(ToolError::Cancelled);
             }
@@ -712,7 +843,7 @@ impl DesktopBackend for LocalDesktop {
             let deadline = self.deadline();
             let app = match arguments.application.as_deref() {
                 Some(requested) => {
-                    let found = self.applications("app_open").await?;
+                    let found = self.applications("app_open", deadline, cancel).await?;
                     Some(apps::resolve(&found, requested)?.clone())
                 }
                 None => None,
@@ -730,6 +861,12 @@ impl DesktopBackend for LocalDesktop {
                 (Session::X11 | Session::Wayland, None) => {
                     linux::open(None, url, deadline, cancel).await?;
                 }
+                #[cfg(windows)]
+                (Session::Windows, Some(Launch::StartApp(id))) => {
+                    crate::win::open(Some(id), url).await?;
+                }
+                #[cfg(windows)]
+                (Session::Windows, None) => crate::win::open(None, url).await?,
                 (_, Some(_)) => {
                     return Err(ToolError::UnsupportedResource(
                         "this application cannot be started on this desktop".into(),

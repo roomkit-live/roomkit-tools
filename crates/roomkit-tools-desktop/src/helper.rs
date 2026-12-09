@@ -113,6 +113,10 @@ impl Helper {
                 Capture::Nothing | Capture::Launch => Stdio::null(),
             })
             .kill_on_drop(!launch);
+        // A console program started by a windowed host opens a console window
+        // of its own, over the person's work: the helpers run without one.
+        #[cfg(windows)]
+        command.creation_flags(windows::Win32::System::Threading::CREATE_NO_WINDOW.0);
         let mut child = command
             .spawn()
             .map_err(|error| spawn_error(program, error))?;

@@ -1,6 +1,6 @@
 """The desktop assistance tools over deterministic stand-ins for the system's helper programs.
 
-Each stand-in is put first on PATH and records its arguments; the local desktop
+Each stand-in is put alone on PATH and records its arguments; the local desktop
 runs the macOS programs on macOS and the X11 or Wayland ones on Linux.
 """
 
@@ -38,6 +38,7 @@ from roomkit_tools import (
 )
 
 MACOS = sys.platform == "darwin"
+WINDOWS = sys.platform == "win32"
 
 # One script serves every helper name; it acts on the name it was started as.
 HELPER = r"""
@@ -131,7 +132,10 @@ elif name == "pactl":
         print("Volume: front-left: 1 / %3d%% / -1 dB,   front-right: 1 / %3d%% / -1 dB"
             % (level, level))
     else:
-        print("Mute: " + ("yes" if volume()[1] else "no"))
+        # pactl translates the answer outside the C locale.
+        english = os.environ.get("LC_ALL") == "C"
+        yes, no = ("yes", "no") if english else ("oui", "non")
+        print(("Mute: " if english else "Sourdine : ") + (yes if volume()[1] else no))
 elif name == "shortcuts":
     if refusal:
         refuse(refusal)
@@ -145,9 +149,16 @@ elif name in ("osascript", "wtype") or (name == "xdotool" and args[0] == "key"):
     if refusal:
         refuse(refusal)
 elif name == "xdotool" and args[0] == "getactivewindow":
-    print(42)
+    print(7 if os.environ.get("DESKTOP_FAKE_OWN") else 42)
 elif name == "xdotool" and args[0] == "getwindowname":
     print("Draft")
+elif name == "xprop" and args[:2] == ["-root", "_NET_CLIENT_LIST_STACKING"]:
+    # Window 42 below the host's own, 7, which has the focus.
+    print("_NET_CLIENT_LIST_STACKING(WINDOW): window id # 0x2a, 0x7")
+elif name == "xprop" and "_NET_WM_PID" in args:
+    # The host is this fake's parent: its own window is 7.
+    own = os.environ.get("DESKTOP_FAKE_OWN") and args[1] == "7"
+    print("_NET_WM_PID(CARDINAL) = %d" % (os.getppid() if own else 4242))
 elif name == "xprop":
     print('WM_CLASS(STRING) = "%s"' % os.environ.get("DESKTOP_FAKE_CLASS", 'notes", "Notes'))
 elif name in ("screencapture", "maim", "grim"):
@@ -215,7 +226,11 @@ class Fakes:
 
     def env(self, **extra: str) -> dict[str, str]:
         values = {
-            "PATH": f"{self.bin}{os.pathsep}{os.environ.get('PATH', '')}",
+            # The stand-ins alone: a helper the test removes must be missing,
+            # never the computer's own, which would act on its desktop.
+            "PATH": str(self.bin),
+            # No session bus either: the desktop portals are not reached.
+            "DBUS_SESSION_BUS_ADDRESS": f"unix:path={self.state / 'no-bus'}",
             "DESKTOP_FAKE": str(self.state),
             "DISPLAY": ":99",
             # Not GNOME nor KDE, whatever desktop runs the tests.
@@ -235,6 +250,7 @@ class Fakes:
         return (self.state / "clipboard").read_text(encoding="utf-8")
 
 
+@unittest.skipIf(WINDOWS, "The stand-ins are Unix scripts; Windows is driven through Win32")
 class LocalDesktopTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
         folder = tempfile.TemporaryDirectory()
@@ -344,6 +360,11 @@ class LocalDesktopTest(unittest.IsolatedAsyncioTestCase):
             window, display = self.fakes.calls("maim")
             self.assertEqual(window[window.index("--window") + 1], "42")
             self.assertNotIn("--window", display)
+            # The host's own window in front: the one below it is captured.
+            self.environ({"DESKTOP_FAKE_OWN": "1"})
+            await ScreenCaptureTool(LocalDesktop()).call({})
+            below = self.fakes.calls("maim")[-1]
+            self.assertEqual(below[below.index("--window") + 1], "42")
 
     async def test_applications_are_listed_and_opened_by_name_or_url(self) -> None:
         desktop = LocalDesktop()
@@ -491,6 +512,9 @@ class LocalDesktopTest(unittest.IsolatedAsyncioTestCase):
             louder = await AudioVolumeTool(desktop).call({"level": 45, "muted": False})
             self.assertEqual(louder["data"], {"level": 45, "muted": False})
             self.assertIn(["set-sink-volume", "@DEFAULT_SINK@", "45%"], self.fakes.calls("pactl"))
+            # Read in the C locale whatever the host's: "oui" would read unmuted.
+            muted = await AudioVolumeTool(desktop).call({"muted": True})
+            self.assertEqual(muted["data"], {"level": 45, "muted": True})
         for level in (101, -1, "50", True):
             with self.subTest(level), self.assertRaises(InvalidInputError):
                 await AudioVolumeTool(desktop).call({"level": level})
@@ -626,12 +650,12 @@ class LocalDesktopTest(unittest.IsolatedAsyncioTestCase):
     async def test_a_tool_this_desktop_cannot_serve_says_so_before_any_program_runs(self) -> None:
         desktop = LocalDesktop()
         self.environ({"WAYLAND_DISPLAY": "wayland-0", "XDG_CURRENT_DESKTOP": "ubuntu:GNOME"})
-        self.assertFalse(ClipboardPasteTool(desktop).is_available())
-        self.assertTrue(ClipboardWriteTool(desktop).is_available())
+        self.assertFalse(ActiveWindowTool(desktop).is_available())
+        self.assertTrue(ClipboardPasteTool(desktop).is_available())
         with self.assertRaises(UnsupportedResourceError) as raised:
-            await ClipboardPasteTool(desktop).call({"text": "Merci"})
-        self.assertIn("GNOME", str(raised.exception))
-        self.assertEqual(self.fakes.calls("wl-copy"), [])
+            await ActiveWindowTool(desktop).call({})
+        self.assertIn("Wayland", str(raised.exception))
+        self.assertEqual(self.fakes.calls("xdotool"), [])
         os.environ.pop("WAYLAND_DISPLAY")
         os.environ.pop("DISPLAY")
         self.assertTrue(desktop.is_available())
@@ -641,6 +665,23 @@ class LocalDesktopTest(unittest.IsolatedAsyncioTestCase):
             await ClipboardReadTool(desktop).call({})
         self.assertIn("graphical session", str(raised.exception))
         self.assertEqual((await AudioVolumeTool(desktop).call({}))["data"]["level"], 56)
+
+    @unittest.skipIf(MACOS, "GNOME and KDE are Linux desktops")
+    async def test_gnome_pastes_and_captures_the_screen_through_its_portals(self) -> None:
+        # The portals are on the session bus, which the stand-ins leave out.
+        self.environ({"WAYLAND_DISPLAY": "wayland-0", "XDG_CURRENT_DESKTOP": "GNOME"})
+        desktop = LocalDesktop()
+        with self.assertRaises(UnsupportedResourceError) as raised:
+            await ClipboardPasteTool(desktop).call({"text": "Merci"})
+        self.assertIn("session bus", str(raised.exception))
+        self.assertEqual(self.fakes.clipboard(), "Merci")
+        with self.assertRaises(UnsupportedResourceError) as raised:
+            await ScreenCaptureTool(desktop).call({})
+        self.assertIn('target "screen"', str(raised.exception))
+        with self.assertRaises(UnsupportedResourceError) as raised:
+            await ScreenCaptureTool(desktop).call({"target": "screen"})
+        self.assertIn("session bus", str(raised.exception))
+        self.assertEqual(self.fakes.calls("grim"), [])
 
     @unittest.skipIf(MACOS, "Wayland is a Linux session")
     async def test_wayland_uses_wl_clipboard_and_refuses_the_window(self) -> None:
@@ -662,6 +703,32 @@ class LocalDesktopTest(unittest.IsolatedAsyncioTestCase):
         selected = await SelectedTextTool(LocalDesktop()).call({})
         self.assertEqual(selected["data"]["text"], "choisi")
         self.assertIn("--primary", self.fakes.calls("wl-paste")[-1])
+
+
+@unittest.skipUnless(WINDOWS, "Windows is driven through Win32")
+class WindowsDesktopTest(unittest.IsolatedAsyncioTestCase):
+    def test_every_tool_is_served_on_windows(self) -> None:
+        desktop = LocalDesktop()
+        self.assertTrue(desktop.is_available())
+        for name in (
+            "screen_capture",
+            "clipboard_paste",
+            "active_window",
+            "selected_text",
+            "audio_volume",
+            "media_control",
+            "timer_start",
+            "app_open",
+        ):
+            with self.subTest(name):
+                self.assertTrue(desktop.supports(name))
+
+    async def test_arguments_are_checked_before_windows_is_reached(self) -> None:
+        desktop = LocalDesktop()
+        with self.assertRaises(InvalidInputError):
+            await ClipboardWriteTool(desktop).call({"text": ""})
+        with self.assertRaises(InvalidInputError):
+            await AppOpenTool(desktop).call({"url": "file:///C:/Windows/win.ini"})
 
 
 class BackendTest(unittest.IsolatedAsyncioTestCase):

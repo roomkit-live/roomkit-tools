@@ -19,9 +19,10 @@ from roomkit_tools import (
     ScreenCapture,
     ScreenCaptureTool,
 )
-from test_desktop import Fakes
+from test_desktop import WINDOWS, Fakes
 
 
+@unittest.skipIf(WINDOWS, "The stand-ins are Unix scripts; Windows is driven through Win32")
 class DesktopAdapters(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
         folder = tempfile.TemporaryDirectory()

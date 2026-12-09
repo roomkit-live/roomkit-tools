@@ -11,17 +11,36 @@
 //! What works depends on the system and the desktop: each tool's
 //! `is_available()` says whether the host's desktop serves it, and a call it
 //! does not serve reports an unsupported resource that names the system.
-#![forbid(unsafe_code)]
+// The desktop crate's only unsafe code is `win32`, Win32 on Windows, which has
+// no safe interface. Every other module forbids it.
+#![deny(unsafe_code)]
 
+#[forbid(unsafe_code)]
 mod apps;
+#[forbid(unsafe_code)]
 mod capture;
+#[forbid(unsafe_code)]
 mod helper;
+#[forbid(unsafe_code)]
 mod linux;
+#[forbid(unsafe_code)]
 mod local;
+#[forbid(unsafe_code)]
 mod macos;
+#[forbid(unsafe_code)]
 mod platform;
+#[cfg(target_os = "linux")]
+#[forbid(unsafe_code)]
+mod portal;
+#[forbid(unsafe_code)]
 mod timer;
+#[forbid(unsafe_code)]
 mod types;
+#[cfg(windows)]
+#[forbid(unsafe_code)]
+mod win;
+#[cfg(windows)]
+mod win32;
 
 pub use local::LocalDesktop;
 pub use types::{
