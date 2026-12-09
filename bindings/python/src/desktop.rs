@@ -1,8 +1,9 @@
 //! Python bindings for the host's own desktop and the desktop assistance tools.
 use pyo3::prelude::*;
 use roomkit_tools_desktop::{
-    AppListTool, AppOpenTool, ClipboardPasteTool, ClipboardReadTool, ClipboardWriteTool,
-    DesktopBackend, DesktopLimits, LocalDesktop, ScreenCaptureTool,
+    ActiveWindowTool, AppListTool, AppOpenTool, AudioVolumeTool, ClipboardPasteTool,
+    ClipboardReadTool, ClipboardWriteTool, DesktopBackend, DesktopLimits, LocalDesktop,
+    MediaControlTool, ScreenCaptureTool, SelectedTextTool,
 };
 use std::sync::Arc;
 
@@ -32,6 +33,10 @@ impl PythonLocalDesktop {
         self.backend.is_available()
     }
 
+    fn supports(&self, tool: &str) -> bool {
+        self.backend.supports(tool)
+    }
+
     #[staticmethod]
     fn definition_json(name: &str) -> PyResult<String> {
         let definition = match name {
@@ -39,6 +44,10 @@ impl PythonLocalDesktop {
             "clipboard_read" => ClipboardReadTool::definition(),
             "clipboard_write" => ClipboardWriteTool::definition(),
             "clipboard_paste" => ClipboardPasteTool::definition(),
+            "active_window" => ActiveWindowTool::definition(),
+            "selected_text" => SelectedTextTool::definition(),
+            "audio_volume" => AudioVolumeTool::definition(),
+            "media_control" => MediaControlTool::definition(),
             "app_list" => AppListTool::definition(),
             "app_open" => AppOpenTool::definition(),
             _ => return Err(InvalidInputError::new_err("unknown desktop tool")),
@@ -74,6 +83,10 @@ impl PythonLocalDesktop {
                 "clipboard_read" => serve!(ClipboardReadTool),
                 "clipboard_write" => serve!(ClipboardWriteTool),
                 "clipboard_paste" => serve!(ClipboardPasteTool),
+                "active_window" => serve!(ActiveWindowTool),
+                "selected_text" => serve!(SelectedTextTool),
+                "audio_volume" => serve!(AudioVolumeTool),
+                "media_control" => serve!(MediaControlTool),
                 "app_list" => serve!(AppListTool),
                 "app_open" => serve!(AppOpenTool),
                 _ => return Err(InvalidInputError::new_err("unknown desktop tool")),

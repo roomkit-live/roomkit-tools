@@ -33,7 +33,8 @@ mod desktop;
 pub use desktop::ScreenCapture;
 #[cfg(feature = "desktop")]
 use roomkit_tools_desktop::{
-    AppListTool, AppOpenTool, ClipboardPasteTool, ClipboardReadTool, ClipboardWriteTool,
+    ActiveWindowTool, AppListTool, AppOpenTool, AudioVolumeTool, ClipboardPasteTool,
+    ClipboardReadTool, ClipboardWriteTool, MediaControlTool, SelectedTextTool,
 };
 mod ask;
 mod bridge;
@@ -146,6 +147,26 @@ adapter!(
 adapter!(
     /// Paste text where the person put the keyboard focus.
     ClipboardPaste, ClipboardPasteTool, call, "clipboard_paste"
+);
+#[cfg(feature = "desktop")]
+adapter!(
+    /// Name the window the person is looking at, without capturing it.
+    ActiveWindow, ActiveWindowTool, call, "active_window"
+);
+#[cfg(feature = "desktop")]
+adapter!(
+    /// Read the text the person selected.
+    SelectedText, SelectedTextTool, call, "selected_text"
+);
+#[cfg(feature = "desktop")]
+adapter!(
+    /// Read or change the output volume.
+    AudioVolume, AudioVolumeTool, call, "audio_volume"
+);
+#[cfg(feature = "desktop")]
+adapter!(
+    /// Press a media key: play or pause, next or previous track.
+    MediaControl, MediaControlTool, call, "media_control"
 );
 #[cfg(feature = "desktop")]
 adapter!(

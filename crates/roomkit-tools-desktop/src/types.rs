@@ -124,6 +124,87 @@ pub struct AppOpenResult {
     pub url: Option<String>,
 }
 
+/// Name the application and window in front.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ActiveWindowInput {}
+
+/// The window the person is looking at.
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+pub struct ActiveWindowResult {
+    /// Application that owns the window, when the desktop reports it.
+    pub application: Option<String>,
+    /// Window title, when the desktop reports it.
+    pub title: Option<String>,
+    /// Address of the page shown, when the window is a browser that tells it.
+    pub url: Option<String>,
+}
+
+/// Read the text the person selected.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SelectedTextInput {}
+
+/// The selected text.
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+pub struct SelectedTextResult {
+    /// The selection, empty when nothing is selected.
+    pub text: String,
+    /// The text was cut at the host's byte limit.
+    pub truncated: bool,
+    /// The selection was copied to read it: the clipboard now holds it.
+    pub copied: bool,
+    /// The application whose selection was read, when the desktop tells it
+    /// (macOS: the application in front).
+    pub application: Option<String>,
+}
+
+/// Read or change the output volume.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AudioVolumeInput {
+    /// New volume from 0 to 100; omit to keep it.
+    pub level: Option<u8>,
+    /// true to mute, false to unmute; omit to keep it.
+    pub muted: Option<bool>,
+}
+
+/// The output volume after the call.
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+pub struct AudioVolumeResult {
+    /// Volume from 0 to 100.
+    pub level: u8,
+    /// Whether the output is muted.
+    pub muted: bool,
+}
+
+/// A media key.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum MediaAction {
+    /// Play, or pause what is playing.
+    PlayPause,
+    /// Next track.
+    Next,
+    /// Previous track.
+    Previous,
+}
+
+/// Press a media key for the player in use.
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MediaControlInput {
+    /// `play_pause`, `next` or `previous`.
+    pub action: MediaAction,
+}
+
+/// The media key pressed.
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+pub struct MediaControlResult {
+    /// The action sent to the player.
+    pub action: MediaAction,
+}
+
 /// Host-owned limits of the local desktop.
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]

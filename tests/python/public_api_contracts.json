@@ -1,5 +1,10 @@
 {
  "tools": {
+  "active_window": {
+   "class": "roomkit_tools.ActiveWindowTool",
+   "input": "ActiveWindowInput",
+   "output": "ActiveWindowResult"
+  },
   "agent_followup": {
    "class": "roomkit_tools.AgentFollowupTool",
    "input": "AgentFollowupInput",
@@ -24,6 +29,11 @@
    "class": "roomkit_tools.AskUserTool",
    "input": "AskUserInput",
    "output": "AskUserResult"
+  },
+  "audio_volume": {
+   "class": "roomkit_tools.AudioVolumeTool",
+   "input": "AudioVolumeInput",
+   "output": "AudioVolumeResult"
   },
   "cancel_task": {
    "class": "roomkit_tools.CancelTaskTool",
@@ -109,6 +119,11 @@
    "class": "roomkit_tools.ListTool",
    "input": "ListInput",
    "output": "PathPage"
+  },
+  "media_control": {
+   "class": "roomkit_tools.MediaControlTool",
+   "input": "MediaControlInput",
+   "output": "MediaControlResult"
   },
   "memory": {
    "class": "roomkit_tools.MemoryTool",
@@ -200,6 +215,11 @@
    "input": "ScreenCaptureInput",
    "output": "ScreenCaptureResult"
   },
+  "selected_text": {
+   "class": "roomkit_tools.SelectedTextTool",
+   "input": "SelectedTextInput",
+   "output": "SelectedTextResult"
+  },
   "shell": {
    "class": "roomkit_tools.ShellTool",
    "input": "ShellInput",
@@ -238,6 +258,16 @@
     "read",
     "save",
     "forget"
+   ]
+  },
+  "ActiveWindowInput": {
+   "fields": []
+  },
+  "ActiveWindowResult": {
+   "fields": [
+    "application",
+    "title",
+    "url"
    ]
   },
   "AgentFollowupInput": {
@@ -301,6 +331,18 @@
   "AskUserResult": {
    "fields": [
     "answers"
+   ]
+  },
+  "AudioVolumeInput": {
+   "fields": [
+    "level",
+    "muted"
+   ]
+  },
+  "AudioVolumeResult": {
+   "fields": [
+    "level",
+    "muted"
    ]
   },
   "CancelResult": {
@@ -728,6 +770,23 @@
     "limit",
     "offset",
     "path"
+   ]
+  },
+  "MediaAction": {
+   "values": [
+    "play_pause",
+    "next",
+    "previous"
+   ]
+  },
+  "MediaControlInput": {
+   "fields": [
+    "action"
+   ]
+  },
+  "MediaControlResult": {
+   "fields": [
+    "action"
    ]
   },
   "MemoryInput": {
@@ -1248,6 +1307,17 @@
     "input_tokens",
     "output_tokens",
     "search_requests"
+   ]
+  },
+  "SelectedTextInput": {
+   "fields": []
+  },
+  "SelectedTextResult": {
+   "fields": [
+    "application",
+    "copied",
+    "text",
+    "truncated"
    ]
   },
   "SendResult": {

@@ -1,11 +1,16 @@
 //! Simple desktop assistance for an agent working beside a person: look at the
-//! screen, read and write the clipboard, paste where the person clicked, and
+//! screen, read and write the clipboard, paste where the person clicked, read
+//! the selection and the window in front, set the volume, press media keys, and
 //! open applications and web pages.
 //!
 //! The person drives; each tool does one action when asked. These tools do not
 //! filter what they see or copy: a capture shows whatever is on screen and the
 //! clipboard may hold anything, so a person keeps secrets off the screen and
 //! out of the clipboard before asking.
+//!
+//! What works depends on the system and the desktop: each tool's
+//! `is_available()` says whether the host's desktop serves it, and a call it
+//! does not serve reports an unsupported resource that names the system.
 #![forbid(unsafe_code)]
 
 mod apps;
@@ -14,19 +19,35 @@ mod helper;
 mod linux;
 mod local;
 mod macos;
+mod platform;
 mod types;
 
 pub use local::LocalDesktop;
 pub use types::{
-    AppListInput, AppListResult, AppOpenInput, AppOpenResult, ClipboardPasteInput,
-    ClipboardPasteResult, ClipboardReadInput, ClipboardReadResult, ClipboardWriteInput,
-    ClipboardWriteResult, DesktopLimits, ScreenCaptureInput, ScreenCaptureResult,
-    ScreenCaptureTarget,
+    ActiveWindowInput, ActiveWindowResult, AppListInput, AppListResult, AppOpenInput,
+    AppOpenResult, AudioVolumeInput, AudioVolumeResult, ClipboardPasteInput, ClipboardPasteResult,
+    ClipboardReadInput, ClipboardReadResult, ClipboardWriteInput, ClipboardWriteResult,
+    DesktopLimits, MediaAction, MediaControlInput, MediaControlResult, ScreenCaptureInput,
+    ScreenCaptureResult, ScreenCaptureTarget, SelectedTextInput, SelectedTextResult,
 };
 
 use roomkit_tools_core::{Definition, Output, ToolError};
 use std::{fmt::Debug, future::Future, pin::Pin, sync::Arc};
 use tokio_util::sync::CancellationToken;
+
+/// The names of the desktop tools, as their definitions give them.
+pub(crate) const DESKTOP_TOOLS: [&str; 10] = [
+    "screen_capture",
+    "clipboard_read",
+    "clipboard_write",
+    "clipboard_paste",
+    "active_window",
+    "selected_text",
+    "audio_volume",
+    "media_control",
+    "app_list",
+    "app_open",
+];
 
 /// An asynchronous desktop action.
 pub type DesktopFuture<'a, T> =
@@ -47,6 +68,13 @@ pub trait DesktopBackend: Debug + Send + Sync {
     /// process or read the screen or the clipboard.
     fn is_available(&self) -> bool {
         true
+    }
+
+    /// Whether this desktop serves the tool whose definition is named `tool`,
+    /// under the same rules as [`DesktopBackend::is_available`]. By default,
+    /// every desktop tool of an available desktop.
+    fn supports(&self, tool: &str) -> bool {
+        DESKTOP_TOOLS.contains(&tool) && self.is_available()
     }
 
     /// Capture the frontmost window or the whole main display.
@@ -85,6 +113,42 @@ pub trait DesktopBackend: Debug + Send + Sync {
         unsupported()
     }
 
+    /// Name the application, title and page of the window in front.
+    fn active_window<'a>(
+        &'a self,
+        _arguments: ActiveWindowInput,
+        _cancel: &'a CancellationToken,
+    ) -> DesktopFuture<'a, ActiveWindowResult> {
+        unsupported()
+    }
+
+    /// Read the text selected in the window in front.
+    fn selected_text<'a>(
+        &'a self,
+        _arguments: SelectedTextInput,
+        _cancel: &'a CancellationToken,
+    ) -> DesktopFuture<'a, SelectedTextResult> {
+        unsupported()
+    }
+
+    /// Change the output volume and mute as asked, then read them.
+    fn audio_volume<'a>(
+        &'a self,
+        _arguments: AudioVolumeInput,
+        _cancel: &'a CancellationToken,
+    ) -> DesktopFuture<'a, AudioVolumeResult> {
+        unsupported()
+    }
+
+    /// Press a media key for the player in use.
+    fn control_media<'a>(
+        &'a self,
+        _arguments: MediaControlInput,
+        _cancel: &'a CancellationToken,
+    ) -> DesktopFuture<'a, MediaControlResult> {
+        unsupported()
+    }
+
     /// List the installed applications.
     fn list_applications<'a>(
         &'a self,
@@ -104,210 +168,205 @@ pub trait DesktopBackend: Debug + Send + Sync {
     }
 }
 
-/// Look at what the person sees: the frontmost window or the main display.
-#[derive(Clone, Debug)]
-pub struct ScreenCaptureTool {
-    backend: Arc<dyn DesktopBackend>,
+/// A tool over a host-selected desktop: its contract, whether that desktop
+/// serves it, and its call, which checks the arguments first.
+macro_rules! desktop_tool {
+    (
+        $(#[$doc:meta])*
+        $tool:ident($wire:literal, $description:expr):
+        $input:ident => $result:ident by $method:ident;
+        $(#[$call_doc:meta])*
+        check($arguments:ident) $check:block
+    ) => {
+        $(#[$doc])*
+        #[derive(Clone, Debug)]
+        pub struct $tool {
+            backend: Arc<dyn DesktopBackend>,
+        }
+
+        impl $tool {
+            /// Use the desktop selected by the host.
+            pub fn new(backend: Arc<dyn DesktopBackend>) -> Self {
+                Self { backend }
+            }
+
+            /// The model-facing contract.
+            pub fn definition() -> Definition {
+                Definition::new::<$input, $result>($wire, $description)
+            }
+
+            /// Whether the host's desktop serves this tool, found without
+            /// starting a process or reading the screen or the clipboard.
+            pub fn is_available(&self) -> bool {
+                self.backend.supports($wire)
+            }
+
+            $(#[$call_doc])*
+            pub async fn call(
+                &self,
+                $arguments: $input,
+                cancel: &CancellationToken,
+            ) -> Result<Output<$result>, ToolError> {
+                $check
+                self.backend.$method($arguments, cancel).await
+            }
+        }
+    };
 }
 
-impl ScreenCaptureTool {
-    /// Use the desktop selected by the host.
-    pub fn new(backend: Arc<dyn DesktopBackend>) -> Self {
-        Self { backend }
-    }
-
-    /// The model-facing contract.
-    pub fn definition() -> Definition {
-        Definition::new::<ScreenCaptureInput, ScreenCaptureResult>(
-            "screen_capture",
-            "Look at the person's screen: capture the frontmost window (not this assistant's own), or the whole main display with target=\"screen\". Use it when the person asks you to look at what they see.",
-        )
-    }
-
+desktop_tool! {
+    /// Look at what the person sees: the frontmost window or the main display.
+    ScreenCaptureTool(
+        "screen_capture",
+        "Look at the person's screen: capture the frontmost window (not this assistant's own), or the whole main display with target=\"screen\". Use it when the person asks you to look at what they see."
+    ): ScreenCaptureInput => ScreenCaptureResult by capture_screen;
     /// Capture and prepare the pixels.
     ///
     /// # Errors
-    /// Reports a missing permission or helper program, cancellation, the deadline and limits.
-    pub async fn call(
-        &self,
-        arguments: ScreenCaptureInput,
-        cancel: &CancellationToken,
-    ) -> Result<Output<ScreenCaptureResult>, ToolError> {
-        self.backend.capture_screen(arguments, cancel).await
-    }
+    /// Reports an unsupported desktop, a missing permission or helper program,
+    /// cancellation, the deadline and limits.
+    check(arguments) {}
 }
 
-/// Read the text the person copied.
-#[derive(Clone, Debug)]
-pub struct ClipboardReadTool {
-    backend: Arc<dyn DesktopBackend>,
-}
-
-impl ClipboardReadTool {
-    /// Use the desktop selected by the host.
-    pub fn new(backend: Arc<dyn DesktopBackend>) -> Self {
-        Self { backend }
-    }
-
-    /// The model-facing contract.
-    pub fn definition() -> Definition {
-        Definition::new::<ClipboardReadInput, ClipboardReadResult>(
-            "clipboard_read",
-            "Read the text the person copied to the clipboard.",
-        )
-    }
-
+desktop_tool! {
+    /// Read the text the person copied.
+    ClipboardReadTool(
+        "clipboard_read",
+        "Read the text the person copied to the clipboard."
+    ): ClipboardReadInput => ClipboardReadResult by read_clipboard;
     /// Read the clipboard's text within the host's byte limit.
     ///
     /// # Errors
-    /// Reports a missing helper program, cancellation and the deadline.
-    pub async fn call(
-        &self,
-        arguments: ClipboardReadInput,
-        cancel: &CancellationToken,
-    ) -> Result<Output<ClipboardReadResult>, ToolError> {
-        self.backend.read_clipboard(arguments, cancel).await
-    }
+    /// Reports an unsupported desktop, a missing helper program, cancellation and the deadline.
+    check(arguments) {}
 }
 
-/// Put text on the clipboard for the person to paste.
-#[derive(Clone, Debug)]
-pub struct ClipboardWriteTool {
-    backend: Arc<dyn DesktopBackend>,
-}
-
-impl ClipboardWriteTool {
-    /// Use the desktop selected by the host.
-    pub fn new(backend: Arc<dyn DesktopBackend>) -> Self {
-        Self { backend }
-    }
-
-    /// The model-facing contract.
-    pub fn definition() -> Definition {
-        Definition::new::<ClipboardWriteInput, ClipboardWriteResult>(
-            "clipboard_write",
-            "Put text on the clipboard for the person to paste themselves.",
-        )
-    }
-
+desktop_tool! {
+    /// Put text on the clipboard for the person to paste.
+    ClipboardWriteTool(
+        "clipboard_write",
+        "Put text on the clipboard for the person to paste themselves."
+    ): ClipboardWriteInput => ClipboardWriteResult by write_clipboard;
     /// Replace the clipboard's content.
     ///
     /// # Errors
-    /// Refuses empty text; reports the byte limit, a missing helper program and the deadline.
-    pub async fn call(
-        &self,
-        arguments: ClipboardWriteInput,
-        cancel: &CancellationToken,
-    ) -> Result<Output<ClipboardWriteResult>, ToolError> {
+    /// Refuses empty text; reports an unsupported desktop, the byte limit, a
+    /// missing helper program and the deadline.
+    check(arguments) {
         if arguments.text.is_empty() {
             return Err(ToolError::InvalidInput("The text to copy is empty.".into()));
         }
-        self.backend.write_clipboard(arguments, cancel).await
     }
 }
 
-/// Paste text where the person put the keyboard focus.
-#[derive(Clone, Debug)]
-pub struct ClipboardPasteTool {
-    backend: Arc<dyn DesktopBackend>,
-}
-
-impl ClipboardPasteTool {
-    /// Use the desktop selected by the host.
-    pub fn new(backend: Arc<dyn DesktopBackend>) -> Self {
-        Self { backend }
-    }
-
-    /// The model-facing contract.
-    pub fn definition() -> Definition {
-        Definition::new::<ClipboardPasteInput, ClipboardPasteResult>(
-            "clipboard_paste",
-            "Paste text into the field that has the keyboard focus: the text goes on the clipboard and the paste shortcut is pressed. The person clicks where the text goes first; call it when they say to paste.",
-        )
-    }
-
+desktop_tool! {
+    /// Paste text where the person put the keyboard focus.
+    ClipboardPasteTool(
+        "clipboard_paste",
+        "Paste text into the field that has the keyboard focus: the text goes on the clipboard and the paste shortcut is pressed. The person clicks where the text goes first; call it when they say to paste."
+    ): ClipboardPasteInput => ClipboardPasteResult by paste;
     /// Copy the text, then press the paste shortcut.
     ///
     /// # Errors
-    /// Refuses empty text; reports a refused keystroke (the text stays on the
-    /// clipboard), a missing helper program, cancellation and the deadline.
-    pub async fn call(
-        &self,
-        arguments: ClipboardPasteInput,
-        cancel: &CancellationToken,
-    ) -> Result<Output<ClipboardPasteResult>, ToolError> {
+    /// Refuses empty text; reports an unsupported desktop, a refused keystroke
+    /// (the text stays on the clipboard), a missing helper program,
+    /// cancellation and the deadline.
+    check(arguments) {
         if arguments.text.is_empty() {
             return Err(ToolError::InvalidInput(
                 "The text to paste is empty.".into(),
             ));
         }
-        self.backend.paste(arguments, cancel).await
     }
 }
 
-/// List the installed applications.
-#[derive(Clone, Debug)]
-pub struct AppListTool {
-    backend: Arc<dyn DesktopBackend>,
+desktop_tool! {
+    /// Name the window the person is looking at, without capturing it.
+    ActiveWindowTool(
+        "active_window",
+        "Name the application and window in front (not this assistant's own) and, for a browser, the address of the page shown, without capturing the screen."
+    ): ActiveWindowInput => ActiveWindowResult by active_window;
+    /// Read the window in front.
+    ///
+    /// # Errors
+    /// Reports an unsupported desktop, a missing helper program, cancellation and the deadline.
+    check(arguments) {}
 }
 
-impl AppListTool {
-    /// Use the desktop selected by the host.
-    pub fn new(backend: Arc<dyn DesktopBackend>) -> Self {
-        Self { backend }
-    }
+desktop_tool! {
+    /// Read the text the person selected.
+    SelectedTextTool(
+        "selected_text",
+        "Read the text the person selected in the window in front. Where the selection has to be copied to be read, the clipboard then holds it. To replace the selection, call clipboard_paste while it is still selected."
+    ): SelectedTextInput => SelectedTextResult by selected_text;
+    /// Read the selection within the host's byte limit.
+    ///
+    /// # Errors
+    /// Reports an unsupported desktop, a missing permission or helper program,
+    /// cancellation and the deadline.
+    check(arguments) {}
+}
 
-    /// The model-facing contract.
-    pub fn definition() -> Definition {
-        Definition::new::<AppListInput, AppListResult>(
-            "app_list",
-            "List the applications installed on this computer, by the names app_open accepts.",
-        )
+desktop_tool! {
+    /// Read or change the output volume.
+    AudioVolumeTool(
+        "audio_volume",
+        "Read the computer's output volume (0 to 100) and whether it is muted, or change them: give level, muted, or both."
+    ): AudioVolumeInput => AudioVolumeResult by audio_volume;
+    /// Apply the requested changes, then read the volume.
+    ///
+    /// # Errors
+    /// Refuses a level over 100; reports an unsupported desktop, an output
+    /// without volume control and a missing helper program.
+    check(arguments) {
+        if arguments.level.is_some_and(|level| level > 100) {
+            return Err(ToolError::InvalidInput(
+                "The volume level goes from 0 to 100.".into(),
+            ));
+        }
     }
+}
 
+desktop_tool! {
+    /// Press a media key: play or pause, next or previous track.
+    MediaControlTool(
+        "media_control",
+        "Press a media key for the player in use: play_pause, next or previous."
+    ): MediaControlInput => MediaControlResult by control_media;
+    /// Send the media key.
+    ///
+    /// # Errors
+    /// Reports an unsupported desktop, no player, a missing permission or
+    /// helper program, and the deadline.
+    check(arguments) {}
+}
+
+desktop_tool! {
+    /// List the installed applications.
+    AppListTool(
+        "app_list",
+        "List the applications installed on this computer, by the names app_open accepts."
+    ): AppListInput => AppListResult by list_applications;
     /// Read the installed applications.
     ///
     /// # Errors
     /// Reports an unsupported desktop and cancellation.
-    pub async fn call(
-        &self,
-        arguments: AppListInput,
-        cancel: &CancellationToken,
-    ) -> Result<Output<AppListResult>, ToolError> {
-        self.backend.list_applications(arguments, cancel).await
-    }
+    check(arguments) {}
 }
 
-/// Open an application, a web page or a mail address.
-#[derive(Clone, Debug)]
-pub struct AppOpenTool {
-    backend: Arc<dyn DesktopBackend>,
-}
-
-impl AppOpenTool {
-    /// Use the desktop selected by the host.
-    pub fn new(backend: Arc<dyn DesktopBackend>) -> Self {
-        Self { backend }
-    }
-
-    /// The model-facing contract.
-    pub fn definition() -> Definition {
-        Definition::new::<AppOpenInput, AppOpenResult>(
-            "app_open",
-            "Open an installed application by name (\"Chrome\" finds Google Chrome), an http, https or mailto URL in its default application, or a URL in a named application.",
-        )
-    }
-
+desktop_tool! {
+    /// Open an application, a web page or a mail address.
+    AppOpenTool(
+        "app_open",
+        "Open an installed application by name (\"Chrome\" finds Google Chrome), an http, https or mailto URL in its default application, or a URL in a named application."
+    ): AppOpenInput => AppOpenResult by open_application;
     /// Open what the arguments name.
     ///
     /// # Errors
     /// Refuses a call naming nothing, another URL scheme and an unknown or
-    /// ambiguous application; reports a missing helper program and the deadline.
-    pub async fn call(
-        &self,
-        arguments: AppOpenInput,
-        cancel: &CancellationToken,
-    ) -> Result<Output<AppOpenResult>, ToolError> {
+    /// ambiguous application; reports an unsupported desktop, a missing helper
+    /// program and the deadline.
+    check(arguments) {
         if arguments.application.is_none() && arguments.url.is_none() {
             return Err(ToolError::InvalidInput(
                 "Name an application, a URL, or both.".into(),
@@ -316,7 +375,6 @@ impl AppOpenTool {
         if let Some(url) = &arguments.url {
             check_url(url)?;
         }
-        self.backend.open_application(arguments, cancel).await
     }
 }
 
@@ -348,6 +406,14 @@ mod tests {
     #[derive(Debug)]
     struct Nothing;
     impl DesktopBackend for Nothing {}
+
+    #[derive(Debug)]
+    struct ClipboardOnly;
+    impl DesktopBackend for ClipboardOnly {
+        fn supports(&self, tool: &str) -> bool {
+            tool.starts_with("clipboard_")
+        }
+    }
 
     #[test]
     fn urls_are_limited_to_web_pages_and_mail() {
@@ -381,6 +447,16 @@ mod tests {
             .call(AppOpenInput::default(), &cancel)
             .await;
         assert!(matches!(nothing, Err(ToolError::InvalidInput(_))));
+        let loud = AudioVolumeTool::new(Arc::clone(&backend))
+            .call(
+                AudioVolumeInput {
+                    level: Some(101),
+                    muted: None,
+                },
+                &cancel,
+            )
+            .await;
+        assert!(matches!(loud, Err(ToolError::InvalidInput(_))));
         let unsupported = ClipboardReadTool::new(backend)
             .call(ClipboardReadInput {}, &cancel)
             .await;
@@ -391,28 +467,31 @@ mod tests {
     }
 
     #[test]
-    fn definitions_name_the_tools() {
+    fn each_tool_asks_its_desktop_whether_it_is_served() {
+        let backend: Arc<dyn DesktopBackend> = Arc::new(ClipboardOnly);
+        assert!(ClipboardPasteTool::new(Arc::clone(&backend)).is_available());
+        assert!(!ScreenCaptureTool::new(backend).is_available());
+        assert!(AppListTool::new(Arc::new(Nothing)).is_available());
+        assert!(!Nothing.supports("no_such_tool"));
+    }
+
+    #[test]
+    fn definitions_name_the_tools_in_order() {
         let names: Vec<String> = [
             ScreenCaptureTool::definition(),
             ClipboardReadTool::definition(),
             ClipboardWriteTool::definition(),
             ClipboardPasteTool::definition(),
+            ActiveWindowTool::definition(),
+            SelectedTextTool::definition(),
+            AudioVolumeTool::definition(),
+            MediaControlTool::definition(),
             AppListTool::definition(),
             AppOpenTool::definition(),
         ]
         .into_iter()
         .map(|definition| definition.name)
         .collect();
-        assert_eq!(
-            names,
-            [
-                "screen_capture",
-                "clipboard_read",
-                "clipboard_write",
-                "clipboard_paste",
-                "app_list",
-                "app_open"
-            ]
-        );
+        assert_eq!(names, DESKTOP_TOOLS);
     }
 }

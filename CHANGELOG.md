@@ -9,13 +9,18 @@ part of an existing published preview.
 - Desktop assistance, for an assistant working beside a person: `screen_capture`
   (the frontmost window or the main display, for a vision model),
   `clipboard_read`, `clipboard_write`, `clipboard_paste` (copies the text and
-  presses the paste shortcut where the person clicked), `app_list` and
-  `app_open` (an application by name, or an `http`, `https` or `mailto` URL).
-  `LocalDesktop` uses the system's own programs on macOS and on Linux (X11, and
-  wlroots Wayland compositors). The tools filter nothing: the person keeps
-  secrets off the screen and out of the clipboard. Available in Python, in
-  RoomKit Python and Rust (`ScreenCapture`, `ClipboardPaste`, ..., the adapter's
-  `desktop` feature) and in the new `roomkit-tools-desktop` crate.
+  presses the paste shortcut where the person clicked), `active_window` (the
+  application, title and browser page in front), `selected_text`,
+  `audio_volume`, `media_control` (play or pause, next, previous), `app_list`
+  and `app_open` (an application by name, or an `http`, `https` or `mailto`
+  URL). `LocalDesktop` uses the system's own programs on macOS and on Linux
+  (X11, wlroots Wayland compositors, partly GNOME and KDE under Wayland). Each
+  tool's `is_available()` says whether the host's platform serves it, and a call
+  it does not serve is refused naming the platform. The tools filter nothing:
+  the person keeps secrets off the screen and out of the clipboard. Available
+  in Python, in RoomKit Python and Rust (`ScreenCapture`, `ClipboardPaste`,
+  ..., the adapter's `desktop` feature) and in the new `roomkit-tools-desktop`
+  crate.
 - `Workspace.scoped(roots, excluded)` adds directories the tools may use and keeps
   others private. It applies to the tools that read, search, edit or outline
   files, and to `view_image`, `ocr` and `pdf_read`; the reading tools also have a

@@ -1,8 +1,11 @@
-"""Simple desktop assistance: look at the screen, use the clipboard, open applications.
+"""Simple desktop assistance: look at the screen, use the clipboard and the
+selection, name the window in front, set the volume, press media keys and open
+applications.
 
 The person drives; each tool does one action when asked. These tools do not
 filter what they see or copy: the person keeps secrets off the screen and out of
-the clipboard before asking.
+the clipboard before asking. What works depends on the system and the desktop:
+each tool's ``is_available()`` says whether the host's desktop serves it.
 """
 
 from __future__ import annotations
@@ -16,6 +19,19 @@ from . import _native
 # The messages are Rust's, whose errors read "<category>: <message>".
 _UNSUPPORTED = "Unsupported resource: This desktop does not support this action."
 
+_TOOLS = (
+    "screen_capture",
+    "clipboard_read",
+    "clipboard_write",
+    "clipboard_paste",
+    "active_window",
+    "selected_text",
+    "audio_volume",
+    "media_control",
+    "app_list",
+    "app_open",
+)
+
 
 class DesktopBackend:
     """A host-selected desktop that returns bounded data and text for each action.
@@ -26,6 +42,14 @@ class DesktopBackend:
     def is_available(self) -> bool:
         """Report availability without starting a process or reading the screen or clipboard."""
         return True
+
+    def supports(self, tool: str) -> bool:
+        """Whether this desktop serves the tool whose definition is named ``tool``.
+
+        Found under the same rules as :meth:`is_available`; by default, every
+        desktop tool of an available desktop.
+        """
+        return tool in _TOOLS and self.is_available()
 
     async def capture_screen(self, arguments: dict[str, Any]) -> dict[str, Any]:
         """Capture the frontmost window or the whole main display."""
@@ -43,6 +67,22 @@ class DesktopBackend:
         """Put text on the clipboard and press the paste shortcut in the focused window."""
         raise _native.UnsupportedResourceError(_UNSUPPORTED)
 
+    async def active_window(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        """Name the application, title and page of the window in front."""
+        raise _native.UnsupportedResourceError(_UNSUPPORTED)
+
+    async def selected_text(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        """Read the text selected in the window in front."""
+        raise _native.UnsupportedResourceError(_UNSUPPORTED)
+
+    async def audio_volume(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        """Change the output volume and mute as asked, then read them."""
+        raise _native.UnsupportedResourceError(_UNSUPPORTED)
+
+    async def control_media(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        """Press a media key for the player in use."""
+        raise _native.UnsupportedResourceError(_UNSUPPORTED)
+
     async def list_applications(self, arguments: dict[str, Any]) -> dict[str, Any]:
         """List the installed applications."""
         raise _native.UnsupportedResourceError(_UNSUPPORTED)
@@ -54,6 +94,13 @@ class DesktopBackend:
 
 class LocalDesktop(DesktopBackend):
     """The host's own desktop, macOS or a Linux X11 or Wayland session.
+
+    What it serves depends on the system and the desktop: everything on macOS
+    and X11; all but ``active_window`` on wlroots Wayland compositors; on GNOME
+    and KDE Plasma under Wayland, neither ``clipboard_paste`` nor
+    ``screen_capture`` yet; without a graphical session, only ``audio_volume``
+    and ``media_control``; nothing on Windows yet. A tool it does not serve
+    reports an unsupported resource naming the platform.
 
     Every call runs the system's helper programs with the host's environment;
     a missing one is reported by name with the package that provides it.
@@ -83,6 +130,9 @@ class LocalDesktop(DesktopBackend):
     def is_available(self) -> bool:
         return self._native.is_available()
 
+    def supports(self, tool: str) -> bool:
+        return self._native.supports(tool)
+
     async def _call(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         """Act on the desktop with the same cancellation and limits as Rust."""
         token = _native._Cancellation()
@@ -104,6 +154,18 @@ class LocalDesktop(DesktopBackend):
     async def paste(self, arguments: dict[str, Any]) -> dict[str, Any]:
         return await self._call("clipboard_paste", arguments)
 
+    async def active_window(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        return await self._call("active_window", arguments)
+
+    async def selected_text(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        return await self._call("selected_text", arguments)
+
+    async def audio_volume(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        return await self._call("audio_volume", arguments)
+
+    async def control_media(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        return await self._call("media_control", arguments)
+
     async def list_applications(self, arguments: dict[str, Any]) -> dict[str, Any]:
         return await self._call("app_list", arguments)
 
@@ -121,6 +183,13 @@ class _DesktopTool:
     def definition(cls) -> dict[str, Any]:
         """Return fresh schemas derived from the Rust contracts."""
         return json.loads(_native._LocalDesktop.definition_json(cls._name))
+
+    def is_available(self) -> bool:
+        """Whether the host's desktop serves this tool.
+
+        Found without starting a process or reading the screen or the clipboard.
+        """
+        return self._backend.supports(self._name)
 
 
 class ScreenCaptureTool(_DesktopTool):
@@ -161,6 +230,47 @@ class ClipboardPasteTool(_DesktopTool):
         if not arguments.get("text"):
             raise _native.InvalidInputError("Invalid input: The text to paste is empty.")
         return await self._backend.paste(arguments)
+
+
+class ActiveWindowTool(_DesktopTool):
+    """Name the window the person is looking at, without capturing it."""
+
+    _name = "active_window"
+
+    async def call(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        return await self._backend.active_window(arguments)
+
+
+class SelectedTextTool(_DesktopTool):
+    """Read the text the person selected."""
+
+    _name = "selected_text"
+
+    async def call(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        return await self._backend.selected_text(arguments)
+
+
+class AudioVolumeTool(_DesktopTool):
+    """Read or change the output volume."""
+
+    _name = "audio_volume"
+
+    async def call(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        level = arguments.get("level")
+        if level is not None and (
+            isinstance(level, bool) or not isinstance(level, int) or not 0 <= level <= 100
+        ):
+            raise _native.InvalidInputError("Invalid input: The volume level goes from 0 to 100.")
+        return await self._backend.audio_volume(arguments)
+
+
+class MediaControlTool(_DesktopTool):
+    """Press a media key: play or pause, next or previous track."""
+
+    _name = "media_control"
+
+    async def call(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        return await self._backend.control_media(arguments)
 
 
 class AppListTool(_DesktopTool):

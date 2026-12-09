@@ -1,8 +1,8 @@
 {
  "rustdoc": "1.99.1 (58cf8f9c3 2026-10-13)",
  "counts": {
-  "items": 44,
-  "methods": 41,
+  "items": 48,
+  "methods": 45,
   "associated_constants": 0,
   "trait_methods": 0,
   "fields": 0,
@@ -10,6 +10,34 @@
  },
  "crates": {
   "roomkit_tools_roomkit": [
+   {
+    "path": "roomkit_tools_roomkit::ActiveWindow",
+    "kind": "struct",
+    "decl": "pub struct ActiveWindow { }",
+    "non_exhaustive": false,
+    "methods": [
+     {
+      "name": "new",
+      "async": false,
+      "receiver": null,
+      "params": [
+       {
+        "name": "tool",
+        "type": "ActiveWindowTool"
+       }
+      ],
+      "returns": "Self",
+      "where": null
+     }
+    ],
+    "constants": [],
+    "impls": [
+     "Clone",
+     "Debug",
+     "Tool"
+    ],
+    "fields": []
+   },
    {
     "path": "roomkit_tools_roomkit::AppList",
     "kind": "struct",
@@ -52,6 +80,34 @@
        {
         "name": "tool",
         "type": "AppOpenTool"
+       }
+      ],
+      "returns": "Self",
+      "where": null
+     }
+    ],
+    "constants": [],
+    "impls": [
+     "Clone",
+     "Debug",
+     "Tool"
+    ],
+    "fields": []
+   },
+   {
+    "path": "roomkit_tools_roomkit::AudioVolume",
+    "kind": "struct",
+    "decl": "pub struct AudioVolume { }",
+    "non_exhaustive": false,
+    "methods": [
+     {
+      "name": "new",
+      "async": false,
+      "receiver": null,
+      "params": [
+       {
+        "name": "tool",
+        "type": "AudioVolumeTool"
        }
       ],
       "returns": "Self",
@@ -472,6 +528,34 @@
        {
         "name": "tool",
         "type": "ListTool"
+       }
+      ],
+      "returns": "Self",
+      "where": null
+     }
+    ],
+    "constants": [],
+    "impls": [
+     "Clone",
+     "Debug",
+     "Tool"
+    ],
+    "fields": []
+   },
+   {
+    "path": "roomkit_tools_roomkit::MediaControl",
+    "kind": "struct",
+    "decl": "pub struct MediaControl { }",
+    "non_exhaustive": false,
+    "methods": [
+     {
+      "name": "new",
+      "async": false,
+      "receiver": null,
+      "params": [
+       {
+        "name": "tool",
+        "type": "MediaControlTool"
        }
       ],
       "returns": "Self",
@@ -1004,6 +1088,34 @@
        {
         "name": "tool",
         "type": "ScreenCaptureTool"
+       }
+      ],
+      "returns": "Self",
+      "where": null
+     }
+    ],
+    "constants": [],
+    "impls": [
+     "Clone",
+     "Debug",
+     "Tool"
+    ],
+    "fields": []
+   },
+   {
+    "path": "roomkit_tools_roomkit::SelectedText",
+    "kind": "struct",
+    "decl": "pub struct SelectedText { }",
+    "non_exhaustive": false,
+    "methods": [
+     {
+      "name": "new",
+      "async": false,
+      "receiver": null,
+      "params": [
+       {
+        "name": "tool",
+        "type": "SelectedTextTool"
        }
       ],
       "returns": "Self",

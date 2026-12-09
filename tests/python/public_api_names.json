@@ -1,6 +1,8 @@
 {
   "roomkit_tools": [
     "AccessRefusedError",
+    "ActiveWindow",
+    "ActiveWindowTool",
     "AgentBackend",
     "AgentFollowup",
     "AgentFollowupTool",
@@ -12,6 +14,8 @@
     "AppOpen",
     "AppOpenTool",
     "AskUserTool",
+    "AudioVolume",
+    "AudioVolumeTool",
     "CancelTask",
     "CancelTaskTool",
     "ClipboardPaste",
@@ -59,6 +63,8 @@
     "ListTool",
     "LlamaOcr",
     "LocalDesktop",
+    "MediaControl",
+    "MediaControlTool",
     "Memory",
     "MemoryBackend",
     "MemoryPlanBackend",
@@ -96,6 +102,8 @@
     "RunTests",
     "ScreenCapture",
     "ScreenCaptureTool",
+    "SelectedText",
+    "SelectedTextTool",
     "Shell",
     "ShellTool",
     "TaskStatus",
@@ -137,14 +145,18 @@
     "CuaDriver"
   ],
   "roomkit_tools.desktop": [
+    "ActiveWindowTool",
     "AppListTool",
     "AppOpenTool",
+    "AudioVolumeTool",
     "ClipboardPasteTool",
     "ClipboardReadTool",
     "ClipboardWriteTool",
     "DesktopBackend",
     "LocalDesktop",
-    "ScreenCaptureTool"
+    "MediaControlTool",
+    "ScreenCaptureTool",
+    "SelectedTextTool"
   ],
   "roomkit_tools.docs": [
     "DocsBackend",
@@ -199,10 +211,12 @@
     "ShellTool"
   ],
   "roomkit_tools.roomkit": [
+    "ActiveWindow",
     "AgentFollowup",
     "AgentSend",
     "AppList",
     "AppOpen",
+    "AudioVolume",
     "CancelTask",
     "ClipboardPaste",
     "ClipboardRead",
@@ -220,6 +234,7 @@
     "Glob",
     "Grep",
     "List",
+    "MediaControl",
     "Memory",
     "Ocr",
     "OutputForget",
@@ -239,6 +254,7 @@
     "Read",
     "RunTests",
     "ScreenCapture",
+    "SelectedText",
     "Shell",
     "TaskStatus",
     "ViewImage",
@@ -274,12 +290,16 @@
     "ComputerListWindows"
   ],
   "roomkit_tools.roomkit.desktop": [
+    "ActiveWindow",
     "AppList",
     "AppOpen",
+    "AudioVolume",
     "ClipboardPaste",
     "ClipboardRead",
     "ClipboardWrite",
-    "ScreenCapture"
+    "MediaControl",
+    "ScreenCapture",
+    "SelectedText"
   ],
   "roomkit_tools.roomkit.docs": [
     "DocsList",

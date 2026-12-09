@@ -17,8 +17,10 @@ from unittest.mock import patch
 
 from roomkit_tools import (
     AccessRefusedError,
+    ActiveWindowTool,
     AppListTool,
     AppOpenTool,
+    AudioVolumeTool,
     ClipboardPasteTool,
     ClipboardReadTool,
     ClipboardWriteTool,
@@ -26,7 +28,9 @@ from roomkit_tools import (
     InvalidInputError,
     LimitExceededError,
     LocalDesktop,
+    MediaControlTool,
     ScreenCaptureTool,
+    SelectedTextTool,
     UnsupportedResourceError,
 )
 
@@ -61,18 +65,73 @@ def copy_clipboard():
     data = sys.stdin.buffer.read()
     with open(clipboard, "wb") as out:
         out.write(data)
+def volume(level=None, muted=None):
+    # The output's volume in percent and its mute, kept as "56 0".
+    path = os.path.join(state, "volume")
+    current = open(path).read().split() if os.path.exists(path) else ["56", "0"]
+    if level is not None:
+        current[0] = str(level)
+    if muted is not None:
+        current[1] = "1" if muted else "0"
+    with open(path, "w") as out:
+        out.write(" ".join(current))
+    return int(current[0]), current[1] == "1"
 refusal = os.environ.get("DESKTOP_FAKE_REFUSE", "")
+selection = os.environ.get("DESKTOP_FAKE_SELECTION", "")
+script = args[args.index("-e") + 1] if "-e" in args else ""
 if name == "pbcopy" or (name == "xclip" and "-in" in args) or name == "wl-copy":
     copy_clipboard()
 elif name == "pbpaste":
     paste_clipboard()
+elif (name == "xclip" and "primary" in args) or (name == "wl-paste" and "--primary" in args):
+    sys.stdout.write(selection) if selection else refuse("Nothing is selected")
 elif name == "xclip":
     paste_clipboard() or refuse("Error: target UTF8_STRING not available")
 elif name == "wl-paste":
     paste_clipboard() or refuse("Nothing is copied")
-elif name == "osascript" and "-l" in args:
-    print(os.environ.get("DESKTOP_FAKE_PROBE",
-        '{"permitted": true, "window": {"id": 7, "application": "Notes", "title": "Draft"}}'))
+elif name == "osascript" and script.startswith("// probe"):
+    print(os.environ.get("DESKTOP_FAKE_PROBE", '{"permitted": true, "window": '
+        '{"id": 7, "pid": 99, "application": "Notes", "title": "Draft"}}'))
+elif name == "osascript" and script.startswith("// front"):
+    print(os.environ.get("DESKTOP_FAKE_FRONT",
+        '{"window": {"id": 7, "pid": 99, "application": "Google Chrome", "title": null}}'))
+elif name == "osascript" and script.startswith("// details"):
+    print(json.dumps({"title": "Feed | LinkedIn" if args[-2] == "title" else None,
+        "url": "https://www.linkedin.com/feed/" if args[-1] == "chromium" else None}))
+elif name == "osascript" and script.startswith("// selection"):
+    if refusal:
+        refuse(refusal)
+    way = os.environ.get("DESKTOP_FAKE_WAY", "selected") if selection else "none"
+    print(way + "\n" + os.environ.get("DESKTOP_FAKE_APP", "Notes") + "\n" + selection)
+elif name == "osascript" and script.startswith("// media"):
+    print("refused" if refusal else "pressed")
+elif name == "osascript" and script.startswith("-- volume"):
+    level, muted = args[-2:]
+    muted = {"": None, "true": True, "false": False}[muted]
+    level, muted = volume(int(level) if level else None, muted)
+    print(level, "true" if muted else "false")
+elif name == "wpctl":
+    if args[0] == "set-volume":
+        volume(level=int(args[2].rstrip("%")))
+    elif args[0] == "set-mute":
+        volume(muted=args[2] == "1")
+    else:
+        level, muted = volume()
+        print("Volume: %.2f%s" % (level / 100, " [MUTED]" if muted else ""))
+elif name == "pactl":
+    if args[0] == "set-sink-volume":
+        volume(level=int(args[2].rstrip("%")))
+    elif args[0] == "set-sink-mute":
+        volume(muted=args[2] == "1")
+    elif args[0] == "get-sink-volume":
+        level, _ = volume()
+        print("Volume: front-left: 1 / %3d%% / -1 dB,   front-right: 1 / %3d%% / -1 dB"
+            % (level, level))
+    else:
+        print("Mute: " + ("yes" if volume()[1] else "no"))
+elif name == "playerctl":
+    if os.environ.get("DESKTOP_FAKE_NO_PLAYER"):
+        refuse("No players found")
 elif name in ("osascript", "wtype") or (name == "xdotool" and args[0] == "key"):
     if refusal:
         refuse(refusal)
@@ -102,6 +161,9 @@ HELPERS = [
     "grim",
     "gtk-launch",
     "xdg-open",
+    "wpctl",
+    "pactl",
+    "playerctl",
 ]
 
 
@@ -145,6 +207,8 @@ class Fakes:
             "PATH": f"{self.bin}{os.pathsep}{os.environ.get('PATH', '')}",
             "DESKTOP_FAKE": str(self.state),
             "DISPLAY": ":99",
+            # Not GNOME nor KDE, whatever desktop runs the tests.
+            "XDG_CURRENT_DESKTOP": "",
         }
         values.update(extra)
         return values
@@ -179,6 +243,10 @@ class LocalDesktopTest(unittest.IsolatedAsyncioTestCase):
             ClipboardReadTool: ("clipboard_read", set()),
             ClipboardWriteTool: ("clipboard_write", {"text"}),
             ClipboardPasteTool: ("clipboard_paste", {"text"}),
+            ActiveWindowTool: ("active_window", set()),
+            SelectedTextTool: ("selected_text", set()),
+            AudioVolumeTool: ("audio_volume", {"level", "muted"}),
+            MediaControlTool: ("media_control", {"action"}),
             AppListTool: ("app_list", set()),
             AppOpenTool: ("app_open", {"application", "url"}),
         }
@@ -317,6 +385,161 @@ class LocalDesktopTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(asyncio.CancelledError):
             await asyncio.wait_for(task, 2)
 
+    async def test_the_window_in_front_is_named_with_its_page(self) -> None:
+        desktop = LocalDesktop()
+        window = await ActiveWindowTool(desktop).call({})
+        if MACOS:
+            # No title without Screen Recording: System Events and Chrome tell it.
+            page = "https://www.linkedin.com/feed/"
+            self.assertEqual(
+                window["data"],
+                {"application": "Google Chrome", "title": "Feed | LinkedIn", "url": page},
+            )
+            self.assertEqual(window["text"], f'Google Chrome: "Feed | LinkedIn"\n[url={page}]\n')
+            self.assertEqual(
+                self.fakes.calls("osascript")[-1][-4:], ["99", "Google Chrome", "title", "chromium"]
+            )
+            notes = {"id": 7, "pid": 99, "application": "Notes", "title": "Draft"}
+            self.environ({"DESKTOP_FAKE_FRONT": json.dumps({"window": notes})})
+            before = len(self.fakes.calls("osascript"))
+            notes = await ActiveWindowTool(desktop).call({})
+            self.assertEqual(notes["data"], {"application": "Notes", "title": "Draft", "url": None})
+            self.assertEqual(len(self.fakes.calls("osascript")), before + 1)
+            self.environ({"DESKTOP_FAKE_FRONT": '{"window": null}'})
+            nothing = await ActiveWindowTool(desktop).call({})
+            self.assertEqual(nothing["data"], {"application": None, "title": None, "url": None})
+        else:
+            self.assertEqual(
+                window["data"], {"application": "Notes", "title": "Draft", "url": None}
+            )
+            self.assertEqual(window["text"], 'Notes: "Draft"\n')
+
+    async def test_the_selection_is_read_and_says_when_it_was_copied(self) -> None:
+        desktop = LocalDesktop()
+        # macOS reads the application in front and names it; the primary
+        # selection of X11 and Wayland names none.
+        app = "Notes" if MACOS else None
+        nothing = await SelectedTextTool(desktop).call({})
+        self.assertEqual(
+            nothing["data"], {"text": "", "truncated": False, "copied": False, "application": app}
+        )
+        self.assertEqual(
+            nothing["text"],
+            "No text is selected in Notes.\n" if MACOS else "No text is selected.\n",
+        )
+        self.environ({"DESKTOP_FAKE_SELECTION": "Bonjour à tous"})
+        selected = await SelectedTextTool(desktop).call({})
+        self.assertEqual(
+            selected["data"],
+            {"text": "Bonjour à tous", "truncated": False, "copied": False, "application": app},
+        )
+        self.assertEqual(
+            selected["text"],
+            "Bonjour à tous\n[application=Notes]\n" if MACOS else "Bonjour à tous\n",
+        )
+        cut = SelectedTextTool(LocalDesktop(max_text_bytes=10))
+        cut = await cut.call({})
+        self.assertEqual(
+            cut["data"],
+            {"text": "Bonjour à", "truncated": True, "copied": False, "application": app},
+        )
+        if MACOS:
+            self.environ({"DESKTOP_FAKE_WAY": "copied"})
+            copied = await SelectedTextTool(desktop).call({})
+            self.assertTrue(copied["data"]["copied"])
+            self.assertEqual(
+                copied["text"],
+                "Bonjour à tous\n[application=Notes, copied_to_clipboard=true]\n",
+            )
+            self.environ(
+                {"DESKTOP_FAKE_REFUSE": "osascript is not allowed to send keystrokes. (1002)"}
+            )
+            with self.assertRaises(AccessRefusedError) as raised:
+                await SelectedTextTool(desktop).call({})
+            self.assertIn("Command-C", str(raised.exception))
+        else:
+            # The primary selection: nothing is copied to read it.
+            self.assertIn("primary", self.fakes.calls("xclip")[-1])
+
+    async def test_the_volume_is_read_then_changed(self) -> None:
+        desktop = LocalDesktop()
+        read = await AudioVolumeTool(desktop).call({})
+        self.assertEqual(read["data"], {"level": 56, "muted": False})
+        self.assertEqual(read["text"], "The volume is 56%.")
+        changed = await AudioVolumeTool(desktop).call({"level": 30, "muted": True})
+        self.assertEqual(changed["data"], {"level": 30, "muted": True})
+        self.assertEqual(changed["text"], "The volume is now 30%, muted.")
+        if MACOS:
+            self.assertEqual(self.fakes.calls("osascript")[-1][-2:], ["30", "true"])
+        else:
+            self.assertIn(["set-volume", "@DEFAULT_AUDIO_SINK@", "30%"], self.fakes.calls("wpctl"))
+            (self.fakes.bin / "wpctl").unlink()
+            louder = await AudioVolumeTool(desktop).call({"level": 45, "muted": False})
+            self.assertEqual(louder["data"], {"level": 45, "muted": False})
+            self.assertIn(["set-sink-volume", "@DEFAULT_SINK@", "45%"], self.fakes.calls("pactl"))
+        for level in (101, -1, "50", True):
+            with self.subTest(level), self.assertRaises(InvalidInputError):
+                await AudioVolumeTool(desktop).call({"level": level})
+
+    async def test_media_keys_reach_the_player(self) -> None:
+        desktop = LocalDesktop()
+        pressed = await MediaControlTool(desktop).call({"action": "play_pause"})
+        self.assertEqual(pressed["data"], {"action": "play_pause"})
+        self.assertEqual(pressed["text"], "Pressed the play/pause media key.")
+        await MediaControlTool(desktop).call({"action": "next"})
+        if MACOS:
+            self.assertEqual(self.fakes.calls("osascript")[-1][-1], "17")
+            self.environ({"DESKTOP_FAKE_REFUSE": "refused"})
+            with self.assertRaises(AccessRefusedError) as raised:
+                await MediaControlTool(desktop).call({"action": "previous"})
+            self.assertIn("Accessibility", str(raised.exception))
+        else:
+            self.assertEqual(self.fakes.calls("playerctl"), [["play-pause"], ["next"]])
+            self.environ({"DESKTOP_FAKE_NO_PLAYER": "1"})
+            with self.assertRaises(UnsupportedResourceError) as raised:
+                await MediaControlTool(desktop).call({"action": "previous"})
+            self.assertIn("No media player is running", str(raised.exception))
+        with self.assertRaises(InvalidInputError):
+            await MediaControlTool(desktop).call({"action": "louder"})
+
+    def test_each_tool_says_whether_this_desktop_serves_it(self) -> None:
+        desktop = LocalDesktop()
+        tools = [
+            ScreenCaptureTool,
+            ClipboardReadTool,
+            ClipboardWriteTool,
+            ClipboardPasteTool,
+            ActiveWindowTool,
+            SelectedTextTool,
+            AudioVolumeTool,
+            MediaControlTool,
+            AppListTool,
+            AppOpenTool,
+        ]
+        self.assertTrue(desktop.is_available())
+        self.assertTrue(all(tool(desktop).is_available() for tool in tools))
+        self.assertFalse(desktop.supports("no_such_tool"))
+
+    @unittest.skipIf(MACOS, "GNOME, KDE and the absence of a display are Linux cases")
+    async def test_a_tool_this_desktop_cannot_serve_says_so_before_any_program_runs(self) -> None:
+        desktop = LocalDesktop()
+        self.environ({"WAYLAND_DISPLAY": "wayland-0", "XDG_CURRENT_DESKTOP": "ubuntu:GNOME"})
+        self.assertFalse(ClipboardPasteTool(desktop).is_available())
+        self.assertTrue(ClipboardWriteTool(desktop).is_available())
+        with self.assertRaises(UnsupportedResourceError) as raised:
+            await ClipboardPasteTool(desktop).call({"text": "Merci"})
+        self.assertIn("GNOME", str(raised.exception))
+        self.assertEqual(self.fakes.calls("wl-copy"), [])
+        os.environ.pop("WAYLAND_DISPLAY")
+        os.environ.pop("DISPLAY")
+        self.assertTrue(desktop.is_available())
+        self.assertTrue(AudioVolumeTool(desktop).is_available())
+        self.assertFalse(ClipboardReadTool(desktop).is_available())
+        with self.assertRaises(UnsupportedResourceError) as raised:
+            await ClipboardReadTool(desktop).call({})
+        self.assertIn("graphical session", str(raised.exception))
+        self.assertEqual((await AudioVolumeTool(desktop).call({}))["data"]["level"], 56)
+
     @unittest.skipIf(MACOS, "Wayland is a Linux session")
     async def test_wayland_uses_wl_clipboard_and_refuses_the_window(self) -> None:
         self.environ({"WAYLAND_DISPLAY": "wayland-0"})
@@ -329,16 +552,38 @@ class LocalDesktopTest(unittest.IsolatedAsyncioTestCase):
             await ScreenCaptureTool(LocalDesktop()).call({})
         screen = await ScreenCaptureTool(LocalDesktop()).call({"target": "screen"})
         self.assertEqual(screen["data"]["width"], 300)
+        self.assertFalse(ActiveWindowTool(LocalDesktop()).is_available())
+        with self.assertRaises(UnsupportedResourceError) as raised:
+            await ActiveWindowTool(LocalDesktop()).call({})
+        self.assertIn("Wayland", str(raised.exception))
+        self.environ({"DESKTOP_FAKE_SELECTION": "choisi"})
+        selected = await SelectedTextTool(LocalDesktop()).call({})
+        self.assertEqual(selected["data"]["text"], "choisi")
+        self.assertIn("--primary", self.fakes.calls("wl-paste")[-1])
 
 
 class BackendTest(unittest.IsolatedAsyncioTestCase):
     async def test_a_backend_reports_each_action_it_lacks(self) -> None:
         backend = DesktopBackend()
         self.assertTrue(backend.is_available())
+        self.assertTrue(backend.supports("selected_text"))
+        self.assertFalse(backend.supports("no_such_tool"))
         with self.assertRaises(UnsupportedResourceError):
             await ClipboardReadTool(backend).call({})
+        with self.assertRaises(UnsupportedResourceError):
+            await MediaControlTool(backend).call({"action": "next"})
         with self.assertRaises(InvalidInputError):
             await ClipboardPasteTool(backend).call({"text": ""})
+        with self.assertRaises(InvalidInputError):
+            await AudioVolumeTool(backend).call({"level": 200})
+
+    def test_a_backend_names_the_tools_it_serves(self) -> None:
+        class ClipboardOnly(DesktopBackend):
+            def supports(self, tool: str) -> bool:
+                return tool.startswith("clipboard_")
+
+        self.assertTrue(ClipboardReadTool(ClipboardOnly()).is_available())
+        self.assertFalse(ScreenCaptureTool(ClipboardOnly()).is_available())
 
     def test_limits_must_be_positive(self) -> None:
         with self.assertRaises(InvalidInputError):

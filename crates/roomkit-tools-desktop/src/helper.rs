@@ -202,6 +202,9 @@ pub(crate) fn missing_helper(program: &str) -> String {
         "gtk-launch" => Some("libgtk-3-bin (gtk3 on Fedora and Arch)"),
         "gio" => Some("libglib2.0-bin (glib2 on Fedora and Arch)"),
         "xdg-open" => Some("xdg-utils"),
+        "playerctl" => Some("playerctl"),
+        "wpctl" => Some("wireplumber"),
+        "pactl" => Some("pulseaudio-utils (libpulse on Fedora and Arch)"),
         _ => None,
     };
     match package {

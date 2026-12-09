@@ -9,12 +9,17 @@ drives; each tool does one thing when asked:
 | `clipboard_read` | Reads the text the person copied |
 | `clipboard_write` | Puts text on the clipboard for the person to paste |
 | `clipboard_paste` | Puts text on the clipboard and presses the paste shortcut in the focused window |
+| `active_window` | Names the application and window in front, and for a browser the address of the page, without capturing the screen |
+| `selected_text` | Reads the text the person selected |
+| `audio_volume` | Reads the output volume (0 to 100) and the mute, or changes them |
+| `media_control` | Presses a media key: `play_pause`, `next` or `previous` |
 | `app_list` | Lists the installed applications |
 | `app_open` | Opens an application by name (`"Chrome"` finds Google Chrome), an `http`, `https` or `mailto` URL in its default application, or a URL in a named application |
 
 A typical exchange: the person asks the assistant to look at a post and explain
 it (`screen_capture`), they write a reply together, the person clicks the reply
-field and says "paste" (`clipboard_paste`).
+field and says "paste" (`clipboard_paste`). Or the person selects a paragraph,
+asks to make it more polite (`selected_text`) and to paste the result over it.
 
 ## Privacy is the person's responsibility
 
@@ -25,35 +30,64 @@ assistant to look or read. Hosts that need more choose which tools to enable.
 
 ## The local desktop
 
-`LocalDesktop` uses the session the host runs in, through the system's own
-helper programs, started with the host's environment:
+`LocalDesktop` serves what the host's system and desktop allow. It finds them
+from the build target and the environment (`WAYLAND_DISPLAY`, `DISPLAY`,
+`XDG_CURRENT_DESKTOP`), without starting a program:
+
+| Platform | Tools served |
+| --- | --- |
+| macOS, Linux X11 | All |
+| Linux Wayland, wlroots compositors (Sway, Hyprland) | All but `active_window`: Wayland shows no application the other windows |
+| Linux Wayland, GNOME or KDE Plasma | All but `active_window`, `clipboard_paste` and `screen_capture`, which need the desktop portals (not yet) |
+| Linux without a graphical session | `audio_volume` and `media_control` |
+| Windows and other systems | None yet |
+
+Each tool's `is_available()` answers for its own tool, so a host offers the
+model only what works; `DesktopBackend::supports` answers by tool name. A tool
+the platform does not serve reports an unsupported resource that names the
+platform, before any program runs.
+
+Each call runs the system's own helper programs, with the host's environment:
 
 | Desktop | Programs |
 | --- | --- |
 | macOS | `pbcopy`, `pbpaste`, `osascript`, `screencapture` and `open`, all part of the system |
 | Linux, X11 | `xclip`, `xdotool`, `xprop`, `maim` or ImageMagick's `import` |
 | Linux, Wayland (wlroots: Sway, Hyprland) | `wl-copy` and `wl-paste` (wl-clipboard), `wtype`, `grim` |
-| Linux, to open applications and URLs | `gtk-launch` or `gio`, and `xdg-open` |
+| Linux, applications and URLs | `gtk-launch` or `gio`, and `xdg-open` |
+| Linux, sound and media | `wpctl` (WirePlumber) or `pactl` (PulseAudio), and `playerctl` |
 
 A missing program is reported by name with the package that provides it.
-Windows, the GNOME and KDE Wayland sessions' paste and capture (through the
-desktop portals) and the focused window on Wayland are not supported yet.
 
-macOS asks for two permissions, given to the host application (or the terminal
-that started it): Screen & System Audio Recording for `screen_capture`, and
-Accessibility with Automation of System Events for the keystroke of
-`clipboard_paste`. A capture without the permission asks macOS to show its
-request once and reports the refusal. When the paste keystroke is refused or
-times out, the text is still on the clipboard and the error says so; a timed-out
-paste is not retried, since the keystroke may have landed.
+macOS gives its permissions to the host application, or to the terminal that
+started it:
+
+- Screen & System Audio Recording for `screen_capture`. A capture without it
+  asks macOS to show its request once and reports the refusal.
+- Accessibility, with Automation of System Events, for the keystrokes of
+  `clipboard_paste` and `selected_text`, and Accessibility for the keys of
+  `media_control`.
+- For `active_window`, nothing: without Screen Recording, the window's title
+  comes from System Events, and a browser's address from the browser itself
+  (Chrome, Edge, Brave, Arc, Safari, ...), each of which macOS may first ask the
+  person to allow. Refused, they are left out.
+
+When the paste keystroke is refused or times out, the text is still on the
+clipboard and the error says so; a timed-out paste is not retried, since the
+keystroke may have landed.
+
+`selected_text` reads the selection through Accessibility on macOS. Where an
+application does not expose it, it presses Command-C and reads the clipboard,
+which then holds the selection: the result says so with `copied`, and names the
+application read. On Linux it reads the primary selection, which needs no copy.
 
 On X11, a terminal (recognized by its window class) gets Ctrl+Shift+V and other
 windows Ctrl+V. macOS gets Command-V.
 
 ## Limits
 
-`DesktopLimits` sets the host's bounds: clipboard text up to 100,000 bytes, read
-or written; captures reduced to a 1,568-pixel edge and a 4 MiB PNG (an image over
+`DesktopLimits` sets the host's bounds: clipboard and selected text up to
+100,000 bytes, read or written; captures reduced to a 1,568-pixel edge and a 4 MiB PNG (an image over
 the budget is made again three quarters as large until it fits); and a
 10-second deadline for each call, its helper programs included. A listing returns
 at most 1,000 applications.

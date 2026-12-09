@@ -28,14 +28,18 @@ from .computer import (
     CuaDriver,
 )
 from .desktop import (
+    ActiveWindowTool,
     AppListTool,
     AppOpenTool,
+    AudioVolumeTool,
     ClipboardPasteTool,
     ClipboardReadTool,
     ClipboardWriteTool,
     DesktopBackend,
     LocalDesktop,
+    MediaControlTool,
     ScreenCaptureTool,
+    SelectedTextTool,
 )
 from .docs import DocsBackend, DocsListTool, DocsReadTool, DocsSearchTool, FileDocs
 from .fs import DiffTool, EditTool, GlobTool, GrepTool, ListTool, PatchTool, ReadTool, WriteTool
@@ -56,10 +60,12 @@ from .plans import (
 )
 from .process import DEFAULT_INHERITED_ENV, ProcessSession, ShellTool
 from .roomkit import (
+    ActiveWindow,
     AgentFollowup,
     AgentSend,
     AppList,
     AppOpen,
+    AudioVolume,
     CancelTask,
     ClipboardPaste,
     ClipboardRead,
@@ -77,6 +83,7 @@ from .roomkit import (
     Glob,
     Grep,
     List,
+    MediaControl,
     Memory,
     Ocr,
     OutputForget,
@@ -96,6 +103,7 @@ from .roomkit import (
     Read,
     RunTests,
     ScreenCapture,
+    SelectedText,
     Shell,
     TaskStatus,
     ViewImage,
@@ -111,10 +119,14 @@ from .web import WebFetchTool
 from .workspace import Workspace
 
 __all__ = [
+    "ActiveWindow",
+    "ActiveWindowTool",
     "AppList",
     "AppListTool",
     "AppOpen",
     "AppOpenTool",
+    "AudioVolume",
+    "AudioVolumeTool",
     "ClipboardPaste",
     "ClipboardPasteTool",
     "ClipboardRead",
@@ -123,8 +135,12 @@ __all__ = [
     "ClipboardWriteTool",
     "DesktopBackend",
     "LocalDesktop",
+    "MediaControl",
+    "MediaControlTool",
     "ScreenCapture",
     "ScreenCaptureTool",
+    "SelectedText",
+    "SelectedTextTool",
     "ComputerBackend",
     "ComputerAct",
     "ComputerActTool",

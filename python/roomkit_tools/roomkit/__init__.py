@@ -21,12 +21,16 @@ from .commands import (
 )
 from .computer import ComputerAct, ComputerInspectWindow, ComputerListWindows
 from .desktop import (
+    ActiveWindow,
     AppList,
     AppOpen,
+    AudioVolume,
     ClipboardPaste,
     ClipboardRead,
     ClipboardWrite,
+    MediaControl,
     ScreenCapture,
+    SelectedText,
 )
 from .docs import DocsList, DocsRead, DocsSearch
 from .ends import notify_job_ends
@@ -39,12 +43,16 @@ from .run_tests import RunTests
 from .web import WebFetch, WebSearch
 
 __all__ = [
+    "ActiveWindow",
     "AppList",
     "AppOpen",
+    "AudioVolume",
     "ClipboardPaste",
     "ClipboardRead",
     "ClipboardWrite",
+    "MediaControl",
     "ScreenCapture",
+    "SelectedText",
     "ComputerAct",
     "ComputerInspectWindow",
     "ComputerListWindows",

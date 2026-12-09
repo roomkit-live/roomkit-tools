@@ -22,12 +22,16 @@ from roomkit_tools.computer import (
     ComputerListWindowsTool,
 )
 from roomkit_tools.desktop import (
+    ActiveWindowTool,
     AppListTool,
     AppOpenTool,
+    AudioVolumeTool,
     ClipboardPasteTool,
     ClipboardReadTool,
     ClipboardWriteTool,
+    MediaControlTool,
     ScreenCaptureTool,
+    SelectedTextTool,
 )
 from roomkit_tools.docs import DocsListTool, DocsReadTool, DocsSearchTool
 from roomkit_tools.fs import (
@@ -77,11 +81,13 @@ SCHEMA_MAPS = ("properties", "patternProperties", "$defs")
 
 def definitions() -> list[dict]:
     tools = (
+        ActiveWindowTool,
         AgentFollowupTool,
         AgentSendTool,
         AppListTool,
         AppOpenTool,
         AskUserTool,
+        AudioVolumeTool,
         CancelTaskTool,
         ClipboardPasteTool,
         ClipboardReadTool,
@@ -100,6 +106,7 @@ def definitions() -> list[dict]:
         GlobTool,
         GrepTool,
         ListTool,
+        MediaControlTool,
         OcrTool,
         PatchTool,
         PdfReadTool,
@@ -110,6 +117,7 @@ def definitions() -> list[dict]:
         PlanUpdateTool,
         ReadTool,
         ScreenCaptureTool,
+        SelectedTextTool,
         ShellTool,
         TaskStatusTool,
         ViewImageTool,

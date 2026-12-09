@@ -5,12 +5,16 @@ from __future__ import annotations
 from typing import Any
 
 from ..desktop import (
+    ActiveWindowTool,
     AppListTool,
     AppOpenTool,
+    AudioVolumeTool,
     ClipboardPasteTool,
     ClipboardReadTool,
     ClipboardWriteTool,
+    MediaControlTool,
     ScreenCaptureTool,
+    SelectedTextTool,
 )
 from ._adapter import _mapped, _structured, _ToolAdapter
 
@@ -53,6 +57,30 @@ class ClipboardPaste(_ToolAdapter[ClipboardPasteTool]):
     """Paste text where the person put the keyboard focus."""
 
     _tool_type = ClipboardPasteTool
+
+
+class ActiveWindow(_ToolAdapter[ActiveWindowTool]):
+    """Name the window the person is looking at, without capturing it."""
+
+    _tool_type = ActiveWindowTool
+
+
+class SelectedText(_ToolAdapter[SelectedTextTool]):
+    """Read the text the person selected."""
+
+    _tool_type = SelectedTextTool
+
+
+class AudioVolume(_ToolAdapter[AudioVolumeTool]):
+    """Read or change the output volume."""
+
+    _tool_type = AudioVolumeTool
+
+
+class MediaControl(_ToolAdapter[MediaControlTool]):
+    """Press a media key: play or pause, next or previous track."""
+
+    _tool_type = MediaControlTool
 
 
 class AppList(_ToolAdapter[AppListTool]):

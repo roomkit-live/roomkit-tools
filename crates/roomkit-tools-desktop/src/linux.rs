@@ -1,6 +1,7 @@
 //! Linux desktops through their helper programs: X11 (`xclip`, `xdotool`, `xprop`,
-//! `maim` or `import`) and wlroots Wayland compositors (`wl-copy`, `wl-paste`,
-//! `wtype`, `grim`).
+//! `maim` or `import`), wlroots Wayland compositors (`wl-copy`, `wl-paste`,
+//! `wtype`, `grim`), and on any of them the sound (`wpctl` or `pactl`) and the
+//! media players (`playerctl`).
 
 use std::path::Path;
 use std::time::Instant;
@@ -8,9 +9,9 @@ use std::time::Instant;
 use roomkit_tools_core::ToolError;
 use tokio_util::sync::CancellationToken;
 
-use crate::ScreenCaptureTarget;
-use crate::helper::{Capture, Helper, Ran};
+use crate::helper::{Capture, Helper, Ran, missing_helper};
 use crate::local::{Session, Shot};
+use crate::{ActiveWindowResult, MediaAction, ScreenCaptureTarget};
 
 const MANUAL: &str = "The text is on the clipboard: the person can press Ctrl+V.";
 
@@ -33,21 +34,44 @@ const TERMINAL_CLASSES: [&str; 13] = [
     "xterm",
 ];
 
+/// The clipboard, or the selection the person made (the primary selection,
+/// which needs no copy).
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Board {
+    Clipboard,
+    Selection,
+}
+
 pub(crate) async fn read_clipboard(
     session: Session,
+    board: Board,
     max: usize,
     deadline: Instant,
     cancel: &CancellationToken,
 ) -> Result<Ran, ToolError> {
-    let helper = match session {
-        Session::Wayland => Helper::new(
+    let helper = match (session, board) {
+        (Session::Wayland, Board::Clipboard) => Helper::new(
             "wl-paste",
             ["--no-newline", "--type", "text"],
             Capture::Output(max),
         ),
-        Session::X11 | Session::MacOs => Helper::new(
+        (Session::Wayland, Board::Selection) => Helper::new(
+            "wl-paste",
+            ["--primary", "--no-newline", "--type", "text"],
+            Capture::Output(max),
+        ),
+        (Session::X11 | Session::MacOs, board) => Helper::new(
             "xclip",
-            ["-selection", "clipboard", "-out", "-target", "UTF8_STRING"],
+            [
+                "-selection",
+                match board {
+                    Board::Clipboard => "clipboard",
+                    Board::Selection => "primary",
+                },
+                "-out",
+                "-target",
+                "UTF8_STRING",
+            ],
             Capture::Output(max),
         ),
     };
@@ -147,6 +171,39 @@ async fn focused_terminal(
     ))
 }
 
+/// Name the focused X11 window: its class and title.
+pub(crate) async fn focused_window(
+    deadline: Instant,
+    cancel: &CancellationToken,
+) -> Result<ActiveWindowResult, ToolError> {
+    let Some(window) = active_window(deadline, cancel).await? else {
+        return Ok(ActiveWindowResult {
+            application: None,
+            title: None,
+            url: None,
+        });
+    };
+    let classes = window_classes(&window, deadline, cancel).await?;
+    let title = window_name(&window, deadline, cancel).await?;
+    Ok(ActiveWindowResult {
+        application: classes.last().cloned(),
+        title,
+        url: None,
+    })
+}
+
+async fn window_name(
+    window: &str,
+    deadline: Instant,
+    cancel: &CancellationToken,
+) -> Result<Option<String>, ToolError> {
+    let ran = Helper::new("xdotool", ["getwindowname", window], Capture::Output(4096))
+        .run(deadline, cancel)
+        .await?;
+    let title = String::from_utf8_lossy(&ran.stdout).trim().to_owned();
+    Ok((ran.success() && !title.is_empty()).then_some(title))
+}
+
 async fn active_window(
     deadline: Instant,
     cancel: &CancellationToken,
@@ -227,14 +284,11 @@ pub(crate) async fn capture(
                 )
             })?;
             let classes = window_classes(&window, deadline, cancel).await?;
-            let title = Helper::new("xdotool", ["getwindowname", window.as_str()], Capture::Output(4096))
-                .run(deadline, cancel)
-                .await?;
-            let title = String::from_utf8_lossy(&title.stdout).trim().to_owned();
+            let title = window_name(&window, deadline, cancel).await?;
             x11_grab(Some(&window), &output, deadline, cancel).await?;
             Ok(Shot {
                 application: classes.last().cloned(),
-                title: (!title.is_empty()).then_some(title),
+                title,
             })
         }
     }
@@ -284,6 +338,159 @@ fn capture_failed(program: &str, ran: &Ran) -> Result<(), ToolError> {
             ran.reason()
         )))
     }
+}
+
+/// The default output's volume and mute, through `PipeWire`'s `wpctl` or
+/// `PulseAudio`'s `pactl`, after changing them as asked.
+pub(crate) async fn audio_volume(
+    level: Option<u8>,
+    muted: Option<bool>,
+    deadline: Instant,
+    cancel: &CancellationToken,
+) -> Result<(u8, bool), ToolError> {
+    match wpctl(level, muted, deadline, cancel).await {
+        Err(ToolError::UnsupportedResource(message)) if message == missing_helper("wpctl") => {}
+        done => return done,
+    }
+    match pactl(level, muted, deadline, cancel).await {
+        Err(ToolError::UnsupportedResource(message)) if message == missing_helper("pactl") => {
+            Err(ToolError::UnsupportedResource(
+                "Missing helper program to control the volume: install WirePlumber's wpctl (wireplumber) or PulseAudio's pactl (pulseaudio-utils).".into(),
+            ))
+        }
+        done => done,
+    }
+}
+
+async fn wpctl(
+    level: Option<u8>,
+    muted: Option<bool>,
+    deadline: Instant,
+    cancel: &CancellationToken,
+) -> Result<(u8, bool), ToolError> {
+    const SINK: &str = "@DEFAULT_AUDIO_SINK@";
+    if let Some(level) = level {
+        let level = format!("{level}%");
+        sound(
+            "wpctl",
+            ["set-volume", SINK, level.as_str()],
+            deadline,
+            cancel,
+        )
+        .await?;
+    }
+    if let Some(muted) = muted {
+        let muted = if muted { "1" } else { "0" };
+        sound("wpctl", ["set-mute", SINK, muted], deadline, cancel).await?;
+    }
+    let read = sound("wpctl", ["get-volume", SINK], deadline, cancel).await?;
+    parse_wpctl(&read)
+}
+
+async fn pactl(
+    level: Option<u8>,
+    muted: Option<bool>,
+    deadline: Instant,
+    cancel: &CancellationToken,
+) -> Result<(u8, bool), ToolError> {
+    const SINK: &str = "@DEFAULT_SINK@";
+    if let Some(level) = level {
+        let level = format!("{level}%");
+        sound(
+            "pactl",
+            ["set-sink-volume", SINK, level.as_str()],
+            deadline,
+            cancel,
+        )
+        .await?;
+    }
+    if let Some(muted) = muted {
+        let muted = if muted { "1" } else { "0" };
+        sound("pactl", ["set-sink-mute", SINK, muted], deadline, cancel).await?;
+    }
+    let volume = sound("pactl", ["get-sink-volume", SINK], deadline, cancel).await?;
+    let mute = sound("pactl", ["get-sink-mute", SINK], deadline, cancel).await?;
+    parse_pactl(&volume, &mute)
+}
+
+/// Run a sound helper and return its output, or its refusal.
+async fn sound<const N: usize>(
+    program: &'static str,
+    args: [&str; N],
+    deadline: Instant,
+    cancel: &CancellationToken,
+) -> Result<String, ToolError> {
+    let ran = Helper::new(program, args, Capture::Output(4096))
+        .run(deadline, cancel)
+        .await?;
+    if ran.success() {
+        Ok(String::from_utf8_lossy(&ran.stdout).into_owned())
+    } else {
+        Err(ToolError::UnsupportedResource(format!(
+            "{program} could not reach the sound server ({})",
+            ran.reason()
+        )))
+    }
+}
+
+/// `wpctl get-volume`: "Volume: 0.45", with " [MUTED]" when muted.
+pub(crate) fn parse_wpctl(text: &str) -> Result<(u8, bool), ToolError> {
+    let fraction = text
+        .split_whitespace()
+        .nth(1)
+        .and_then(|word| word.parse::<f64>().ok())
+        .filter(|fraction| fraction.is_finite() && *fraction >= 0.0)
+        .ok_or_else(|| unreadable_volume("wpctl"))?;
+    Ok((percent(fraction * 100.0), text.contains("[MUTED]")))
+}
+
+/// `pactl get-sink-volume` ("... /  45% / ...") and `get-sink-mute` ("Mute: yes").
+pub(crate) fn parse_pactl(volume: &str, mute: &str) -> Result<(u8, bool), ToolError> {
+    let level = volume
+        .split_whitespace()
+        .find_map(|word| word.strip_suffix('%')?.parse::<f64>().ok())
+        .ok_or_else(|| unreadable_volume("pactl"))?;
+    Ok((percent(level), mute.trim().ends_with("yes")))
+}
+
+/// A volume in percent, rounded and capped at 100: a boosted output reads 100.
+fn percent(value: f64) -> u8 {
+    let mut level = 0_u8;
+    while level < 100 && f64::from(level) + 0.5 <= value {
+        level += 1;
+    }
+    level
+}
+
+fn unreadable_volume(program: &str) -> ToolError {
+    ToolError::UnsupportedResource(format!("{program} returned an unreadable volume"))
+}
+
+/// Press a media key for the player in use, through `playerctl`.
+pub(crate) async fn control_media(
+    action: MediaAction,
+    deadline: Instant,
+    cancel: &CancellationToken,
+) -> Result<(), ToolError> {
+    let command = match action {
+        MediaAction::PlayPause => "play-pause",
+        MediaAction::Next => "next",
+        MediaAction::Previous => "previous",
+    };
+    let ran = Helper::new("playerctl", [command], Capture::Errors)
+        .run(deadline, cancel)
+        .await?;
+    if ran.success() {
+        return Ok(());
+    }
+    let reason = ran.reason();
+    Err(ToolError::UnsupportedResource(
+        if reason.to_lowercase().contains("no players found") {
+            "No media player is running.".to_owned()
+        } else {
+            format!("playerctl could not reach the media player ({reason})")
+        },
+    ))
 }
 
 /// Start a desktop entry, optionally with a URL; or a URL in its default application.
@@ -364,5 +571,26 @@ mod tests {
         assert!(is_terminal_class(&names(&["st-256color"])));
         assert!(!is_terminal_class(&names(&["firefox", "Firefox"])));
         assert!(!is_terminal_class(&names(&["steam"])));
+    }
+
+    #[test]
+    fn the_volume_reads_from_wpctl_and_pactl() {
+        assert_eq!(parse_wpctl("Volume: 0.45\n").unwrap(), (45, false));
+        assert_eq!(parse_wpctl("Volume: 0.30 [MUTED]\n").unwrap(), (30, true));
+        assert_eq!(parse_wpctl("Volume: 1.50\n").unwrap(), (100, false));
+        assert!(parse_wpctl("Volume: nan").is_err());
+        assert_eq!(
+            parse_pactl(
+                "Volume: front-left: 29491 /  45% / -20.81 dB,   front-right: 29491 /  45% / -20.81 dB\n        balance 0.00\n",
+                "Mute: no\n"
+            )
+            .unwrap(),
+            (45, false)
+        );
+        assert_eq!(
+            parse_pactl("Volume: mono: 0 /   0% / -inf dB", "Mute: yes").unwrap(),
+            (0, true)
+        );
+        assert!(parse_pactl("Volume:", "Mute: no").is_err());
     }
 }
