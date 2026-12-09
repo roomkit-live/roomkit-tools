@@ -61,7 +61,7 @@ async def _tell(kit: RoomKit, room_id: str, channel_id: str, notice: str) -> Non
     from roomkit.models.steering import InjectMessage
 
     try:
-        reached = await kit.steer(InjectMessage(content=notice), channel_id, room_id=room_id)
+        reached = await kit.steer(room_id, channel_id, InjectMessage(content=notice))
     except roomkit.RoomKitError:
         # A steer the kit refuses hands nothing over: the delivery tells it.
         reached = 0

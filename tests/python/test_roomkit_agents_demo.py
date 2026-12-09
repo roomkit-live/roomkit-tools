@@ -121,12 +121,12 @@ class AgentExampleTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(limited[-1]["text_chars"], 0)
         self.assertIn('"end_reason": "truncated"', output)
 
-        # RoomKit 0.112 reports partial nonempty text as completed. Its public
-        # event does not expose the raw provider finish reason: do not invent it.
+        # RoomKit reports a turn the provider cut for length as truncated,
+        # partial text included; the demo passes on its end reason unchanged.
         partial, output, _ = await self.observe_turn(
             LimitedAfterTool("An unfinished answer"), [FinishTool()]
         )
-        self.assertEqual(partial[-1]["end_reason"], "completed")
+        self.assertEqual(partial[-1]["end_reason"], "truncated")
         self.assertGreater(partial[-1]["text_chars"], 0)
         self.assertNotIn("An unfinished answer", output)
 

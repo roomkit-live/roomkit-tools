@@ -33,7 +33,8 @@ class AgentConfig:
 
     Tools and providers are selected by the host, never by model arguments.
     The provider factory is synchronous; asynchronous configuration belongs in
-    the resolver. Closing an instance closes its provider through AIChannel.
+    the resolver. Closing an instance closes its AIChannel, then its provider,
+    which the channel leaves open.
     Tools with their own lifecycle remain the host's responsibility.
     """
 
@@ -72,6 +73,7 @@ class _Session:
     agent_id: str
     profile: str
     channel: Any = None
+    provider: Any = None
     child_room_id: str | None = None
     current: _Record | None = None
     closing: bool = False
@@ -284,6 +286,7 @@ class RoomKitAgentBackend:
             except BaseException:
                 await provider.close()
                 raise
+            session.provider = provider
             self.kit.register_channel(session.channel)
             handle = await self.kit.delegate(
                 self.scope.room_id,
@@ -464,7 +467,7 @@ class RoomKitAgentBackend:
             message_id = "message-" + uuid4().hex
             content = f"[Clarification {message_id} from the principal]\n{message}"
             reached = await self.kit.steer(
-                InjectMessage(content=content), session.agent_id, room_id=session.child_room_id
+                session.child_room_id, session.agent_id, InjectMessage(content=content)
             )
             if reached == 0:
                 return receipt
@@ -539,10 +542,16 @@ class RoomKitAgentBackend:
                 await self.kit.detach_channel(session.child_room_id, session.agent_id)
                 await self.kit.close_room(session.child_room_id)
         finally:
-            if session.channel is not None:
-                self.kit.unregister_channel(session.agent_id)
-                await session.channel.close()
-                session.channel = None
+            try:
+                if session.channel is not None:
+                    self.kit.unregister_channel(session.agent_id)
+                    await session.channel.close()
+                    session.channel = None
+            finally:
+                # A closed channel leaves open the provider it was handed.
+                if session.provider is not None:
+                    provider, session.provider = session.provider, None
+                    await provider.close()
 
     async def aclose(self) -> None:
         """Permanently stop owned work and release sessions even if this waiter is cancelled."""

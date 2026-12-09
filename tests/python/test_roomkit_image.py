@@ -10,7 +10,11 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
-import httpx
+try:  # the openai SDK runs on httpx2 from its version 3
+    import httpx2 as httpx
+except ImportError:
+    import httpx
+
 from roomkit import (
     AIChannel,
     ChannelCategory,

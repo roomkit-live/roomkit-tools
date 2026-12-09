@@ -6,6 +6,10 @@ part of an existing published preview.
 
 ## Unreleased
 
+- **Breaking (Python):** the `roomkit` extra requires `roomkit>=0.120,<0.121`.
+  The agent and job-end adapters call `steer()` with the room first, as RoomKit
+  0.113 changed it, and an agent's provider is closed after its channel, which
+  no longer closes the provider it was handed.
 - Desktop assistance, for an assistant working beside a person: `screen_capture`
   (the frontmost window or the main display, for a vision model),
   `clipboard_read`, `clipboard_write`, `clipboard_paste` (copies the text and
