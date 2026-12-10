@@ -1,16 +1,18 @@
 # Desktop assistance
 
 Simple tools for an assistant working beside a person on their computer. The
-person drives; each tool does one thing when asked: look at the screen, read or
-fill the clipboard, paste where the person clicked, read the selection, name the
-window in front, set the volume, press a media key, start a timer, open an
-application or a web page. They differ from the [computer use](../crates/roomkit-tools-computer-use/README.md)
+person drives; each tool does one thing when asked: look at the screen, take a
+photo with a camera, read or fill the clipboard, paste where the person
+clicked, read the selection, name the window in front, set the volume, press a
+media key, start a timer, open an application or a web page. They differ from the [computer use](../crates/roomkit-tools-computer-use/README.md)
 tools, where the agent operates a window itself in several steps through Cua
 Driver: these need no driver and suit a voice assistant.
 
 | Tool | What it does |
 | --- | --- |
 | `screen_capture` | Captures the frontmost window that is not the host's own, or the whole main display with `{"target": "screen"}`. The PNG goes to a vision-capable model |
+| `camera_list` | Lists the cameras, the default one first, by the names `camera_capture` accepts. It turns no camera on |
+| `camera_capture` | Takes a photo with the default camera, or one named: `{"camera": "FaceTime"}`. The JPEG goes to a vision-capable model |
 | `clipboard_read` | Reads the text the person copied |
 | `clipboard_write` | Puts text on the clipboard for the person to paste |
 | `clipboard_paste` | Puts text on the clipboard and presses the paste shortcut in the focused window |
@@ -31,15 +33,17 @@ says "paste" (`clipboard_paste`). Or "make the sentence I selected more polite"
 on?" (`active_window`), "lower the sound" (`audio_volume`), "next song"
 (`media_control`), "a 5-minute timer for the pasta" (`timer_start`), "how long
 is left?" (`timer_list`), "cancel the timer" (`timer_cancel`), "open Chrome"
-(`app_open`).
+(`app_open`), "look at what I'm holding up" (`camera_capture`), "which cameras
+do I have?" (`camera_list`).
 
 ## Privacy is the person's responsibility
 
 These tools do not filter what they see or copy. A capture shows whatever is on
-screen and the clipboard can hold anything, a password included. Before asking
-the assistant to look or read, the person keeps secrets off the screen and out
-of the clipboard. A host chooses which tools it enables; there is no further
-protection.
+screen, a photo whatever is before the camera, and the clipboard can hold
+anything, a password included. Before asking the assistant to look or read, the
+person keeps secrets off the screen and out of the clipboard. A host chooses
+which tools it enables; there is no further protection. The camera's light
+shows while a photo is taken.
 
 ## Python
 
@@ -61,12 +65,15 @@ tools = [adapter(tool) for adapter, tool in wanted if tool.is_available()]
 ```
 
 Each tool is chosen on its own: give an agent `clipboard_paste` without
-`screen_capture` and it can paste but not look. `ScreenCapture` answers RoomKit
-a text part and an image part; the call's structured content carries the
-capture's data without the image. The other adapters answer text.
+`screen_capture` and it can paste but not look, or `camera_capture` without
+`screen_capture` and it sees through the camera but not the screen.
+`ScreenCapture` and `CameraCapture` answer RoomKit a text part and an image
+part; the call's structured content carries the capture's or the photo's data
+without the image. The other adapters answer text.
 
 Without RoomKit, `await ScreenCaptureTool(desktop).call({})` returns the
-`{"data", "text"}` envelope; `data["image"]` holds the PNG as base64.
+`{"data", "text"}` envelope; `data["image"]` holds the PNG as base64, and the
+JPEG for `CameraCaptureTool`.
 
 Each tool's `is_available()` says whether the host's desktop serves that tool,
 and `LocalDesktop.is_available()` whether it serves any; neither starts a
@@ -79,9 +86,10 @@ serves, and each action it does not implement reports
 
 The `roomkit-tools-desktop` crate has the same tools, `LocalDesktop` and the
 `DesktopBackend` trait. The RoomKit Rust adapter provides `ScreenCapture`,
-`ClipboardRead`, `ClipboardWrite`, `ClipboardPaste`, `ActiveWindow`,
-`SelectedText`, `AudioVolume`, `MediaControl`, `TimerStart`, `TimerList`,
-`TimerCancel`, `AppList` and `AppOpen` with its `desktop` feature. `LocalDesktop::with_timer_shortcut` names
+`CameraList`, `CameraCapture`, `ClipboardRead`, `ClipboardWrite`,
+`ClipboardPaste`, `ActiveWindow`, `SelectedText`, `AudioVolume`,
+`MediaControl`, `TimerStart`, `TimerList`, `TimerCancel`, `AppList` and
+`AppOpen` with its `desktop` feature. `LocalDesktop::with_timer_shortcut` names
 the timer shortcut.
 
 ## The local desktop
@@ -95,7 +103,7 @@ the build target and the environment (`WAYLAND_DISPLAY`, `DISPLAY`,
 | macOS, Windows, Linux X11 | All |
 | Linux Wayland, wlroots compositors (Sway, Hyprland) | All but `active_window`, since Wayland shows no application the other windows; `screen_capture` takes `"screen"` only |
 | Linux Wayland, GNOME or KDE Plasma | All but `active_window`; `clipboard_paste` and `screen_capture` (`"screen"` only) go through the desktop portals, which ask the person |
-| Linux without a graphical session | `audio_volume` and `media_control` |
+| Linux without a graphical session | `camera_list`, `camera_capture`, `audio_volume` and `media_control` |
 | Other systems | None |
 
 A call to a tool the platform does not serve is refused with
@@ -113,8 +121,10 @@ Each call runs the system's own helper programs, with the host's environment:
 | Linux, sound and media | `wpctl` (WirePlumber, `PipeWire`) or `pactl` (PulseAudio), and `playerctl` |
 | Linux, GNOME or KDE under Wayland | Besides wl-clipboard, the `RemoteDesktop` and `Screenshot` desktop portals over the session bus (xdg-desktop-portal-gnome or xdg-desktop-portal-kde) |
 | Linux, timers | `notify-send` (libnotify), checked when the timer starts |
+| Linux, cameras | The video devices of `/sys/class/video4linux` for the list; `ffmpeg` for the photo |
 | macOS, timers | `shortcuts` with the person's shortcut; otherwise `osascript` for the notification |
-| Windows | Win32 itself, and `powershell.exe` (`Get-StartApps`) to list the Start menu's applications |
+| macOS, cameras | AVFoundation itself, no program |
+| Windows | Win32 itself, `WinRT` for the cameras, and `powershell.exe` (`Get-StartApps`) to list the Start menu's applications |
 
 A missing program is reported by name with the package that provides it.
 
@@ -132,6 +142,14 @@ macOS gives them to the host application, or to the terminal that started it:
 - `selected_text` needs the same, to read the selection or copy it.
 - `media_control` needs **Accessibility** to press the media keys; without it
   the call is refused with `AccessRefusedError`.
+- `camera_capture` needs **Camera**. The first photo asks the person to allow
+  it, and the call waits for the answer until its deadline; refused (now or
+  before), the call is an `AccessRefusedError` naming the setting, and
+  unanswered before the deadline a `LimitExceededError` that says to try again
+  once allowed. `camera_list` needs nothing. An application bundle that
+  embeds these tools declares `NSCameraUsageDescription` in its `Info.plist`,
+  or macOS stops it at the first photo; a program started from a terminal uses
+  the terminal's.
 - `active_window` needs nothing. Without Screen Recording, the window's title
   comes from System Events; a browser's address comes from the browser itself
   (Chrome, Edge, Brave, Vivaldi, Arc, Safari), and macOS may first ask the
@@ -180,6 +198,10 @@ gives no screen.
 - `app_list` and `app_open` use the Start menu's applications, Store apps
   included; a URL opens in the default browser.
 - Timer notifications come from Windows PowerShell and stay until dismissed.
+- `camera_capture` needs **Let desktop apps access your camera** (Settings >
+  Privacy & security > Camera); off, the call is an `AccessRefusedError` that
+  names it. `camera_list` lists the cameras Windows enables, the first being
+  the default.
 
 ### Selected text
 
@@ -236,6 +258,38 @@ create it in the Shortcuts app:
 A shortcut that is missing or fails is reported with its name and the reason
 macOS gives, in the system's language.
 
+### Cameras
+
+`camera_list` names each camera as the system shows it ("FaceTime HD Camera",
+"Logitech BRIO"), with an `id` and whether it is the default one. Listing
+opens no camera. `camera_capture` takes the photo with the default camera, or
+with the one named: by its id, its exact name (case ignored), or a part of its
+name only one camera has. A name matching none or several is refused with the
+candidates; two cameras of one name are told apart by their ids, which the
+model reads in `camera_list`.
+
+The camera runs for one to three seconds before the photo, for its exposure
+to settle, then stops: its light goes off. The photo is turned upright, stripped
+of its metadata (no place, no device) and encoded as JPEG within
+`max_edge` and `max_image_bytes`; the result names the camera and gives the
+original and prepared sizes.
+
+- macOS: through AVFoundation, the built-in, Continuity and external cameras
+  that are connected and not suspended (a closed laptop's); the default is the
+  system's. The photo is a frame of the camera's video, kept a second after
+  the first one, or later while the exposure and white balance still adjust
+  (two and a half seconds at most). The frames come on a queue of the tool's
+  own, so the host needs no main thread or run loop. See
+  [macOS permissions](#macos-permissions).
+- Windows: through `WinRT`'s `MediaCapture`. A camera another application
+  holds is reported as in use.
+- Linux: the cameras are the video devices of `/sys/class/video4linux`, the
+  first node of each, the lowest number the default; `ffmpeg` takes the photo
+  through V4L2, without a display. The user needs access to `/dev/video*`
+  (the `video` group, or the seat's access the desktop gives); otherwise the
+  call is an `AccessRefusedError`. Cameras that work only through libcamera or
+  PipeWire (some recent laptops' MIPI cameras) are not supported.
+
 ### Volume and media keys
 
 `audio_volume` reads the default output's volume and mute, after changing them
@@ -268,13 +322,13 @@ none or several is refused with the candidates, and the model can call
 | `DesktopLimits` / `LocalDesktop` keyword | Default |
 | --- | --- |
 | `max_text_bytes`: clipboard or selected text read or written | 100,000 bytes |
-| `max_edge`: longest side of a prepared capture, never enlarged | 1,568 pixels |
-| `max_image_bytes`: encoded PNG of a capture | 4 MiB; a larger one is made again three quarters as large until it fits |
+| `max_edge`: longest side of a prepared capture or photo, never enlarged | 1,568 pixels |
+| `max_image_bytes`: encoded PNG of a capture, or JPEG of a photo | 4 MiB; a larger one is made again three quarters as large until it fits |
 | `timeout_ms`: each call, helper programs included | 10 seconds, at most one hour |
 
 A clipboard or selected text over the limit is cut at a character boundary and
-reported with `truncated`. A listing returns at most 1,000 applications. A capture reports its
-original and prepared sizes, and whether it was resized; its alpha channel is
-dropped.
+reported with `truncated`. A listing returns at most 1,000 applications and 64
+cameras. A capture or a photo reports its original and prepared sizes, and
+whether it was resized; a capture's alpha channel is dropped.
 
 [Documentation index](README.md)

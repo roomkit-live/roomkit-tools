@@ -1,22 +1,28 @@
 //! Simple desktop assistance for an agent working beside a person: look at the
-//! screen, read and write the clipboard, paste where the person clicked, read
-//! the selection and the window in front, set the volume, press media keys,
-//! start a timer, and open applications and web pages.
+//! screen, take a photo with a camera, read and write the clipboard, paste
+//! where the person clicked, read the selection and the window in front, set
+//! the volume, press media keys, start a timer, and open applications and web
+//! pages.
 //!
 //! The person drives; each tool does one action when asked. These tools do not
-//! filter what they see or copy: a capture shows whatever is on screen and the
-//! clipboard may hold anything, so a person keeps secrets off the screen and
-//! out of the clipboard before asking.
+//! filter what they see or copy: a capture shows whatever is on screen, a photo
+//! whatever is before the camera, and the clipboard may hold anything, so a
+//! person keeps secrets off the screen and out of the clipboard before asking.
 //!
 //! What works depends on the system and the desktop: each tool's
 //! `is_available()` says whether the host's desktop serves it, and a call it
 //! does not serve reports an unsupported resource that names the system.
-// The desktop crate's only unsafe code is `win32`, Win32 on Windows, which has
-// no safe interface. Every other module forbids it.
+// The desktop crate's only unsafe code is `win32`, Win32 on Windows, and
+// `avf`, AVFoundation on macOS, which have no safe interface. Every other
+// module forbids it.
 #![deny(unsafe_code)]
 
 #[forbid(unsafe_code)]
 mod apps;
+#[cfg(target_os = "macos")]
+mod avf;
+#[forbid(unsafe_code)]
+mod camera;
 #[forbid(unsafe_code)]
 mod capture;
 #[forbid(unsafe_code)]
@@ -45,7 +51,8 @@ mod win32;
 pub use local::LocalDesktop;
 pub use types::{
     ActiveWindowInput, ActiveWindowResult, AppListInput, AppListResult, AppOpenInput,
-    AppOpenResult, AudioVolumeInput, AudioVolumeResult, ClipboardPasteInput, ClipboardPasteResult,
+    AppOpenResult, AudioVolumeInput, AudioVolumeResult, CameraCaptureInput, CameraCaptureResult,
+    CameraInfo, CameraListInput, CameraListResult, ClipboardPasteInput, ClipboardPasteResult,
     ClipboardReadInput, ClipboardReadResult, ClipboardWriteInput, ClipboardWriteResult,
     DesktopLimits, MediaAction, MediaControlInput, MediaControlResult, ScreenCaptureInput,
     ScreenCaptureResult, ScreenCaptureTarget, SelectedTextInput, SelectedTextResult,
@@ -58,8 +65,10 @@ use std::{fmt::Debug, future::Future, pin::Pin, sync::Arc};
 use tokio_util::sync::CancellationToken;
 
 /// The names of the desktop tools, as their definitions give them.
-pub(crate) const DESKTOP_TOOLS: [&str; 13] = [
+pub(crate) const DESKTOP_TOOLS: [&str; 15] = [
     "screen_capture",
+    "camera_list",
+    "camera_capture",
     "clipboard_read",
     "clipboard_write",
     "clipboard_paste",
@@ -108,6 +117,24 @@ pub trait DesktopBackend: Debug + Send + Sync {
         _arguments: ScreenCaptureInput,
         _cancel: &'a CancellationToken,
     ) -> DesktopFuture<'a, ScreenCaptureResult> {
+        unsupported()
+    }
+
+    /// List the cameras, the default one first.
+    fn list_cameras<'a>(
+        &'a self,
+        _arguments: CameraListInput,
+        _cancel: &'a CancellationToken,
+    ) -> DesktopFuture<'a, CameraListResult> {
+        unsupported()
+    }
+
+    /// Take a photo with the named camera or the default one.
+    fn capture_camera<'a>(
+        &'a self,
+        _arguments: CameraCaptureInput,
+        _cancel: &'a CancellationToken,
+    ) -> DesktopFuture<'a, CameraCaptureResult> {
         unsupported()
     }
 
@@ -278,6 +305,41 @@ desktop_tool! {
     /// Reports an unsupported desktop, a missing permission or helper program,
     /// cancellation, the deadline and limits.
     check(arguments) {}
+}
+
+desktop_tool! {
+    /// List the cameras a photo can be taken with.
+    CameraListTool(
+        "camera_list",
+        "List the cameras of this computer, by the names camera_capture accepts, and say which one it uses when none is named. Listing turns no camera on."
+    ): CameraListInput => CameraListResult by list_cameras;
+    /// Read the connected cameras.
+    ///
+    /// # Errors
+    /// Reports an unsupported desktop, cancellation and the deadline.
+    check(arguments) {}
+}
+
+desktop_tool! {
+    /// Take a photo with a camera and look at it.
+    CameraCaptureTool(
+        "camera_capture",
+        "Take a photo with a camera of this computer and look at it: the default camera, or one named from camera_list. Use it when the person asks you to look through the camera or to take a photo; the camera's light shows while it works."
+    ): CameraCaptureInput => CameraCaptureResult by capture_camera;
+    /// Take and prepare the photo.
+    ///
+    /// # Errors
+    /// Refuses an empty camera name; reports an unsupported desktop, an
+    /// unknown or ambiguous camera, a camera in use or refused by the system's
+    /// privacy settings, a missing helper program, cancellation, the deadline
+    /// and limits.
+    check(arguments) {
+        if arguments.camera.as_deref().is_some_and(|camera| camera.trim().is_empty()) {
+            return Err(ToolError::InvalidInput(
+                "Name a camera from camera_list, or omit camera for the default one.".into(),
+            ));
+        }
+    }
 }
 
 desktop_tool! {
@@ -570,6 +632,15 @@ mod tests {
             )
             .await;
         assert!(matches!(loud, Err(ToolError::InvalidInput(_))));
+        let unnamed = CameraCaptureTool::new(Arc::clone(&backend))
+            .call(
+                CameraCaptureInput {
+                    camera: Some(" ".into()),
+                },
+                &cancel,
+            )
+            .await;
+        assert!(matches!(unnamed, Err(ToolError::InvalidInput(_))));
         let unsupported = ClipboardReadTool::new(backend)
             .call(ClipboardReadInput {}, &cancel)
             .await;
@@ -592,6 +663,8 @@ mod tests {
     fn definitions_name_the_tools_in_order() {
         let names: Vec<String> = [
             ScreenCaptureTool::definition(),
+            CameraListTool::definition(),
+            CameraCaptureTool::definition(),
             ClipboardReadTool::definition(),
             ClipboardWriteTool::definition(),
             ClipboardPasteTool::definition(),

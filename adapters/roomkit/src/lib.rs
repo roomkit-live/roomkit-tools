@@ -31,12 +31,12 @@ use roomkit_tools_computer_use::ComputerListWindowsTool;
 #[cfg(feature = "desktop")]
 mod desktop;
 #[cfg(feature = "desktop")]
-pub use desktop::ScreenCapture;
+pub use desktop::{CameraCapture, ScreenCapture};
 #[cfg(feature = "desktop")]
 use roomkit_tools_desktop::{
-    ActiveWindowTool, AppListTool, AppOpenTool, AudioVolumeTool, ClipboardPasteTool,
-    ClipboardReadTool, ClipboardWriteTool, MediaControlTool, SelectedTextTool, TimerCancelTool,
-    TimerListTool, TimerStartTool,
+    ActiveWindowTool, AppListTool, AppOpenTool, AudioVolumeTool, CameraListTool,
+    ClipboardPasteTool, ClipboardReadTool, ClipboardWriteTool, MediaControlTool, SelectedTextTool,
+    TimerCancelTool, TimerListTool, TimerStartTool,
 };
 mod ask;
 mod bridge;
@@ -136,6 +136,11 @@ adapter!(
     ComputerListWindows, ComputerListWindowsTool, call, "computer_list_windows"
 );
 
+#[cfg(feature = "desktop")]
+adapter!(
+    /// List the cameras a photo can be taken with.
+    CameraList, CameraListTool, call, "camera_list"
+);
 #[cfg(feature = "desktop")]
 adapter!(
     /// Read the text the person copied.

@@ -8,7 +8,8 @@ use roomkit_tools_core::{Output, ToolError, append_facts};
 use tokio_util::sync::CancellationToken;
 
 use crate::apps::{self, App, Launch};
-use crate::capture::{self, MAX_CAPTURE_BYTES};
+use crate::camera::{self, Picture};
+use crate::capture::{self, Encoding, MAX_CAPTURE_BYTES};
 use crate::helper::{self, Ran};
 use crate::linux::Board;
 use crate::macos::{Selected, Selection};
@@ -16,7 +17,8 @@ use crate::platform::Platform;
 use crate::timer::{self, Timers};
 use crate::{
     ActiveWindowInput, ActiveWindowResult, AppListInput, AppListResult, AppOpenInput,
-    AppOpenResult, AudioVolumeInput, AudioVolumeResult, ClipboardPasteInput, ClipboardPasteResult,
+    AppOpenResult, AudioVolumeInput, AudioVolumeResult, CameraCaptureInput, CameraCaptureResult,
+    CameraListInput, CameraListResult, ClipboardPasteInput, ClipboardPasteResult,
     ClipboardReadInput, ClipboardReadResult, ClipboardWriteInput, ClipboardWriteResult,
     DesktopBackend, DesktopFuture, DesktopLimits, MediaAction, MediaControlInput,
     MediaControlResult, ScreenCaptureInput, ScreenCaptureResult, ScreenCaptureTarget,
@@ -124,7 +126,7 @@ fn session_for(tool: &str) -> Result<Session, ToolError> {
 /// target and the environment: everything on macOS, Windows and X11; all but
 /// `active_window` under Wayland, where `clipboard_paste` and `screen_capture`
 /// go through the desktop portals on GNOME and KDE Plasma, which ask the
-/// person; without a graphical session, only `audio_volume` and
+/// person; without a graphical session, only the cameras, `audio_volume` and
 /// `media_control`. A tool it does not serve reports an unsupported resource
 /// naming the platform, before any program runs.
 ///
@@ -132,9 +134,15 @@ fn session_for(tool: &str) -> Result<Session, ToolError> {
 /// `pbcopy`, `pbpaste`, `osascript`, `screencapture` and `open` on macOS;
 /// `xclip`, `xdotool`, `xprop` and `maim` or `import` on X11; `wl-copy`,
 /// `wl-paste`, `wtype` and `grim` on Wayland; `gtk-launch` or `gio`,
-/// `xdg-open`, `wpctl` or `pactl`, `playerctl` and `notify-send` on Linux. A
-/// missing program is reported by name with the package that provides it. On
-/// Windows they call Win32, and `PowerShell` lists the Start menu.
+/// `xdg-open`, `wpctl` or `pactl`, `playerctl`, `notify-send` and `ffmpeg` on
+/// Linux. A missing program is reported by name with the package that
+/// provides it. On Windows they call Win32, and `PowerShell` lists the Start
+/// menu.
+///
+/// The cameras go through `AVFoundation` on macOS and `WinRT` on Windows; Linux
+/// lists its video devices and takes the photo with `ffmpeg`. The first photo
+/// asks the person to allow the camera where the system does (macOS, and
+/// Windows' privacy settings).
 ///
 /// A timer runs in the system's Clock application on macOS when the host
 /// names the person's shortcut that starts one
@@ -355,7 +363,7 @@ impl DesktopBackend for LocalDesktop {
                     source,
                 })?;
                 drop(folder);
-                capture::prepare(&bytes, &limits)
+                capture::prepare(&bytes, Encoding::Png, &limits)
             })
             .await??;
             check(cancel, deadline)?;
@@ -389,6 +397,89 @@ impl DesktopBackend for LocalDesktop {
                     target,
                     application: shot.application,
                     title: shot.title,
+                    original_width: prepared.original_width,
+                    original_height: prepared.original_height,
+                    width: prepared.width,
+                    height: prepared.height,
+                    resized: prepared.resized,
+                    image: prepared.image,
+                },
+                text,
+            ))
+        })
+    }
+
+    fn list_cameras<'a>(
+        &'a self,
+        _arguments: CameraListInput,
+        cancel: &'a CancellationToken,
+    ) -> DesktopFuture<'a, CameraListResult> {
+        Box::pin(async move {
+            let platform = platform_for("camera_list")?;
+            let cameras = camera::list(platform, self.deadline(), cancel).await?;
+            let mut text = String::new();
+            for found in &cameras {
+                // Two cameras of one name are told apart by their ids.
+                let shared = cameras
+                    .iter()
+                    .filter(|other| other.name == found.name)
+                    .count()
+                    > 1;
+                text.push_str(&found.name);
+                if shared {
+                    text.push_str(" [id ");
+                    text.push_str(&found.id);
+                    text.push(']');
+                }
+                if found.default {
+                    text.push_str(" (default)");
+                }
+                text.push('\n');
+            }
+            if cameras.is_empty() {
+                text.push_str("No camera is connected to this computer.\n");
+            }
+            Ok(Output::new(CameraListResult { cameras }, text))
+        })
+    }
+
+    fn capture_camera<'a>(
+        &'a self,
+        arguments: CameraCaptureInput,
+        cancel: &'a CancellationToken,
+    ) -> DesktopFuture<'a, CameraCaptureResult> {
+        Box::pin(async move {
+            let platform = platform_for("camera_capture")?;
+            let deadline = self.deadline();
+            let photo =
+                camera::photo(platform, arguments.camera.as_deref(), deadline, cancel).await?;
+            check(cancel, deadline)?;
+            let limits = self.limits;
+            let picture = photo.picture;
+            let prepared = blocking(move || match picture {
+                Picture::Encoded(bytes) => capture::prepare(&bytes, Encoding::Jpeg, &limits),
+                Picture::Pixels(pixels) => {
+                    capture::prepare_pixels(&pixels, Encoding::Jpeg, &limits)
+                }
+            })
+            .await??;
+            check(cancel, deadline)?;
+            let mut text = format!(
+                "Took a photo with {}, {}x{} pixels.\n",
+                photo.camera, prepared.width, prepared.height
+            );
+            append_facts(
+                &mut text,
+                [(
+                    "resized_from",
+                    prepared.resized.then(|| {
+                        format!("{}x{}", prepared.original_width, prepared.original_height)
+                    }),
+                )],
+            );
+            Ok(Output::new(
+                CameraCaptureResult {
+                    camera: photo.camera,
                     original_width: prepared.original_width,
                     original_height: prepared.original_height,
                     width: prepared.width,

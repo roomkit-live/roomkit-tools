@@ -45,6 +45,57 @@ pub struct ScreenCaptureResult {
     pub image: ImagePayload,
 }
 
+/// List the cameras.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CameraListInput {}
+
+/// A camera of this computer.
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+pub struct CameraInfo {
+    /// The camera's name as the system shows it, which `camera_capture` accepts.
+    pub name: String,
+    /// The system's identifier of the camera, which `camera_capture` also
+    /// accepts, for two cameras of the same name.
+    pub id: String,
+    /// Whether `camera_capture` takes the photo with this camera when none is named.
+    pub default: bool,
+}
+
+/// The cameras of this computer.
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+pub struct CameraListResult {
+    /// The cameras, the default one first.
+    pub cameras: Vec<CameraInfo>,
+}
+
+/// Take a photo with a camera.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CameraCaptureInput {
+    /// The camera, by its name or id from `camera_list`; omit it for the default camera.
+    pub camera: Option<String>,
+}
+
+/// A prepared photo and the camera that took it.
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+pub struct CameraCaptureResult {
+    /// Name of the camera that took the photo.
+    pub camera: String,
+    /// Photo width in pixels, before preparation.
+    pub original_width: u32,
+    /// Photo height in pixels, before preparation.
+    pub original_height: u32,
+    /// Prepared image width.
+    pub width: u32,
+    /// Prepared image height.
+    pub height: u32,
+    /// Whether the photo was reduced to fit the host's maximum edge or byte budget.
+    pub resized: bool,
+    /// Complete JPEG of the photo, without its metadata, for a vision-capable model.
+    pub image: ImagePayload,
+}
+
 /// Read the text on the clipboard.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -286,10 +337,11 @@ pub struct TimerCancelResult {
 pub struct DesktopLimits {
     /// Maximum clipboard text bytes, read or written (default 100,000).
     pub max_text_bytes: usize,
-    /// Maximum width or height of a prepared capture (default 1,568); no upscaling.
+    /// Maximum width or height of a prepared capture or photo (default 1,568);
+    /// no upscaling.
     pub max_edge: usize,
-    /// Maximum encoded PNG bytes of a capture (default 4 MiB). A capture over it
-    /// is made again with an edge three quarters as long until it fits.
+    /// Maximum encoded bytes of a capture or photo (default 4 MiB). An image
+    /// over it is made again with an edge three quarters as long until it fits.
     pub max_image_bytes: usize,
     /// Deadline of each call, helper programs included (default 10 seconds).
     pub timeout_ms: usize,

@@ -9,6 +9,8 @@ from ..desktop import (
     AppListTool,
     AppOpenTool,
     AudioVolumeTool,
+    CameraCaptureTool,
+    CameraListTool,
     ClipboardPasteTool,
     ClipboardReadTool,
     ClipboardWriteTool,
@@ -22,6 +24,21 @@ from ..desktop import (
 from ._adapter import _mapped, _structured, _ToolAdapter
 
 
+def _with_image(result: dict[str, Any]) -> list[Any]:
+    """The text a model reads and the image part it sees, from a result whose
+    data carries the image, which the structured content leaves out."""
+    from roomkit.providers.ai import AIImagePart, AITextPart
+
+    image = result["data"]["image"]
+    result["data"]["image"] = None
+    text = _structured(result)
+    mime = image["mime_type"]
+    return [
+        AITextPart(text=text),
+        AIImagePart(url=f"data:{mime};base64,{image['base64']}", mime_type=mime),
+    ]
+
+
 class ScreenCapture(_ToolAdapter[ScreenCaptureTool]):
     """Look at the person's screen; the pixels go to a vision model as an image part."""
 
@@ -29,19 +46,29 @@ class ScreenCapture(_ToolAdapter[ScreenCaptureTool]):
 
     async def handler(self, name: str, arguments: dict[str, Any]) -> str | list[Any]:
         from roomkit.core.exceptions import UnservedToolCallError
-        from roomkit.providers.ai import AIImagePart, AITextPart
 
         if name != "screen_capture":
             raise UnservedToolCallError(name)
-        result = await _mapped(self._call(arguments))
-        image = result["data"]["image"]
-        result["data"]["image"] = None
-        text = _structured(result)
-        mime = image["mime_type"]
-        return [
-            AITextPart(text=text),
-            AIImagePart(url=f"data:{mime};base64,{image['base64']}", mime_type=mime),
-        ]
+        return _with_image(await _mapped(self._call(arguments)))
+
+
+class CameraList(_ToolAdapter[CameraListTool]):
+    """List the cameras a photo can be taken with."""
+
+    _tool_type = CameraListTool
+
+
+class CameraCapture(_ToolAdapter[CameraCaptureTool]):
+    """Take a photo with a camera; it goes to a vision model as an image part."""
+
+    _tool_type = CameraCaptureTool
+
+    async def handler(self, name: str, arguments: dict[str, Any]) -> str | list[Any]:
+        from roomkit.core.exceptions import UnservedToolCallError
+
+        if name != "camera_capture":
+            raise UnservedToolCallError(name)
+        return _with_image(await _mapped(self._call(arguments)))
 
 
 class ClipboardRead(_ToolAdapter[ClipboardReadTool]):

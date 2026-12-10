@@ -234,6 +234,7 @@ pub(crate) fn missing_helper(program: &str) -> String {
         "notify-send" => Some("libnotify-bin (libnotify on Fedora and Arch)"),
         "wpctl" => Some("wireplumber"),
         "pactl" => Some("pulseaudio-utils (libpulse on Fedora and Arch)"),
+        "ffmpeg" => Some("ffmpeg"),
         _ => None,
     };
     match package {

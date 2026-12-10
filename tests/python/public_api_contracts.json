@@ -35,6 +35,16 @@
    "input": "AudioVolumeInput",
    "output": "AudioVolumeResult"
   },
+  "camera_capture": {
+   "class": "roomkit_tools.CameraCaptureTool",
+   "input": "CameraCaptureInput",
+   "output": "CameraCaptureResult"
+  },
+  "camera_list": {
+   "class": "roomkit_tools.CameraListTool",
+   "input": "CameraListInput",
+   "output": "CameraListResult"
+  },
   "cancel_task": {
    "class": "roomkit_tools.CancelTaskTool",
    "input": "CancelTaskInput",
@@ -378,6 +388,37 @@
    "fields": [
     "level",
     "muted"
+   ]
+  },
+  "CameraCaptureInput": {
+   "fields": [
+    "camera"
+   ]
+  },
+  "CameraCaptureResult": {
+   "fields": [
+    "camera",
+    "height",
+    "image",
+    "original_height",
+    "original_width",
+    "resized",
+    "width"
+   ]
+  },
+  "CameraInfo": {
+   "fields": [
+    "default",
+    "id",
+    "name"
+   ]
+  },
+  "CameraListInput": {
+   "fields": []
+  },
+  "CameraListResult": {
+   "fields": [
+    "cameras"
    ]
   },
   "CancelResult": {

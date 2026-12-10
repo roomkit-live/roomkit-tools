@@ -1,8 +1,8 @@
 {
  "rustdoc": "1.99.1 (58cf8f9c3 2026-10-13)",
  "counts": {
-  "items": 55,
-  "methods": 52,
+  "items": 57,
+  "methods": 54,
   "associated_constants": 0,
   "trait_methods": 0,
   "fields": 0,
@@ -108,6 +108,62 @@
        {
         "name": "tool",
         "type": "AudioVolumeTool"
+       }
+      ],
+      "returns": "Self",
+      "where": null
+     }
+    ],
+    "constants": [],
+    "impls": [
+     "Clone",
+     "Debug",
+     "Tool"
+    ],
+    "fields": []
+   },
+   {
+    "path": "roomkit_tools_roomkit::CameraCapture",
+    "kind": "struct",
+    "decl": "pub struct CameraCapture { }",
+    "non_exhaustive": false,
+    "methods": [
+     {
+      "name": "new",
+      "async": false,
+      "receiver": null,
+      "params": [
+       {
+        "name": "tool",
+        "type": "CameraCaptureTool"
+       }
+      ],
+      "returns": "Self",
+      "where": null
+     }
+    ],
+    "constants": [],
+    "impls": [
+     "Clone",
+     "Debug",
+     "Tool"
+    ],
+    "fields": []
+   },
+   {
+    "path": "roomkit_tools_roomkit::CameraList",
+    "kind": "struct",
+    "decl": "pub struct CameraList { }",
+    "non_exhaustive": false,
+    "methods": [
+     {
+      "name": "new",
+      "async": false,
+      "receiver": null,
+      "params": [
+       {
+        "name": "tool",
+        "type": "CameraListTool"
        }
       ],
       "returns": "Self",

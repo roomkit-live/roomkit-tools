@@ -83,6 +83,28 @@
     "definition": ["classmethod"],
     "is_available": ["def"]
   },
+  "roomkit_tools.CameraCapture": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
+  "roomkit_tools.CameraCaptureTool": {
+    "__init__": ["def", "backend"],
+    "call": ["async def", "arguments"],
+    "definition": ["classmethod"],
+    "is_available": ["def"]
+  },
+  "roomkit_tools.CameraList": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
+  "roomkit_tools.CameraListTool": {
+    "__init__": ["def", "backend"],
+    "call": ["async def", "arguments"],
+    "definition": ["classmethod"],
+    "is_available": ["def"]
+  },
   "roomkit_tools.CancelTask": {
     "__init__": ["def", "tool"],
     "definition": ["property"],
@@ -216,10 +238,12 @@
     "active_window": ["async def", "arguments"],
     "audio_volume": ["async def", "arguments"],
     "cancel_timer": ["async def", "arguments"],
+    "capture_camera": ["async def", "arguments"],
     "capture_screen": ["async def", "arguments"],
     "control_media": ["async def", "arguments"],
     "is_available": ["def"],
     "list_applications": ["async def", "arguments"],
+    "list_cameras": ["async def", "arguments"],
     "list_timers": ["async def", "arguments"],
     "open_application": ["async def", "arguments"],
     "paste": ["async def", "arguments"],
@@ -363,10 +387,12 @@
     "active_window": ["async def", "arguments"],
     "audio_volume": ["async def", "arguments"],
     "cancel_timer": ["async def", "arguments"],
+    "capture_camera": ["async def", "arguments"],
     "capture_screen": ["async def", "arguments"],
     "control_media": ["async def", "arguments"],
     "is_available": ["def"],
     "list_applications": ["async def", "arguments"],
+    "list_cameras": ["async def", "arguments"],
     "list_timers": ["async def", "arguments"],
     "open_application": ["async def", "arguments"],
     "paste": ["async def", "arguments"],

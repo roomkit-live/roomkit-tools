@@ -6,6 +6,20 @@ part of an existing published preview.
 
 ## Unreleased
 
+- Desktop: `camera_list` lists the cameras, the default one first, without
+  turning one on; `camera_capture` takes a photo with the default camera or
+  one named (by id, name, or a part of a name only one camera has) and gives
+  it to a vision-capable model as a JPEG, upright and without metadata, within
+  `max_edge` and `max_image_bytes`. The camera runs one to three seconds for
+  its exposure, then stops. macOS through AVFoundation, a frame of the
+  camera's video once its exposure settled, without the host's main thread,
+  asking the person for the camera at the first photo and waiting for the
+  answer until the deadline;
+  Windows through `WinRT`'s `MediaCapture`; Linux lists
+  `/sys/class/video4linux` and takes the photo with `ffmpeg`, also without a
+  display. Refused by the system's privacy settings, a photo is an
+  `AccessRefusedError` naming the setting. RoomKit adapters `CameraList` and
+  `CameraCapture` (a text part and an image part), in Python and Rust.
 - `OpenAISearch`: OpenAI running more tool calls than `max_tool_calls` asks
   (a failed call it tried again, a page it opened) no longer throws the answer
   away as a limit exceeded: those calls are done and billed, so the answer is

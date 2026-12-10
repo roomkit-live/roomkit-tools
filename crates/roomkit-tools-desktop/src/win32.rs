@@ -1,5 +1,6 @@
 //! Windows through Win32 and `WinRT`: the clipboard, keystrokes, the window the
-//! person works in, captures, the sound, the selection and notifications.
+//! person works in, captures, the cameras, the sound, the selection and
+//! notifications.
 //!
 //! This is the desktop crate's only unsafe code: Win32 has no safe interface.
 //! Each unsafe block calls Win32 with arguments built just before it, and
@@ -12,10 +13,18 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use roomkit_tools_core::ToolError;
+use tokio_util::sync::CancellationToken;
 use windows::Data::Xml::Dom::XmlDocument;
+use windows::Devices::Enumeration::{DeviceClass, DeviceInformation};
+use windows::Foundation::{AsyncStatus, IAsyncAction, IAsyncOperation};
+use windows::Media::Capture::{
+    MediaCapture, MediaCaptureInitializationSettings, StreamingCaptureMode,
+};
+use windows::Media::MediaProperties::ImageEncodingProperties;
+use windows::Storage::Streams::{DataReader, InMemoryRandomAccessStream};
 use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
 use windows::Win32::Foundation::{
-    CloseHandle, GlobalFree, HANDLE, HGLOBAL, HWND, RECT, RPC_E_CHANGED_MODE,
+    CloseHandle, E_ACCESSDENIED, GlobalFree, HANDLE, HGLOBAL, HWND, RECT, RPC_E_CHANGED_MODE,
 };
 use windows::Win32::Graphics::Dwm::{
     DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute,
@@ -64,8 +73,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
     IsIconic, IsWindowVisible, PW_RENDERFULLCONTENT, SM_CXSCREEN, SM_CYSCREEN, SW_SHOWNORMAL,
     WS_EX_TOOLWINDOW,
 };
-use windows::core::{HSTRING, PCWSTR, PWSTR};
+use windows::core::{HRESULT, HSTRING, PCWSTR, PWSTR, RuntimeType};
 
+use crate::CameraInfo;
+use crate::camera::MAX_CAMERAS;
+use crate::capture::MAX_CAPTURE_BYTES;
 use crate::local::Shot;
 use crate::macos::{Selected, Selection};
 use crate::types::{MediaAction, ScreenCaptureTarget};
@@ -83,6 +95,15 @@ const MAX_WINDOWS: usize = 512;
 /// cannot show one.
 const NOTIFIER: &str =
     r"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe";
+
+/// How long a camera runs before its photo, for its exposure to settle: the
+/// first frames of most cameras are dark.
+const CAMERA_WARM_UP: Duration = Duration::from_secs(1);
+/// How often a wait on the camera looks at the cancellation token and the deadline.
+const CAMERA_TICK: Duration = Duration::from_millis(20);
+/// Media Foundation's answer when another application holds the camera.
+const MF_E_HW_MFT_FAILED_START_STREAMING: HRESULT = HRESULT(0xC00D_3704_u32.cast_signed());
+const CAMERA_PERMISSION: &str = "Windows does not let desktop applications use the camera. Turn on Settings > Privacy & security > Camera > Let desktop apps access your camera, then try again.";
 
 fn failed(operation: &'static str, error: windows::core::Error) -> ToolError {
     ToolError::Io {
@@ -949,6 +970,176 @@ pub(crate) fn notify(title: &str, message: &str) -> Result<(), ToolError> {
             .Show(&ToastNotification::CreateToastNotification(&toast)?)
     };
     shown().map_err(|error| failed("show the notification", error))
+}
+
+/// The cameras Windows enables, in its order: the first is the default one.
+pub(crate) fn cameras() -> Result<Vec<CameraInfo>, ToolError> {
+    let _com = Com::enter(COINIT_MULTITHREADED)?;
+    let listed = || -> windows::core::Result<Vec<CameraInfo>> {
+        let found =
+            DeviceInformation::FindAllAsyncDeviceClass(DeviceClass::VideoCapture)?.join()?;
+        let mut cameras = Vec::new();
+        for device in &found {
+            if cameras.len() == MAX_CAMERAS {
+                break;
+            }
+            if !device.IsEnabled()? {
+                continue;
+            }
+            cameras.push(CameraInfo {
+                name: device.Name()?.to_string_lossy(),
+                id: device.Id()?.to_string_lossy(),
+                default: cameras.is_empty(),
+            });
+        }
+        Ok(cameras)
+    };
+    listed().map_err(|error| failed("list the cameras", error))
+}
+
+/// A JPEG photo from the camera whose device id is `id`, after it ran for a
+/// second.
+pub(crate) fn camera_photo(
+    id: &str,
+    deadline: Instant,
+    cancel: &CancellationToken,
+) -> Result<Vec<u8>, ToolError> {
+    let _com = Com::enter(COINIT_MULTITHREADED)?;
+    let settings = MediaCaptureInitializationSettings::new()
+        .and_then(|settings| {
+            settings.SetVideoDeviceId(&HSTRING::from(id))?;
+            settings.SetStreamingCaptureMode(StreamingCaptureMode::Video)?;
+            Ok(settings)
+        })
+        .map_err(|error| failed("prepare the camera", error))?;
+    let capture = MediaCapture::new().map_err(|error| failed("prepare the camera", error))?;
+    let opened = capture
+        .InitializeWithSettingsAsync(&settings)
+        .map_err(|error| camera_refused(&error))?;
+    finish(&opened, deadline, cancel, |error| camera_refused(&error))?;
+    let photo = (|| {
+        let warm = Instant::now() + CAMERA_WARM_UP;
+        while Instant::now() < warm.min(deadline) {
+            stop_if_asked(deadline, cancel)?;
+            std::thread::sleep(CAMERA_TICK);
+        }
+        let stream =
+            InMemoryRandomAccessStream::new().map_err(|error| failed("take the photo", error))?;
+        let jpeg = ImageEncodingProperties::CreateJpeg()
+            .map_err(|error| failed("take the photo", error))?;
+        let taken = capture
+            .CapturePhotoToStreamAsync(&jpeg, &stream)
+            .map_err(|error| camera_refused(&error))?;
+        finish(&taken, deadline, cancel, |error| camera_refused(&error))?;
+        let size = stream
+            .Size()
+            .map_err(|error| failed("read the photo", error))?;
+        let length = u32::try_from(size)
+            .ok()
+            .filter(|length| (*length as usize) <= MAX_CAPTURE_BYTES)
+            .ok_or_else(|| ToolError::LimitExceeded("the photo is too large".into()))?;
+        let reader = stream
+            .GetInputStreamAt(0)
+            .and_then(|input| DataReader::CreateDataReader(&input))
+            .map_err(|error| failed("read the photo", error))?;
+        let loading = reader
+            .LoadAsync(length)
+            .map_err(|error| failed("read the photo", error))?;
+        let loaded = finish(&loading, deadline, cancel, |error| {
+            failed("read the photo", error)
+        })?;
+        let mut bytes = vec![0; loaded as usize];
+        reader
+            .ReadBytes(&mut bytes)
+            .map_err(|error| failed("read the photo", error))?;
+        Ok(bytes)
+    })();
+    // The camera's light goes off whatever happened.
+    drop(capture.Close());
+    photo
+}
+
+/// Windows' refusal of the camera: its privacy settings, another
+/// application holding it, or another reason in Windows' words.
+fn camera_refused(error: &windows::core::Error) -> ToolError {
+    if error.code() == E_ACCESSDENIED {
+        ToolError::AccessRefused(CAMERA_PERMISSION.into())
+    } else if error.code() == MF_E_HW_MFT_FAILED_START_STREAMING {
+        ToolError::UnsupportedResource(
+            "The camera is in use by another application; close it and try again.".into(),
+        )
+    } else {
+        ToolError::UnsupportedResource(format!(
+            "Windows could not use the camera: {}",
+            error.message()
+        ))
+    }
+}
+
+/// A `WinRT` operation the camera waits for.
+trait Pending {
+    type Output;
+    fn status(&self) -> windows::core::Result<AsyncStatus>;
+    fn results(&self) -> windows::core::Result<Self::Output>;
+    fn stop(&self) -> windows::core::Result<()>;
+}
+
+impl Pending for IAsyncAction {
+    type Output = ();
+    fn status(&self) -> windows::core::Result<AsyncStatus> {
+        self.Status()
+    }
+    fn results(&self) -> windows::core::Result<()> {
+        self.GetResults()
+    }
+    fn stop(&self) -> windows::core::Result<()> {
+        self.Cancel()
+    }
+}
+
+impl<T: RuntimeType + 'static> Pending for IAsyncOperation<T> {
+    type Output = T;
+    fn status(&self) -> windows::core::Result<AsyncStatus> {
+        self.Status()
+    }
+    fn results(&self) -> windows::core::Result<T> {
+        self.GetResults()
+    }
+    fn stop(&self) -> windows::core::Result<()> {
+        self.Cancel()
+    }
+}
+
+/// The result of `pending` when it ends, or the cancellation or the deadline
+/// first, which cancel it.
+fn finish<P: Pending>(
+    pending: &P,
+    deadline: Instant,
+    cancel: &CancellationToken,
+    refused: impl Fn(windows::core::Error) -> ToolError,
+) -> Result<P::Output, ToolError> {
+    loop {
+        if pending.status().map_err(&refused)? != AsyncStatus::Started {
+            return pending.results().map_err(refused);
+        }
+        if let Err(stopped) = stop_if_asked(deadline, cancel) {
+            drop(pending.stop());
+            return Err(stopped);
+        }
+        std::thread::sleep(CAMERA_TICK);
+    }
+}
+
+fn stop_if_asked(deadline: Instant, cancel: &CancellationToken) -> Result<(), ToolError> {
+    if cancel.is_cancelled() {
+        Err(ToolError::Cancelled)
+    } else if Instant::now() >= deadline {
+        Err(ToolError::LimitExceeded(
+            "the camera did not deliver a photo before the deadline".into(),
+        ))
+    } else {
+        Ok(())
+    }
 }
 
 #[cfg(test)]

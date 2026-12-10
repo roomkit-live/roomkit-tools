@@ -21,6 +21,8 @@ from roomkit_tools import (
     AppListTool,
     AppOpenTool,
     AudioVolumeTool,
+    CameraCaptureTool,
+    CameraListTool,
     ClipboardPasteTool,
     ClipboardReadTool,
     ClipboardWriteTool,
@@ -267,6 +269,8 @@ class LocalDesktopTest(unittest.IsolatedAsyncioTestCase):
     def test_definitions_name_the_tools_and_their_arguments(self) -> None:
         tools = {
             ScreenCaptureTool: ("screen_capture", {"target"}),
+            CameraListTool: ("camera_list", set()),
+            CameraCaptureTool: ("camera_capture", {"camera"}),
             ClipboardReadTool: ("clipboard_read", set()),
             ClipboardWriteTool: ("clipboard_write", {"text"}),
             ClipboardPasteTool: ("clipboard_paste", {"text"}),
@@ -629,6 +633,8 @@ class LocalDesktopTest(unittest.IsolatedAsyncioTestCase):
         desktop = LocalDesktop()
         tools = [
             ScreenCaptureTool,
+            CameraListTool,
+            CameraCaptureTool,
             ClipboardReadTool,
             ClipboardWriteTool,
             ClipboardPasteTool,
@@ -660,6 +666,9 @@ class LocalDesktopTest(unittest.IsolatedAsyncioTestCase):
         os.environ.pop("DISPLAY")
         self.assertTrue(desktop.is_available())
         self.assertTrue(AudioVolumeTool(desktop).is_available())
+        # The cameras are video devices, opened without a display.
+        self.assertTrue(CameraListTool(desktop).is_available())
+        self.assertTrue(CameraCaptureTool(desktop).is_available())
         self.assertFalse(ClipboardReadTool(desktop).is_available())
         with self.assertRaises(UnsupportedResourceError) as raised:
             await ClipboardReadTool(desktop).call({})
@@ -712,6 +721,8 @@ class WindowsDesktopTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(desktop.is_available())
         for name in (
             "screen_capture",
+            "camera_list",
+            "camera_capture",
             "clipboard_paste",
             "active_window",
             "selected_text",
@@ -745,6 +756,13 @@ class BackendTest(unittest.IsolatedAsyncioTestCase):
             await ClipboardPasteTool(backend).call({"text": ""})
         with self.assertRaises(InvalidInputError):
             await AudioVolumeTool(backend).call({"level": 200})
+        with self.assertRaises(UnsupportedResourceError):
+            await CameraListTool(backend).call({})
+        with self.assertRaises(UnsupportedResourceError):
+            await CameraCaptureTool(backend).call({})
+        with self.assertRaises(InvalidInputError) as raised:
+            await CameraCaptureTool(backend).call({"camera": " "})
+        self.assertIn("camera_list", str(raised.exception))
 
     def test_a_backend_names_the_tools_it_serves(self) -> None:
         class ClipboardOnly(DesktopBackend):

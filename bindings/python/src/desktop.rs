@@ -1,10 +1,10 @@
 //! Python bindings for the host's own desktop and the desktop assistance tools.
 use pyo3::prelude::*;
 use roomkit_tools_desktop::{
-    ActiveWindowTool, AppListTool, AppOpenTool, AudioVolumeTool, ClipboardPasteTool,
-    ClipboardReadTool, ClipboardWriteTool, DesktopBackend, DesktopLimits, LocalDesktop,
-    MediaControlTool, ScreenCaptureTool, SelectedTextTool, TimerCancelTool, TimerListTool,
-    TimerStartTool,
+    ActiveWindowTool, AppListTool, AppOpenTool, AudioVolumeTool, CameraCaptureTool, CameraListTool,
+    ClipboardPasteTool, ClipboardReadTool, ClipboardWriteTool, DesktopBackend, DesktopLimits,
+    LocalDesktop, MediaControlTool, ScreenCaptureTool, SelectedTextTool, TimerCancelTool,
+    TimerListTool, TimerStartTool,
 };
 use std::sync::Arc;
 
@@ -48,6 +48,8 @@ impl PythonLocalDesktop {
     fn definition_json(name: &str) -> PyResult<String> {
         let definition = match name {
             "screen_capture" => ScreenCaptureTool::definition(),
+            "camera_list" => CameraListTool::definition(),
+            "camera_capture" => CameraCaptureTool::definition(),
             "clipboard_read" => ClipboardReadTool::definition(),
             "clipboard_write" => ClipboardWriteTool::definition(),
             "clipboard_paste" => ClipboardPasteTool::definition(),
@@ -90,6 +92,8 @@ impl PythonLocalDesktop {
             }
             match name.as_str() {
                 "screen_capture" => serve!(ScreenCaptureTool),
+                "camera_list" => serve!(CameraListTool),
+                "camera_capture" => serve!(CameraCaptureTool),
                 "clipboard_read" => serve!(ClipboardReadTool),
                 "clipboard_write" => serve!(ClipboardWriteTool),
                 "clipboard_paste" => serve!(ClipboardPasteTool),

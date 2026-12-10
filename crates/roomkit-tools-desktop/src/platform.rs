@@ -8,9 +8,15 @@ use roomkit_tools_core::ToolError;
 use crate::DESKTOP_TOOLS;
 use crate::local::Session;
 
-/// Tools that need no graphical session: the sound goes through the user's
-/// audio server and the media keys through its session bus.
-const WITHOUT_DISPLAY: [&str; 2] = ["audio_volume", "media_control"];
+/// Tools that need no graphical session: the cameras are the system's video
+/// devices, the sound goes through the user's audio server and the media keys
+/// through its session bus. In the order of `DESKTOP_TOOLS`.
+const WITHOUT_DISPLAY: [&str; 4] = [
+    "camera_list",
+    "camera_capture",
+    "audio_volume",
+    "media_control",
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Platform {
@@ -167,6 +173,8 @@ mod tests {
         // Through the portals, which ask the person.
         assert!(gnome.contains(&"clipboard_paste") && gnome.contains(&"screen_capture"));
         assert!(!gnome.contains(&"active_window"));
+        // The cameras are video devices, read without the compositor.
+        assert!(gnome.contains(&"camera_capture") && gnome.contains(&"camera_list"));
         assert_eq!(served(Platform::NoDisplay), WITHOUT_DISPLAY);
         assert!(Platform::NoDisplay.serves_anything());
         assert_eq!(served(Platform::Windows), DESKTOP_TOOLS);

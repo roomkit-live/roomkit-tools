@@ -1,6 +1,6 @@
-"""Simple desktop assistance: look at the screen, use the clipboard and the
-selection, name the window in front, set the volume, press media keys, start a
-timer and open applications.
+"""Simple desktop assistance: look at the screen, take a photo with a camera,
+use the clipboard and the selection, name the window in front, set the volume,
+press media keys, start a timer and open applications.
 
 The person drives; each tool does one action when asked. These tools do not
 filter what they see or copy: the person keeps secrets off the screen and out of
@@ -22,6 +22,8 @@ _UNSUPPORTED = "Unsupported resource: This desktop does not support this action.
 
 _TOOLS = (
     "screen_capture",
+    "camera_list",
+    "camera_capture",
     "clipboard_read",
     "clipboard_write",
     "clipboard_paste",
@@ -57,6 +59,14 @@ class DesktopBackend:
 
     async def capture_screen(self, arguments: dict[str, Any]) -> dict[str, Any]:
         """Capture the frontmost window or the whole main display."""
+        raise _native.UnsupportedResourceError(_UNSUPPORTED)
+
+    async def list_cameras(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        """List the cameras, the default one first."""
+        raise _native.UnsupportedResourceError(_UNSUPPORTED)
+
+    async def capture_camera(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        """Take a photo with the named camera or the default one."""
         raise _native.UnsupportedResourceError(_UNSUPPORTED)
 
     async def read_clipboard(self, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -109,17 +119,20 @@ class DesktopBackend:
 
 
 class LocalDesktop(DesktopBackend):
-    """The host's own desktop, macOS or a Linux X11 or Wayland session.
+    """The host's own desktop: macOS, Windows, or a Linux X11 or Wayland session.
 
-    What it serves depends on the system and the desktop: everything on macOS
-    and X11; all but ``active_window`` on wlroots Wayland compositors; on GNOME
-    and KDE Plasma under Wayland, neither ``clipboard_paste`` nor
-    ``screen_capture`` yet; without a graphical session, only ``audio_volume``
-    and ``media_control``; nothing on Windows yet. A tool it does not serve
-    reports an unsupported resource naming the platform.
+    What it serves depends on the system and the desktop: everything on macOS,
+    Windows and X11; all but ``active_window`` under Wayland, where
+    ``clipboard_paste`` and ``screen_capture`` go through the desktop portals
+    on GNOME and KDE Plasma, which ask the person; without a graphical session,
+    only the cameras, ``audio_volume`` and ``media_control``. A tool it does
+    not serve reports an unsupported resource naming the platform.
 
     Every call runs the system's helper programs with the host's environment;
     a missing one is reported by name with the package that provides it.
+    Windows is driven through Win32. The cameras go through AVFoundation on
+    macOS and WinRT on Windows; Linux takes the photo with ``ffmpeg``. The
+    first photo asks the person to allow the camera where the system does.
     Omitted limits use the Rust defaults.
 
     ``timer_shortcut`` names the person's shortcut that starts a Clock timer on
@@ -166,6 +179,12 @@ class LocalDesktop(DesktopBackend):
 
     async def capture_screen(self, arguments: dict[str, Any]) -> dict[str, Any]:
         return await self._call("screen_capture", arguments)
+
+    async def list_cameras(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        return await self._call("camera_list", arguments)
+
+    async def capture_camera(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        return await self._call("camera_capture", arguments)
 
     async def read_clipboard(self, arguments: dict[str, Any]) -> dict[str, Any]:
         return await self._call("clipboard_read", arguments)
@@ -230,6 +249,29 @@ class ScreenCaptureTool(_DesktopTool):
 
     async def call(self, arguments: dict[str, Any]) -> dict[str, Any]:
         return await self._backend.capture_screen(arguments)
+
+
+class CameraListTool(_DesktopTool):
+    """List the cameras a photo can be taken with."""
+
+    _name = "camera_list"
+
+    async def call(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        return await self._backend.list_cameras(arguments)
+
+
+class CameraCaptureTool(_DesktopTool):
+    """Take a photo with a camera and look at it."""
+
+    _name = "camera_capture"
+
+    async def call(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        camera = arguments.get("camera")
+        if isinstance(camera, str) and not camera.strip():
+            raise _native.InvalidInputError(
+                "Invalid input: Name a camera from camera_list, or omit camera for the default one."
+            )
+        return await self._backend.capture_camera(arguments)
 
 
 class ClipboardReadTool(_DesktopTool):

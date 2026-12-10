@@ -75,11 +75,24 @@ DISTRIBUTIONS = {
                 f"{BASE_UPSTREAM}/rustls-platform-verifier-android-0.2.0-MIT.txt",
             ),
             # The repository's one license file, LICENSE.md, the same at the
-            # commits objc2 0.6.5 (d7d2fa23), objc2-encode 4.1.0 (8d214f54) and
-            # objc2-foundation 0.3.2 (7b1abfd7) are built from (crate VCS metadata).
+            # commits objc2 0.6.5 (d7d2fa23), objc2-encode 4.1.0 and
+            # objc2-exception-helper 0.1.1 (8d214f54), the objc2 framework
+            # crates 0.3.2 (7b1abfd7), block2 0.6.2 (b4167b58) and dispatch2
+            # 0.3.1 (8852b424) are built from (crate VCS metadata).
             "objc2-0.6.5": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
             "objc2-encode-4.1.0": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
+            "objc2-exception-helper-0.1.1": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
+            "objc2-av-foundation-0.3.2": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
+            "objc2-core-audio-0.3.2": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
+            "objc2-core-audio-types-0.3.2": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
+            "objc2-core-foundation-0.3.2": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
+            "objc2-core-graphics-0.3.2": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
+            "objc2-core-media-0.3.2": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
+            "objc2-core-video-0.3.2": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
             "objc2-foundation-0.3.2": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
+            "objc2-io-surface-0.3.2": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
+            "block2-0.6.2": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
+            "dispatch2-0.3.1": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
         },
     ),
     "roomkit-tools-ocr-rusto": Distribution(
