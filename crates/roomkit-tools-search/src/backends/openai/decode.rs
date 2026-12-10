@@ -27,7 +27,8 @@ enum Item {
     WebSearchCall {
         id: String,
         status: String,
-        action: Action,
+        // A call still running when the response stopped may carry no action.
+        action: Option<Action>,
     },
     Message {
         role: String,
@@ -74,6 +75,9 @@ struct Collected {
     answer: String,
     calls: HashSet<String>,
     searches: u64,
+    // Calls OpenAI reported failed, and calls still running when it stopped.
+    failed: u64,
+    unfinished: u64,
     partial: bool,
     refused: bool,
     notices: Vec<String>,
@@ -118,6 +122,7 @@ pub(super) fn response(
     for item in response.output {
         collected.item(item)?;
     }
+    collected.unfinished_calls()?;
     if u64::try_from(collected.calls.len()).map_err(|_| invalid())? > max_calls {
         return Err(ToolError::LimitExceeded(
             "OpenAI exceeded the configured tool-call ceiling".into(),
@@ -203,12 +208,19 @@ impl Collected {
                 if id.is_empty() || !self.calls.insert(id) {
                     return Err(invalid());
                 }
-                if status != "completed" {
-                    return Err(ToolError::UnsupportedResource(
-                        "OpenAI search call did not complete".into(),
-                    ));
+                match status.as_str() {
+                    "completed" => (),
+                    "failed" => {
+                        self.failed += 1;
+                        return Ok(());
+                    }
+                    "in_progress" | "searching" => {
+                        self.unfinished += 1;
+                        return Ok(());
+                    }
+                    _ => return Err(invalid()),
                 }
-                match action {
+                match action.ok_or_else(invalid)? {
                     Action::Search { sources } => {
                         self.searches += 1;
                         for source in sources.unwrap_or_default() {
@@ -242,6 +254,41 @@ impl Collected {
                     }
                 }
             }
+        }
+        Ok(())
+    }
+    // A search the service ran but could not finish is no unsupported
+    // resource: it failed on the service's side, or the response stopped (its
+    // output token limit) while it was still running. With another search
+    // done, the answer stands as a partial one that says so; with none, a
+    // failure is the service's, and a stop before any search stays the limit
+    // it is.
+    fn unfinished_calls(&mut self) -> Result<(), ToolError> {
+        // In a response that completed, a call still running did not finish.
+        if !self.partial {
+            self.failed += std::mem::take(&mut self.unfinished);
+        }
+        if self.failed == 0 && self.unfinished == 0 {
+            return Ok(());
+        }
+        if self.searches == 0 {
+            if self.failed > 0 {
+                return Err(ToolError::Io {
+                    operation: "complete the OpenAI web search",
+                    source: std::io::Error::other("OpenAI reported its web search did not finish"),
+                });
+            }
+            return Ok(());
+        }
+        self.partial = true;
+        if self.failed > 0 {
+            self.notices.push(
+                "An OpenAI search failed; the answer rests on the searches that finished".into(),
+            );
+        }
+        if self.unfinished > 0 {
+            self.notices
+                .push("An OpenAI search was still running when the response stopped".into());
         }
         Ok(())
     }

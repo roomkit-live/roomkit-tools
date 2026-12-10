@@ -6,6 +6,16 @@ part of an existing published preview.
 
 ## Unreleased
 
+- `OpenAISearch`: a search OpenAI could not finish no longer reads as an
+  unsupported resource. A search call OpenAI reports failed, or one still
+  running in a response that completed, is the service's failure
+  (`ToolError::Io`, Python `ToolIOError`: "Unable to complete the OpenAI web
+  search") when no other search finished; with one that did, the answer is
+  returned partial, with a notice. A call still running when the response
+  stopped at its output token limit leaves a partial answer with a notice,
+  or the limit when no search finished. Such a call may come without its
+  action; a call status OpenAI does not document stays a response refused
+  as invalid.
 - Filing tools: `move` (move or rename a file or directory), `copy` (a file,
   or a directory with everything in it, within `max_entries` and
   `max_total_bytes`), `make_directory` (with its missing parents; one already

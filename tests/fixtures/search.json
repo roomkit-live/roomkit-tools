@@ -241,6 +241,22 @@
     "/openai/open-only": {
       "type": "application/json",
       "body": "{\"object\": \"response\", \"status\": \"completed\", \"error\": null, \"output\": [{\"type\": \"web_search_call\", \"id\": \"open\", \"status\": \"completed\", \"action\": {\"type\": \"open_page\", \"url\": \"https://example.com\"}}, {\"type\": \"message\", \"status\": \"completed\", \"role\": \"assistant\", \"content\": [{\"type\": \"output_text\", \"text\": \"Café ☕ costs 5.\", \"annotations\": [{\"type\": \"url_citation\", \"url\": \"https://example.com/guide\", \"title\": \"Guide\", \"start_index\": 0, \"end_index\": 6}]}]}], \"usage\": {\"input_tokens\": 120, \"output_tokens\": 30}}"
+    },
+    "/openai/one-call-failed": {
+      "type": "application/json",
+      "body": "{\"object\": \"response\", \"status\": \"completed\", \"error\": null, \"output\": [{\"type\": \"web_search_call\", \"id\": \"ws1\", \"status\": \"completed\", \"action\": {\"type\": \"search\", \"sources\": [{\"type\": \"url\", \"url\": \"https://example.com/guide\"}]}}, {\"type\": \"web_search_call\", \"id\": \"ws2\", \"status\": \"failed\", \"action\": {\"type\": \"search\", \"sources\": []}}, {\"type\": \"message\", \"status\": \"completed\", \"role\": \"assistant\", \"content\": [{\"type\": \"output_text\", \"text\": \"Café ☕ costs 5.\", \"annotations\": [{\"type\": \"url_citation\", \"url\": \"https://example.com/guide\", \"title\": \"Guide\", \"start_index\": 0, \"end_index\": 6}]}]}], \"usage\": {\"input_tokens\": 120, \"output_tokens\": 30}}"
+    },
+    "/openai/incomplete-while-searching": {
+      "type": "application/json",
+      "body": "{\"object\": \"response\", \"status\": \"incomplete\", \"error\": null, \"output\": [{\"type\": \"web_search_call\", \"id\": \"ws1\", \"status\": \"completed\", \"action\": {\"type\": \"search\", \"sources\": [{\"type\": \"url\", \"url\": \"https://example.com/guide\"}]}}, {\"type\": \"web_search_call\", \"id\": \"ws2\", \"status\": \"searching\"}, {\"type\": \"message\", \"status\": \"incomplete\", \"role\": \"assistant\", \"content\": [{\"type\": \"output_text\", \"text\": \"Café ☕ costs 5.\", \"annotations\": [{\"type\": \"url_citation\", \"url\": \"https://example.com/guide\", \"title\": \"Guide\", \"start_index\": 0, \"end_index\": 6}]}]}], \"incomplete_details\": {\"reason\": \"max_output_tokens\"}, \"usage\": {\"input_tokens\": 120, \"output_tokens\": 30}}"
+    },
+    "/openai/stopped-during-search": {
+      "type": "application/json",
+      "body": "{\"object\": \"response\", \"status\": \"incomplete\", \"error\": null, \"output\": [{\"type\": \"web_search_call\", \"id\": \"ws1\", \"status\": \"in_progress\"}], \"incomplete_details\": {\"reason\": \"max_output_tokens\"}, \"usage\": {\"input_tokens\": 120, \"output_tokens\": 30}}"
+    },
+    "/openai/call-unknown-status": {
+      "type": "application/json",
+      "body": "{\"object\": \"response\", \"status\": \"completed\", \"error\": null, \"output\": [{\"type\": \"web_search_call\", \"id\": \"ws1\", \"status\": \"exploded\", \"action\": {\"type\": \"search\", \"sources\": [{\"type\": \"url\", \"url\": \"https://example.com/guide\"}]}}, {\"type\": \"message\", \"status\": \"completed\", \"role\": \"assistant\", \"content\": [{\"type\": \"output_text\", \"text\": \"Café ☕ costs 5.\", \"annotations\": [{\"type\": \"url_citation\", \"url\": \"https://example.com/guide\", \"title\": \"Guide\", \"start_index\": 0, \"end_index\": 6}]}]}], \"usage\": {\"input_tokens\": 120, \"output_tokens\": 30}}"
     }
   },
   "cases": [
@@ -901,13 +917,75 @@
         "limit": 2
       },
       "expect": {
-        "/error": "unsupported"
+        "/error": "io"
       }
     },
     {
       "name": "openai-call-pending",
       "backend": "openai",
       "path": "/openai/call-pending",
+      "input": {
+        "query": "shipping policy",
+        "limit": 2
+      },
+      "expect": {
+        "/error": "io"
+      }
+    },
+    {
+      "name": "openai-one-call-failed",
+      "backend": "openai",
+      "path": "/openai/one-call-failed",
+      "input": {
+        "query": "shipping policy",
+        "limit": 2
+      },
+      "expect": {
+        "/data/payload/kind": "answer",
+        "/data/partial": true,
+        "/data/usage/search_requests": 1,
+        "/data/notices/0": "An OpenAI search failed; the answer rests on the searches that finished"
+      },
+      "backend_options": {
+        "max_tool_calls": 2
+      }
+    },
+    {
+      "name": "openai-incomplete-while-searching",
+      "backend": "openai",
+      "path": "/openai/incomplete-while-searching",
+      "input": {
+        "query": "shipping policy",
+        "limit": 2
+      },
+      "expect": {
+        "/data/payload/kind": "answer",
+        "/data/partial": true,
+        "/data/usage/search_requests": 1,
+        "/data/notices/0": "OpenAI response incomplete: output token limit reached",
+        "/data/notices/1": "An OpenAI search was still running when the response stopped",
+        "/data/payload/sources/0/url": "https://example.com/guide"
+      },
+      "backend_options": {
+        "max_tool_calls": 2
+      }
+    },
+    {
+      "name": "openai-stopped-during-search",
+      "backend": "openai",
+      "path": "/openai/stopped-during-search",
+      "input": {
+        "query": "shipping policy",
+        "limit": 2
+      },
+      "expect": {
+        "/error": "limit"
+      }
+    },
+    {
+      "name": "openai-call-unknown-status",
+      "backend": "openai",
+      "path": "/openai/call-unknown-status",
       "input": {
         "query": "shipping policy",
         "limit": 2
