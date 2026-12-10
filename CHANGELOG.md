@@ -6,6 +6,10 @@ part of an existing published preview.
 
 ## Unreleased
 
+- `OpenAISearch`: OpenAI running more tool calls than `max_tool_calls` asks
+  (a failed call it tried again, a page it opened) no longer throws the answer
+  away as a limit exceeded: those calls are done and billed, so the answer is
+  returned with a notice of the calls made past the ceiling.
 - `OpenAISearch`: a search OpenAI could not finish no longer reads as an
   unsupported resource. A search call OpenAI reports failed, or one still
   running in a response that completed, is the service's failure

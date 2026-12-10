@@ -181,13 +181,17 @@ tools = [WebSearch(WebSearchTool(backend=OpenAISearch(
 The model performs a required web search and generates an answer. The adapter
 only returns `answer` after observing a completed `search` action. A completed
 response without one becomes `not_performed`; it does not forward an unverified
-answer as web evidence. Failed/unfinished tool calls and malformed payloads
-raise errors. Incomplete responses with a completed search and usable text are
-marked `partial`; missing URL citations are also reported explicitly.
+answer as web evidence. A failed or unfinished tool call beside a completed
+search leaves a `partial` answer that says so; with no completed search it is
+an error, as a malformed payload is. Incomplete responses with a completed
+search and usable text are marked `partial`; missing URL citations are also
+reported explicitly.
 
 One synchronous request uses `store=false`, no history and no streaming,
 background execution, retry or continuation. `max_tool_calls` (1–16) and
 `max_output_tokens` (1–1,000,000) are request ceilings, not monetary budgets.
+OpenAI may run more tool calls than `max_tool_calls` asks; the answer is kept,
+with a notice of the calls made.
 A compatible model and funded API access are the host's responsibility; the
 library never selects a model or reads environment variables. Local cancellation
 stops waiting but does not guarantee remote computation or billing has stopped.

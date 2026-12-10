@@ -123,9 +123,13 @@ pub(super) fn response(
         collected.item(item)?;
     }
     collected.unfinished_calls()?;
-    if u64::try_from(collected.calls.len()).map_err(|_| invalid())? > max_calls {
-        return Err(ToolError::LimitExceeded(
-            "OpenAI exceeded the configured tool-call ceiling".into(),
+    // The ceiling is a request to OpenAI, which may run past it (a failed
+    // call it tried again, a page it opened). Those calls are done and billed:
+    // the answer stands, and the notice says the ceiling was passed.
+    let calls = u64::try_from(collected.calls.len()).map_err(|_| invalid())?;
+    if calls > max_calls {
+        collected.notices.push(format!(
+            "OpenAI made {calls} tool calls, past the ceiling of {max_calls}"
         ));
     }
     let usage = Some(SearchUsage {

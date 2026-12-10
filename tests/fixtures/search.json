@@ -1039,7 +1039,26 @@
         "limit": 2
       },
       "expect": {
-        "/error": "limit"
+        "/data/payload/kind": "answer",
+        "/data/partial": false,
+        "/data/usage/search_requests": 2,
+        "/data/notices/0": "OpenAI made 2 tool calls, past the ceiling of 1"
+      }
+    },
+    {
+      "name": "openai-retried-past-ceiling",
+      "backend": "openai",
+      "path": "/openai/one-call-failed",
+      "input": {
+        "query": "shipping policy",
+        "limit": 2
+      },
+      "expect": {
+        "/data/payload/kind": "answer",
+        "/data/partial": true,
+        "/data/usage/search_requests": 1,
+        "/data/notices/0": "An OpenAI search failed; the answer rests on the searches that finished",
+        "/data/notices/1": "OpenAI made 2 tool calls, past the ceiling of 1"
       }
     },
     {
