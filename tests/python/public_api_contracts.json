@@ -75,6 +75,11 @@
    "input": "ComputerListWindowsInput",
    "output": "ComputerListWindowsResult"
   },
+  "copy": {
+   "class": "roomkit_tools.CopyTool",
+   "input": "CopyInput",
+   "output": "CopyResult"
+  },
   "delegate_task": {
    "class": "roomkit_tools.DelegateTaskTool",
    "input": "DelegateTaskInput",
@@ -120,6 +125,11 @@
    "input": "ListInput",
    "output": "PathPage"
   },
+  "make_directory": {
+   "class": "roomkit_tools.MakeDirectoryTool",
+   "input": "MakeDirectoryInput",
+   "output": "MakeDirectoryResult"
+  },
   "media_control": {
    "class": "roomkit_tools.MediaControlTool",
    "input": "MediaControlInput",
@@ -129,6 +139,11 @@
    "class": "roomkit_tools.MemoryTool",
    "input": "MemoryInput",
    "output": "MemoryResult"
+  },
+  "move": {
+   "class": "roomkit_tools.MoveTool",
+   "input": "MoveInput",
+   "output": "MoveResult"
   },
   "ocr": {
    "class": "roomkit_tools.OcrTool",
@@ -244,6 +259,11 @@
    "class": "roomkit_tools.TimerStartTool",
    "input": "TimerStartInput",
    "output": "TimerStartResult"
+  },
+  "trash": {
+   "class": "roomkit_tools.TrashTool",
+   "input": "TrashInput",
+   "output": "TrashResult"
   },
   "view_image": {
    "class": "roomkit_tools.ViewImageTool",
@@ -543,6 +563,23 @@
     "window_id"
    ]
   },
+  "CopyInput": {
+   "fields": [
+    "destination",
+    "source"
+   ]
+  },
+  "CopyResult": {
+   "fields": [
+    "bytes",
+    "created_directories",
+    "destination",
+    "directories",
+    "files",
+    "kind",
+    "source"
+   ]
+  },
   "DelegateTaskInput": {
    "fields": [
     "profile",
@@ -787,6 +824,18 @@
     "path"
    ]
   },
+  "MakeDirectoryInput": {
+   "fields": [
+    "path"
+   ]
+  },
+  "MakeDirectoryResult": {
+   "fields": [
+    "created",
+    "created_directories",
+    "path"
+   ]
+  },
   "MediaAction": {
    "values": [
     "play_pause",
@@ -825,6 +874,20 @@
   "MemoryResult": {
    "fields": [
     "notes"
+   ]
+  },
+  "MoveInput": {
+   "fields": [
+    "destination",
+    "source"
+   ]
+  },
+  "MoveResult": {
+   "fields": [
+    "created_directories",
+    "destination",
+    "kind",
+    "source"
    ]
   },
   "OcrBlock": {
@@ -1476,6 +1539,17 @@
     "label",
     "runs_in",
     "seconds"
+   ]
+  },
+  "TrashInput": {
+   "fields": [
+    "path"
+   ]
+  },
+  "TrashResult": {
+   "fields": [
+    "kind",
+    "path"
    ]
   },
   "ViewImageInput": {

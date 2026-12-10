@@ -40,7 +40,7 @@ from .ends import notify_job_ends
 from .files import CodeOutline, Diff, Glob, Grep, List, Read
 from .images import Ocr, PdfRead, ViewImage
 from .memory import Memory
-from .mutations import Edit, Patch, Write
+from .mutations import Copy, Edit, MakeDirectory, Move, Patch, Trash, Write
 from .plans import PlanCreate, PlanDelete, PlanList, PlanRead, PlanUpdate
 from .run_tests import RunTests
 from .web import WebFetch, WebSearch
@@ -66,6 +66,7 @@ __all__ = [
     "AgentSend",
     "CancelTask",
     "CodeOutline",
+    "Copy",
     "DelegateTask",
     "Diff",
     "Memory",
@@ -76,6 +77,8 @@ __all__ = [
     "Glob",
     "Grep",
     "List",
+    "MakeDirectory",
+    "Move",
     "Ocr",
     "OutputForget",
     "OutputRead",
@@ -95,6 +98,7 @@ __all__ = [
     "RunTests",
     "Shell",
     "TaskStatus",
+    "Trash",
     "ViewImage",
     "WebFetch",
     "WebSearch",

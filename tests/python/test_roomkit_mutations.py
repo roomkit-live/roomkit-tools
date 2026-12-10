@@ -21,9 +21,15 @@ from roomkit.providers.ai.mock import MockAIProvider
 from roomkit.tools.compose import extract_tools
 from roomkit_helpers import served
 from roomkit_tools import (
+    Copy,
+    CopyTool,
     Edit,
     EditTool,
     InvalidInputError,
+    MakeDirectory,
+    MakeDirectoryTool,
+    Move,
+    MoveTool,
     Patch,
     PatchTool,
     Read,
@@ -31,6 +37,8 @@ from roomkit_tools import (
     Shell,
     ShellTool,
     ToolIOError,
+    Trash,
+    TrashTool,
     Workspace,
     Write,
     WriteTool,
@@ -107,6 +115,54 @@ class RoomKitMutationTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(InvalidInputError):
             await WriteTool.create(self.workspace, max_file_bytes=0)
         self.assertEqual((self.root / "orders.txt").read_text(), "value: 3\n")
+
+    async def test_entry_tools_file_a_download_and_map_refusals(self) -> None:
+        (self.root / "Downloads").mkdir()
+        (self.root / "Downloads/report.pdf").write_bytes(b"%PDF-1.7")
+        definitions, handler = extract_tools(
+            [
+                MakeDirectory(await MakeDirectoryTool.create(self.workspace)),
+                Move(await MoveTool.create(self.workspace)),
+                Copy(await CopyTool.create(self.workspace)),
+                # Called below only where it must refuse: nothing reaches the
+                # system's trash.
+                Trash(await TrashTool.create(self.workspace)),
+            ]
+        )
+        self.assertEqual(
+            [definition.name for definition in definitions],
+            ["make_directory", "move", "copy", "trash"],
+        )
+        _, made = await served(handler, "make_directory", {"path": "Documents/pdf"})
+        self.assertTrue(made["created"])
+        text, moved = await served(
+            handler,
+            "move",
+            {"source": "Downloads/report.pdf", "destination": "Documents/pdf/report.pdf"},
+        )
+        self.assertEqual(moved["kind"], "file")
+        self.assertEqual(text, 'move "Downloads/report.pdf" to "Documents/pdf/report.pdf": file\n')
+        _, copied = await served(
+            handler,
+            "copy",
+            {"source": "Documents/pdf/report.pdf", "destination": "Downloads/report.pdf"},
+        )
+        self.assertEqual(copied["bytes"], 8)
+        with self.assertRaisesRegex(ToolRefusedError, "nothing is overwritten"):
+            await handler(
+                "move",
+                {"source": "Documents/pdf/report.pdf", "destination": "Downloads/report.pdf"},
+            )
+        for path in (".", "Downloads/missing.pdf", "../outside.pdf"):
+            with self.assertRaises(ToolRefusedError):
+                await handler("trash", {"path": path})
+        with self.assertRaises(ToolFailedError):
+            await Copy(await CopyTool.create(self.workspace, max_entries=1)).handler(
+                "copy", {"source": "Documents", "destination": "Backup"}
+            )
+        self.assertFalse((self.root / "Backup").exists())
+        self.assertEqual((self.root / "Downloads/report.pdf").read_bytes(), b"%PDF-1.7")
+        self.assertEqual((self.root / "Documents/pdf/report.pdf").read_bytes(), b"%PDF-1.7")
 
     async def test_concurrent_first_calls_share_one_mutation_scope(self) -> None:
         before = b"old\n"

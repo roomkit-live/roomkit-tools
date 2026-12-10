@@ -57,7 +57,7 @@ Run `cargo doc --workspace --no-deps --open` for field-level API documentation.
 | Crate | Responsibility |
 | --- | --- |
 | `roomkit-tools-core` | Definitions, schemas, structured output and errors; no I/O or async runtime |
-| `roomkit-tools-fs` | Text files, discovery, revisions, mutations, comparisons and structured patches |
+| `roomkit-tools-fs` | Text files, discovery, revisions, mutations, comparisons, structured patches, moves, copies, directories and the trash |
 | `roomkit-tools-process` | Shell, persistent jobs, output stores, owner scopes and cleanup |
 | `roomkit-tools-code` | Tree-sitter outlines for Rust, Python and TypeScript |
 | `roomkit-tools-image` | Local image decoding and bounded PNG previews |

@@ -24,6 +24,8 @@ from roomkit_helpers import served
 from roomkit_tools import (
     CodeOutline,
     CodeOutlineTool,
+    Copy,
+    CopyTool,
     Diff,
     DiffTool,
     Edit,
@@ -35,11 +37,17 @@ from roomkit_tools import (
     InvalidInputError,
     List,
     ListTool,
+    MakeDirectory,
+    MakeDirectoryTool,
+    Move,
+    MoveTool,
     Patch,
     PatchTool,
     Read,
     ReadTool,
     ToolIOError,
+    Trash,
+    TrashTool,
     ViewImage,
     ViewImageTool,
     Write,
@@ -100,6 +108,10 @@ class RoomKitTests(unittest.IsolatedAsyncioTestCase):
             (Write, WriteTool),
             (Edit, EditTool),
             (Patch, PatchTool),
+            (Move, MoveTool),
+            (Copy, CopyTool),
+            (MakeDirectory, MakeDirectoryTool),
+            (Trash, TrashTool),
         ]:
             with self.subTest(adapter=adapter.__name__):
                 self.assertEqual(list(inspect.signature(adapter).parameters), ["tool"])

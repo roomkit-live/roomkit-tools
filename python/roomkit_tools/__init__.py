@@ -45,7 +45,20 @@ from .desktop import (
     TimerStartTool,
 )
 from .docs import DocsBackend, DocsListTool, DocsReadTool, DocsSearchTool, FileDocs
-from .fs import DiffTool, EditTool, GlobTool, GrepTool, ListTool, PatchTool, ReadTool, WriteTool
+from .fs import (
+    CopyTool,
+    DiffTool,
+    EditTool,
+    GlobTool,
+    GrepTool,
+    ListTool,
+    MakeDirectoryTool,
+    MoveTool,
+    PatchTool,
+    ReadTool,
+    TrashTool,
+    WriteTool,
+)
 from .image import DecodedImage, ViewImageTool
 from .memory import FileMemory, MemoryBackend, MemoryTool
 from .ocr import LlamaOcr, OcrBackend, OcrTool
@@ -77,6 +90,7 @@ from .roomkit import (
     ComputerAct,
     ComputerInspectWindow,
     ComputerListWindows,
+    Copy,
     DelegateTask,
     Diff,
     DocsList,
@@ -86,8 +100,10 @@ from .roomkit import (
     Glob,
     Grep,
     List,
+    MakeDirectory,
     MediaControl,
     Memory,
+    Move,
     Ocr,
     OutputForget,
     OutputRead,
@@ -112,6 +128,7 @@ from .roomkit import (
     TimerCancel,
     TimerList,
     TimerStart,
+    Trash,
     ViewImage,
     WebFetch,
     WebSearch,
@@ -210,6 +227,8 @@ __all__ = [
     "AccessRefusedError",
     "CodeOutline",
     "CodeOutlineTool",
+    "Copy",
+    "CopyTool",
     "Diff",
     "DiffTool",
     "Edit",
@@ -223,6 +242,10 @@ __all__ = [
     "LimitExceededError",
     "List",
     "ListTool",
+    "MakeDirectory",
+    "MakeDirectoryTool",
+    "Move",
+    "MoveTool",
     "OutputStore",
     "OutputRead",
     "OutputForget",
@@ -243,6 +266,8 @@ __all__ = [
     "ShellTool",
     "ToolError",
     "ToolIOError",
+    "Trash",
+    "TrashTool",
     "UnsupportedResourceError",
     "Workspace",
     "Write",

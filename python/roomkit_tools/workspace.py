@@ -12,13 +12,14 @@ from . import _native
 class Workspace(os.PathLike[str]):
     """An absolute root and a shared Rust mutation lock, initialized lazily.
 
-    Pass the same object as root to Write/Edit/Patch or their standalone tools
-    to serialize their mutations. The tools that read files, images and PDFs also
-    accept it, with the scope scoped() gives it; reads do not acquire the mutation
-    lock. Construction does not resolve the directory or open files.
-    The directory must exist on first use. Failures can be retried, and the
-    object can be used across event loops. Separate Workspace objects, tools
-    constructed from plain paths, and external editors do not share this lock.
+    Pass the same object as root to Write/Edit/Patch/Move/Copy/MakeDirectory/Trash
+    or their standalone tools to serialize their mutations. The tools that read
+    files, images and PDFs also accept it, with the scope scoped() gives it;
+    reads do not acquire the mutation lock. Construction does not resolve the
+    directory or open files. The directory must exist on first use. Failures
+    can be retried, and the object can be used across event loops. Separate
+    Workspace objects, tools constructed from plain paths, and external editors
+    do not share this lock.
     """
 
     def __init__(self, root: str | os.PathLike[str]) -> None:

@@ -14,12 +14,20 @@ from unittest.mock import patch
 
 from roomkit_tools import (
     AccessRefusedError,
+    Copy,
+    CopyTool,
     Edit,
     EditTool,
     InvalidInputError,
     LimitExceededError,
+    MakeDirectory,
+    MakeDirectoryTool,
+    Move,
+    MoveTool,
     ReadTool,
     ToolIOError,
+    Trash,
+    TrashTool,
     UnsupportedResourceError,
     Workspace,
     Write,
@@ -346,6 +354,171 @@ class MutationTests(unittest.IsolatedAsyncioTestCase):
                 ticks += 1
         self.assertGreater(ticks, 1)
         self.assertTrue((await task)["data"]["changed"])
+
+
+class EntryTests(unittest.IsolatedAsyncioTestCase):
+    """Move, copy and make a directory through the installed bindings. The
+    trash tool is called only where it must refuse: no test here puts
+    anything in the system's trash."""
+
+    async def asyncSetUp(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = await asyncio.to_thread(Path(directory.name).resolve)
+        (self.root / "Downloads").mkdir()
+        (self.root / "Downloads/report.pdf").write_bytes(b"%PDF-1.7 report")
+        self.workspace = Workspace(self.root)
+        self.move = await MoveTool.create(self.workspace)
+        self.copy = await CopyTool.create(self.workspace)
+        self.make = await MakeDirectoryTool.create(self.workspace)
+        self.trash = await TrashTool.create(self.workspace)
+
+    async def test_definitions_promise_nothing_is_overwritten(self) -> None:
+        for facade, standalone, native, name, fields in [
+            (Move, MoveTool, _native._MoveTool, "move", {"source", "destination"}),
+            (Copy, CopyTool, _native._CopyTool, "copy", {"source", "destination"}),
+            (
+                MakeDirectory,
+                MakeDirectoryTool,
+                _native._MakeDirectoryTool,
+                "make_directory",
+                {"path"},
+            ),
+            (Trash, TrashTool, _native._TrashTool, "trash", {"path"}),
+        ]:
+            definition = standalone.definition()
+            self.assertEqual(definition, json.loads(native.definition_json()))
+            self.assertEqual(definition["name"], name)
+            self.assertIn("othing is overwritten", definition["description"])
+            self.assertIn("the person asked for or agreed to", definition["description"])
+            schema = definition["input_schema"]
+            self.assertFalse(schema["additionalProperties"])
+            self.assertEqual(set(schema["properties"]), fields)
+            self.assertEqual(set(schema["required"]), fields)
+            adapter = facade(await standalone.create(self.workspace))
+            self.assertEqual(adapter.definition["parameters"], schema)
+            self.assertIs(adapter.definition["changes_state"], True)
+
+    async def test_a_download_is_filed_copied_and_never_overwrites(self) -> None:
+        made = await self.make.make_directory(Path("Documents/pdf"))
+        self.assertEqual(
+            made["data"],
+            {
+                "path": "Documents/pdf",
+                "created": True,
+                "created_directories": ["Documents", "Documents/pdf"],
+            },
+        )
+        again = await self.make.make_directory("Documents/pdf/")
+        self.assertFalse(again["data"]["created"])
+        moved = await self.move.move(Path("Downloads/report.pdf"), "Documents/pdf/report.pdf")
+        self.assertEqual(
+            moved["data"],
+            {
+                "source": "Downloads/report.pdf",
+                "destination": "Documents/pdf/report.pdf",
+                "kind": "file",
+                "created_directories": [],
+            },
+        )
+        self.assertEqual(
+            moved["text"],
+            'move "Downloads/report.pdf" to "Documents/pdf/report.pdf": file\n',
+        )
+        copied = await self.copy.copy("Documents", self.root / "Backup" / "Documents")
+        self.assertEqual(
+            copied["data"],
+            {
+                "source": "Documents",
+                "destination": "Backup/Documents",
+                "kind": "directory",
+                "files": 1,
+                "directories": 2,
+                "bytes": 15,
+                "created_directories": ["Backup"],
+            },
+        )
+        for call in (
+            self.move.move("Backup/Documents", "Documents"),
+            self.copy.copy("Documents/pdf/report.pdf", "Backup/Documents/pdf/report.pdf"),
+            self.make.make_directory("Documents/pdf/report.pdf"),
+        ):
+            with self.assertRaises(AccessRefusedError):
+                await call
+        for call in (
+            self.move.move("Documents", "Documents/pdf/inner"),
+            self.copy.copy("Downloads/report.pdf", "elsewhere.pdf"),
+            self.move.move("Documents/pdf/report.pdf", "Documents/"),
+        ):
+            with self.assertRaises(InvalidInputError):
+                await call
+        self.assertEqual((self.root / "Documents/pdf/report.pdf").read_bytes(), b"%PDF-1.7 report")
+        self.assertEqual(
+            (self.root / "Backup/Documents/pdf/report.pdf").read_bytes(), b"%PDF-1.7 report"
+        )
+        self.assertEqual(
+            sorted(p.name for p in self.root.iterdir()), ["Backup", "Documents", "Downloads"]
+        )
+
+    async def test_roots_outside_paths_and_scoped_bounds_are_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as extra:
+            extra_root = await asyncio.to_thread(Path(extra).resolve)
+            private = self.root / "private"
+            private.mkdir()
+            (private / "key").write_text("secret")
+            scoped = self.workspace.scoped([(str(extra_root), extra)], [str(private)])
+            move = await MoveTool.create(scoped)
+            copy = await CopyTool.create(scoped)
+            make = await MakeDirectoryTool.create(scoped)
+            trash = await TrashTool.create(scoped)
+            moved = await move.move("Downloads/report.pdf", extra_root / "report.pdf")
+            self.assertEqual(moved["data"]["destination"], str(extra_root / "report.pdf"))
+            for source in (".", extra, "private", "private/key", "../outside"):
+                for call in (move.move(source, "x"), copy.copy(source, "x")):
+                    with self.assertRaises(AccessRefusedError):
+                        await call
+            for path in (".", extra, "private", "private/key", "../outside.pdf"):
+                with self.assertRaises(AccessRefusedError):
+                    await trash.trash(path)
+            with self.assertRaises(InvalidInputError):
+                await trash.trash("Downloads/missing.pdf")
+            for path in ("private/new", "../outside"):
+                with self.assertRaises(AccessRefusedError):
+                    await make.make_directory(path)
+            self.assertEqual((private / "key").read_text(), "secret")
+            self.assertFalse((self.root.parent / "outside").exists())
+
+    async def test_limits_validation_and_a_copy_past_its_bound(self) -> None:
+        album = self.root / "album"
+        (album / "2026").mkdir(parents=True)
+        (album / "2026/beach.jpg").write_bytes(b"0123456789")
+        for keywords in ({"max_entries": 0}, {"max_total_bytes": 0}):
+            for tool in (MoveTool, CopyTool):
+                with self.assertRaises(InvalidInputError):
+                    await tool.create(self.workspace, **keywords)
+        small = await CopyTool.create(self.workspace, max_entries=2)
+        with self.assertRaisesRegex(LimitExceededError, r"max_entries \(2\)"):
+            await small.copy("album", "copy")
+        tight = await CopyTool.create(self.workspace, max_total_bytes=9)
+        with self.assertRaisesRegex(LimitExceededError, r"max_total_bytes \(9\)"):
+            await tight.copy("album", "copy")
+        self.assertFalse((self.root / "copy").exists())
+        self.assertEqual(sorted(p.name for p in self.root.iterdir()), ["Downloads", "album"])
+
+    async def test_native_precancellation_changes_nothing(self) -> None:
+        token = _native._Cancellation()
+        token.cancel()
+        with patch.object(_native, "_Cancellation", return_value=token):
+            for call in (
+                self.move.move("Downloads/report.pdf", "Documents/report.pdf"),
+                self.copy.copy("Downloads/report.pdf", "Documents/report.pdf"),
+                self.make.make_directory("Documents"),
+                self.trash.trash("Downloads/report.pdf"),
+            ):
+                with self.assertRaises(asyncio.CancelledError):
+                    await call
+        self.assertEqual(sorted(p.name for p in self.root.iterdir()), ["Downloads"])
+        self.assertTrue((self.root / "Downloads/report.pdf").is_file())
 
 
 class WorkspaceLifecycleTests(unittest.TestCase):

@@ -2,8 +2,8 @@
 //!
 //! Each adapter is a RoomKit [`Tool`], the Rust form of
 //! Python's Tool protocol. Declare each of [`Read`], [`List`],
-//! [`Glob`] and [`Grep`], [`Write`], [`Edit`] and
-//! [`Shell`] independently in an AI channel's
+//! [`Glob`] and [`Grep`], [`Write`], [`Edit`], [`Move`], [`Copy`](struct@Copy),
+//! [`MakeDirectory`], [`Trash`] and [`Shell`] independently in an AI channel's
 //! `AiChannelOptions::tools`, as `ToolEntry::Tool(Arc::new(..))`. RoomKit
 //! retains argument validation, policies, hooks, timeouts and turn
 //! cancellation; dropping a call cancels it. The filesystem implementation
@@ -19,7 +19,8 @@
 //!
 //! Each adapter has the name of its Python RoomKit tool (`Read`, `Write`,
 //! `Shell`, `ProcessStart`, ...). Where `std::io::Read` or `std::io::Write`
-//! is in scope, name the adapter by path, `roomkit_tools_roomkit::Read`.
+//! is in scope, name the adapter by path, `roomkit_tools_roomkit::Read`;
+//! importing [`Copy`](struct@Copy) hides the prelude's `Copy` trait in that module.
 
 #[cfg(feature = "computer-use")]
 mod computer;
@@ -72,7 +73,8 @@ use roomkit::model::Metadata;
 use roomkit_ai::{AiTool, Tool, ToolFuture};
 use roomkit_tools_code::CodeOutlineTool;
 use roomkit_tools_fs::{
-    DiffTool, EditTool, GlobTool, GrepTool, ListTool, PatchTool, ReadTool, WriteTool,
+    CopyTool, DiffTool, EditTool, GlobTool, GrepTool, ListTool, MakeDirectoryTool, MoveTool,
+    PatchTool, ReadTool, TrashTool, WriteTool,
 };
 #[cfg(feature = "ocr")]
 use roomkit_tools_ocr::OcrTool;
@@ -244,6 +246,34 @@ adapter!(
     /// Preserves the tool's ambiguity checks, limits and mutation workspace.
     /// Dropping a call cancels it before commit; an already-started commit may finish.
     Edit, EditTool, edit, "edit"
+);
+
+adapter!(
+    /// Move or rename a file or directory using a host-configured `move` tool.
+    ///
+    /// Never replaces an existing destination. Share a `Workspace` with the
+    /// other mutation tools to serialize them. Dropping a call cancels it
+    /// before the commit; a move across filesystems whose copy is in place
+    /// finishes removing its source.
+    Move, MoveTool, r#move, "move"
+);
+adapter!(
+    /// Copy a file or a directory within the tool's bounds, never replacing
+    /// an existing destination.
+    ///
+    /// Dropping a call cancels it and removes the partial copy.
+    Copy, CopyTool, copy, "copy"
+);
+adapter!(
+    /// Create a directory and its missing parents; one already there is no
+    /// error.
+    MakeDirectory, MakeDirectoryTool, make_directory, "make_directory"
+);
+adapter!(
+    /// Put a file or directory in the system's trash, never deleting it.
+    ///
+    /// Where the system has no trash the tool can use, the call fails.
+    Trash, TrashTool, trash, "trash"
 );
 
 adapter!(

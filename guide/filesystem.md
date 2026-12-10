@@ -21,8 +21,10 @@ function and an existing `./workspace` directory.
 ## Shared mutation scope
 
 `Workspace` is an explicit shared root and mutation scope. Building `WriteTool`,
-`EditTool` and `PatchTool`, and their RoomKit `Write`, `Edit` and `Patch`, from
-the same object serializes their read/prepare/commit operations,
+`EditTool`, `PatchTool`, `MoveTool`, `CopyTool`, `MakeDirectoryTool` and
+`TrashTool`, and their RoomKit `Write`, `Edit`, `Patch`, `Move`, `Copy`,
+`MakeDirectory` and `Trash`, from the same object serializes their
+read/prepare/commit operations,
 including concurrent first calls and reuse across event loops. Read-only tools
 accept it as a path and do not acquire that lock. A plain path also works, but
 each mutation tool then owns an independent scope; equal path strings do not
@@ -241,6 +243,78 @@ Rust worker keeps the shared lock until completion. Read the file before retryin
 an interrupted mutation. See the standalone [mutation example](../examples/edit_file.py),
 run with `.venv/bin/python examples/edit_file.py`, for a complete flow including
 stale-revision refusal.
+
+## Moving, copying, making directories and the trash
+
+Four tools file what the person has, each selected on its own: `move`, `copy`,
+`make_directory` and `trash`. None overwrites anything, and each description
+tells the model to act only on what the person asked for or agreed to: a host
+that wants a confirmation first asks it through RoomKit's policies or hooks.
+
+```python
+from roomkit_tools import MakeDirectoryTool, MoveTool, TrashTool, Workspace
+
+# Inside an async function:
+workspace = Workspace("./workspace")
+move = await MoveTool.create(workspace)
+make_directory = await MakeDirectoryTool.create(workspace)
+trash = await TrashTool.create(workspace)
+
+await make_directory.make_directory("Documents/pdf")  # created: True, then False
+filed = await move.move("Downloads/report.pdf", "Documents/pdf/report.pdf")
+# filed["data"]: source, destination, kind ("file"), created_directories
+await trash.trash("Downloads/old-report.pdf")
+```
+
+`move(source, destination)` moves or renames a file or directory;
+`copy(source, destination)` copies a file, or a directory with everything in it.
+`destination` is the entry's new full path, ending with its name, never a
+directory to put it in: `Documents/pdf/report.pdf`, not `Documents/pdf/`. A
+destination that exists is refused, and missing parent directories are created
+(up to 64 levels) and listed in `created_directories`. Both refuse a root of
+the workspace, a directory holding a root or an excluded directory (it would
+carry it along), a symbolic link as the source (name what it points to), and a
+directory into itself or one of its descendants. On a filesystem that ignores
+case, a move whose destination differs from the source only in case renames it.
+
+Within one filesystem, a move is a rename, atomic. On Linux and Apple systems,
+where the filesystem supports it, the rename itself refuses a destination
+created meanwhile by another program; elsewhere the destination is checked
+just before, under the workspace lock. Across
+filesystems, it copies, as `copy` does, beside the destination, puts the copy in
+place, and only then removes the source, entry by entry. Once the copy is in
+place the source is removed even if the call is cancelled; if removing it fails,
+the call fails with the copy complete at the destination and what remains of
+the source left where it was. An entry added to the source meanwhile is never
+removed.
+
+A copy counts what a directory holds first: past `max_entries` (10,000 files
+and directories, the copied directory included) or `max_total_bytes` (1 GiB of
+file content), or with a symbolic link or a special file anywhere in it, it is
+refused before anything is written. Links are neither followed nor recreated.
+The copy is written under a hidden `.roomkit-copy-` name beside its
+destination and put in place whole; one that fails or is cancelled is removed.
+Each file keeps its permission bits and its modification time, and is synced;
+directories get the mode of ordinary creation. As with the other mutations,
+owner, group, extended attributes and ACLs are not copied. `MoveTool` takes the
+same two bounds, which apply to a move across filesystems only.
+
+`make_directory(path)` creates a directory and its missing parents. A
+directory already there, or a symbolic link to one in the workspace, is no
+error: `created` is false. A file or another link at the path is refused.
+
+`trash(path)` puts a file or directory in the system's trash, from which the
+person can restore it; it never deletes. It uses the macOS Trash (through the
+file manager service, which asks no permission; Finder's Put Back may not be
+offered for the entry), the freedesktop.org trash on Linux and other Unix
+desktops, and the Recycle Bin on Windows. Where the system has no trash the
+tool can use, or an entry cannot go to it, the call fails and nothing is
+deleted. It refuses what `move` refuses as a source. Tests must not call it on
+an entry it would accept: the entry would land in the developer's trash.
+
+Results name paths as the other tools do: relative to the workspace, or
+absolute within a root added by `scoped`. A cancellation before the commit
+leaves everything as it was, apart from parent directories already created.
 
 ## Comparing and applying changes
 

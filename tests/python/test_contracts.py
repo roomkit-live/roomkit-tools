@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 from roomkit_tools import (
     AccessRefusedError,
+    CopyTool,
     DiffTool,
     EditTool,
     ForkedProcessError,
@@ -22,6 +23,8 @@ from roomkit_tools import (
     InvalidInputError,
     LimitExceededError,
     ListTool,
+    MakeDirectoryTool,
+    MoveTool,
     OutputStore,
     PatchTool,
     ProcessSession,
@@ -45,6 +48,9 @@ TOOLS = {
     "edit": EditTool,
     "diff": DiffTool,
     "patch": PatchTool,
+    "move": MoveTool,
+    "copy": CopyTool,
+    "make_directory": MakeDirectoryTool,
     "shell": ShellTool,
 }
 ERRORS = {

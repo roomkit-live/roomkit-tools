@@ -4,8 +4,9 @@ mod support;
 
 use roomkit_tools_core::ToolError;
 use roomkit_tools_fs::{
-    DiffInput, DiffTool, EditInput, EditTool, GlobInput, GlobTool, GrepInput, GrepTool, ListInput,
-    ListTool, PatchChange, PatchInput, PatchTool, ReadInput, ReadTool, WriteInput, WriteTool,
+    CopyInput, CopyTool, DiffInput, DiffTool, EditInput, EditTool, GlobInput, GlobTool, GrepInput,
+    GrepTool, ListInput, ListTool, MakeDirectoryInput, MakeDirectoryTool, MoveInput, MoveTool,
+    PatchChange, PatchInput, PatchTool, ReadInput, ReadTool, WriteInput, WriteTool,
 };
 use support::content;
 use tokio_util::sync::CancellationToken;
@@ -79,10 +80,34 @@ async fn mutation_tools_refuse_outside_paths_whether_or_not_they_exist() {
     let write = WriteTool::new(root.path()).await.unwrap();
     let edit = EditTool::new(root.path()).await.unwrap();
     let patch = PatchTool::new(root.path()).await.unwrap();
+    let move_tool = MoveTool::new(root.path()).await.unwrap();
+    let copy = CopyTool::new(root.path()).await.unwrap();
+    let make = MakeDirectoryTool::new(root.path()).await.unwrap();
+    std::fs::write(root.path().join("inside.txt"), "inside\n").unwrap();
     for path in outside_paths(outside.path()) {
         refused(
             &write
                 .write(WriteInput::new(path.clone(), "x"), &cancel)
+                .await,
+            &path,
+        );
+        for (source, destination) in [(path.as_str(), "moved"), ("inside.txt", path.as_str())] {
+            refused(
+                &move_tool
+                    .r#move(MoveInput::new(source, destination), &cancel)
+                    .await,
+                &path,
+            );
+            refused(
+                &copy
+                    .copy(CopyInput::new(source, destination), &cancel)
+                    .await,
+                &path,
+            );
+        }
+        refused(
+            &make
+                .make_directory(MakeDirectoryInput::new(path.clone()), &cancel)
                 .await,
             &path,
         );
@@ -105,6 +130,11 @@ async fn mutation_tools_refuse_outside_paths_whether_or_not_they_exist() {
     assert_eq!(
         std::fs::read_to_string(outside.path().join("present.txt")).unwrap(),
         "outside\n"
+    );
+    assert_eq!(std::fs::read_dir(outside.path()).unwrap().count(), 1);
+    assert_eq!(
+        std::fs::read_to_string(root.path().join("inside.txt")).unwrap(),
+        "inside\n"
     );
 }
 

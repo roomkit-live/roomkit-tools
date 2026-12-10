@@ -436,6 +436,10 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<mutation::PythonWriteTool>()?;
     module.add_class::<mutation::PythonEditTool>()?;
     module.add_class::<mutation::PythonPatchTool>()?;
+    module.add_class::<mutation::PythonMoveTool>()?;
+    module.add_class::<mutation::PythonCopyTool>()?;
+    module.add_class::<mutation::PythonMakeDirectoryTool>()?;
+    module.add_class::<mutation::PythonTrashTool>()?;
     let py = module.py();
     module.add("ToolError", py.get_type::<ToolError>())?;
     module.add("InvalidInputError", py.get_type::<InvalidInputError>())?;

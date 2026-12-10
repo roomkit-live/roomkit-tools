@@ -38,13 +38,17 @@ from roomkit_tools.desktop import (
 )
 from roomkit_tools.docs import DocsListTool, DocsReadTool, DocsSearchTool
 from roomkit_tools.fs import (
+    CopyTool,
     DiffTool,
     EditTool,
     GlobTool,
     GrepTool,
     ListTool,
+    MakeDirectoryTool,
+    MoveTool,
     PatchTool,
     ReadTool,
+    TrashTool,
     WriteTool,
 )
 from roomkit_tools.image import ViewImageTool
@@ -99,6 +103,7 @@ def definitions() -> list[dict]:
         ComputerActTool,
         ComputerInspectWindowTool,
         ComputerListWindowsTool,
+        CopyTool,
         DelegateTaskTool,
         DiffTool,
         DocsListTool,
@@ -109,7 +114,9 @@ def definitions() -> list[dict]:
         GlobTool,
         GrepTool,
         ListTool,
+        MakeDirectoryTool,
         MediaControlTool,
+        MoveTool,
         OcrTool,
         PatchTool,
         PdfReadTool,
@@ -126,6 +133,7 @@ def definitions() -> list[dict]:
         TimerCancelTool,
         TimerListTool,
         TimerStartTool,
+        TrashTool,
         ViewImageTool,
         WebFetchTool,
         WebSearchTool,

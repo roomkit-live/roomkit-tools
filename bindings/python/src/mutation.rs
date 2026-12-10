@@ -5,8 +5,9 @@ use std::sync::Arc;
 
 use pyo3::prelude::*;
 use roomkit_tools_fs::{
-    EditInput, EditLimits, EditTool, PatchInput, PatchLimits, PatchTool, Workspace, WriteInput,
-    WriteLimits, WriteTool,
+    CopyInput, CopyLimits, CopyTool, EditInput, EditLimits, EditTool, MakeDirectoryInput,
+    MakeDirectoryTool, MoveInput, MoveLimits, MoveTool, PatchInput, PatchLimits, PatchTool,
+    TrashInput, TrashTool, Workspace, WriteInput, WriteLimits, WriteTool,
 };
 use serde::Deserialize;
 use tokio::sync::OnceCell;
@@ -15,6 +16,14 @@ use super::{Cancellation, InvalidInputError, ToolError, tool_error};
 
 host_options!(WriteOptions, WriteLimits, max_file_bytes);
 host_options!(EditOptions, EditLimits, max_file_bytes);
+
+host_options!(MoveOptions, MoveLimits, max_entries, max_total_bytes);
+host_options!(CopyOptions, CopyLimits, max_entries, max_total_bytes);
+
+/// The options of a tool that takes no host bound: none is accepted.
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NoOptions {}
 
 host_options!(
     PatchOptions,
@@ -71,8 +80,9 @@ impl PythonWorkspace {
     }
 }
 
+// `configure` applies the host options to the tool built on the workspace.
 macro_rules! mutation_binding {
-    ($binding:ident, $name:literal, $tool:ty, $options:ty, $input:ty, $operation:ident) => {
+    ($binding:ident, $name:literal, $tool:ty, $options:ty, $input:ty, $operation:ident, $configure:expr) => {
         #[pyclass(name = $name, frozen, module = "roomkit_tools._native")]
         #[derive(Clone, Debug)]
         pub(super) struct $binding {
@@ -102,8 +112,11 @@ macro_rules! mutation_binding {
                         .resolve()
                         .await
                         .map_err(|error| tool_error(&error))?;
-                    let tool = <$tool>::from_workspace(workspace)
-                        .with_limits(options.limits())
+                    let configure: fn(
+                        $tool,
+                        $options,
+                    ) -> Result<$tool, roomkit_tools_core::ToolError> = $configure;
+                    let tool = configure(<$tool>::from_workspace(workspace), options)
                         .map_err(|error| tool_error(&error))?;
                     if token.is_cancelled() {
                         return Err(tool_error(&roomkit_tools_core::ToolError::Cancelled));
@@ -151,7 +164,8 @@ mutation_binding!(
     WriteTool,
     WriteOptions,
     WriteInput,
-    write
+    write,
+    |tool, options| tool.with_limits(options.limits())
 );
 mutation_binding!(
     PythonEditTool,
@@ -159,7 +173,8 @@ mutation_binding!(
     EditTool,
     EditOptions,
     EditInput,
-    edit
+    edit,
+    |tool, options| tool.with_limits(options.limits())
 );
 mutation_binding!(
     PythonPatchTool,
@@ -167,5 +182,42 @@ mutation_binding!(
     PatchTool,
     PatchOptions,
     PatchInput,
-    patch
+    patch,
+    |tool, options| tool.with_limits(options.limits())
+);
+mutation_binding!(
+    PythonMoveTool,
+    "_MoveTool",
+    MoveTool,
+    MoveOptions,
+    MoveInput,
+    r#move,
+    |tool, options| tool.with_limits(options.limits())
+);
+mutation_binding!(
+    PythonCopyTool,
+    "_CopyTool",
+    CopyTool,
+    CopyOptions,
+    CopyInput,
+    copy,
+    |tool, options| tool.with_limits(options.limits())
+);
+mutation_binding!(
+    PythonMakeDirectoryTool,
+    "_MakeDirectoryTool",
+    MakeDirectoryTool,
+    NoOptions,
+    MakeDirectoryInput,
+    make_directory,
+    |tool, NoOptions {}| Ok(tool)
+);
+mutation_binding!(
+    PythonTrashTool,
+    "_TrashTool",
+    TrashTool,
+    NoOptions,
+    TrashInput,
+    trash,
+    |tool, NoOptions {}| Ok(tool)
 );

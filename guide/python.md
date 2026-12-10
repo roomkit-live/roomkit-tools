@@ -69,8 +69,8 @@ resolves it at first use, so a failed `create` can be retried with it. Each
 tool is selected explicitly. RoomKit retains argument validation, policies, hooks and turn
 cancellation. No RoomKit Rust checkout or extra tool server is required.
 
-Sharing `Workspace` coordinates `Write`, `Edit` and `Patch` with one native
-mutation lock. Read-only tools use its path without that lock. Passing equal
+Sharing `Workspace` coordinates `Write`, `Edit`, `Patch`, `Move`, `Copy`,
+`MakeDirectory` and `Trash` with one native mutation lock. Read-only tools use its path without that lock. Passing equal
 path strings to separate writers does not create a shared lock. External
 editors and shell commands are not coordinated by the workspace.
 

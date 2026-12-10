@@ -79,6 +79,18 @@ impl WorkspaceRoot {
         self.selected(path).path()
     }
 
+    /// Whether `path`, a resolved path, is the root, one of the added roots
+    /// or an excluded directory, or a directory holding one of them.
+    ///
+    /// Moving, copying or removing such a path would carry a root or a
+    /// private directory along, out of the scope the host set.
+    pub fn holds_boundary(&self, path: &Path) -> bool {
+        std::iter::once(&self.canonical)
+            .chain(self.extra.iter().map(|root| &root.canonical))
+            .chain(&self.excluded)
+            .any(|boundary| boundary.starts_with(path))
+    }
+
     fn permitted(&self, path: &Path) -> Result<(), ToolError> {
         if self.excluded.iter().any(|dir| path.starts_with(dir)) {
             return Err(outside());
@@ -357,6 +369,28 @@ mod tests {
                     .is_err()
             );
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn roots_excluded_directories_and_what_holds_them_are_boundaries() {
+        let root = WorkspaceRoot::new("/work".into(), Path::new("/work"));
+        let scope = root.scoped(
+            &[("/data/shared".into(), "/data/shared".into())],
+            &["/work/private".into()],
+        );
+        for boundary in ["/work", "/", "/work/private", "/data", "/data/shared"] {
+            assert!(scope.holds_boundary(Path::new(boundary)), "{boundary}");
+        }
+        for inside in [
+            "/work/notes",
+            "/work/private-notes",
+            "/work/private/notes",
+            "/data/shared/report.pdf",
+        ] {
+            assert!(!scope.holds_boundary(Path::new(inside)), "{inside}");
+        }
+        assert!(!root.holds_boundary(Path::new("/work/private")));
     }
 
     /// A fake filesystem: `/work/root` holds `sub`, a file `sub/a.txt`,

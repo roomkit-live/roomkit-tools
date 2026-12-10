@@ -9,7 +9,8 @@ use std::time::Duration;
 
 use roomkit_tools_core::ToolError;
 use roomkit_tools_fs::{
-    DiffTool, EditTool, GlobTool, GrepTool, ListTool, PatchTool, ReadTool, Workspace, WriteTool,
+    CopyTool, DiffTool, EditTool, GlobTool, GrepTool, ListTool, MakeDirectoryTool, MoveTool,
+    PatchTool, ReadTool, Workspace, WriteTool,
 };
 use roomkit_tools_process::{
     OutputLimits, OutputStore, ProcessLimits, ProcessSession, ProcessStatusInput, ShellLimits,
@@ -60,6 +61,12 @@ async fn invoke(
         "write" => call!(WriteTool::from_workspace(workspace.clone()), write),
         "edit" => call!(EditTool::from_workspace(workspace.clone()), edit),
         "patch" => call!(PatchTool::from_workspace(workspace.clone()), patch),
+        "move" => call!(MoveTool::from_workspace(workspace.clone()), r#move),
+        "copy" => call!(CopyTool::from_workspace(workspace.clone()), copy),
+        "make_directory" => call!(
+            MakeDirectoryTool::from_workspace(workspace.clone()),
+            make_directory
+        ),
         "shell" => {
             let limits = ShellLimits {
                 max_output_bytes: 8,

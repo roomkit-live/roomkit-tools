@@ -75,8 +75,12 @@ zbus = { version = "6", default-features = false, features = ["tokio"] }
 # through Win32 and WinRT in the desktop crate's one unsafe module.
 windows = { version = "0.101", default-features = false }
 # Unix sessions and process-group signals. The only unsafe code is the
-# `setsid` call between fork and exec in roomkit-tools-process.
+# `setsid` call between fork and exec in roomkit-tools-process. The fs crate
+# also renames without replacing (`renameat2`, `renamex_np`) through it.
 rustix = { version = "1", features = ["process"] }
+# The system's trash for the fs crate's `trash` tool: the macOS Trash, the
+# freedesktop.org trash and the Windows Recycle Bin; it never deletes.
+trash = "5.4"
 # Independent HTTP fetching and HTML conversion; never in core.
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "gzip"] }
 # TLS for reqwest: ring and the bundled Mozilla roots, the same on every host,

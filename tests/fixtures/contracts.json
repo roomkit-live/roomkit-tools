@@ -72,6 +72,24 @@
       "files_after": {"existing.txt": "\ufeffbeta\r\nbeta\r\n", "new.txt": "world\n"}
     },
     {
+      "name": "filing_moves_copies_and_directories",
+      "files": {"Downloads/report.pdf": "%PDF-1.7\n", "Documents/old.pdf": "old\n"},
+      "steps": [
+        {"tool": "make_directory", "input": {"path": "Documents/pdf"}, "expect": {"/data/path": "Documents/pdf", "/data/created": true, "/data/created_directories": ["Documents/pdf"]}},
+        {"tool": "make_directory", "input": {"path": "Documents/pdf/"}, "expect": {"/data/created": false, "/data/created_directories": []}},
+        {"tool": "make_directory", "input": {"path": "Documents/old.pdf"}, "expect": {"/error": "refused"}},
+        {"tool": "move", "input": {"source": "Downloads/report.pdf", "destination": "Documents/pdf/report.pdf"}, "expect": {"/data": {"source": "Downloads/report.pdf", "destination": "Documents/pdf/report.pdf", "kind": "file", "created_directories": []}}},
+        {"tool": "move", "input": {"source": "Documents/old.pdf", "destination": "Documents/pdf/report.pdf"}, "expect": {"/error": "refused"}},
+        {"tool": "move", "input": {"source": "Downloads/report.pdf", "destination": "Documents/report.pdf"}, "expect": {"/error": "invalid_input"}},
+        {"tool": "move", "input": {"source": ".", "destination": "elsewhere"}, "expect": {"/error": "refused"}},
+        {"tool": "move", "input": {"source": "Documents", "destination": "Documents/pdf/Documents"}, "expect": {"/error": "invalid_input"}},
+        {"tool": "copy", "input": {"source": "Documents/pdf", "destination": "Archive/2026/pdf"}, "expect": {"/data": {"source": "Documents/pdf", "destination": "Archive/2026/pdf", "kind": "directory", "files": 1, "directories": 1, "bytes": 9, "created_directories": ["Archive", "Archive/2026"]}}},
+        {"tool": "copy", "input": {"source": "Documents/old.pdf", "destination": "Archive/2026/pdf"}, "expect": {"/error": "refused"}},
+        {"tool": "copy", "input": {"source": "Documents/old.pdf", "destination": "Archive/old.pdf"}, "cancelled": true, "expect": {"/error": "cancelled"}}
+      ],
+      "files_after": {"Documents/old.pdf": "old\n", "Documents/pdf/report.pdf": "%PDF-1.7\n", "Archive/2026/pdf/report.pdf": "%PDF-1.7\n"}
+    },
+    {
       "name": "patch_preview_and_apply",
       "files": {"old.txt": "before\n", "next.txt": "after\n", "remove.txt": "gone\n", "move.txt": "\ufeffπ\r\n"},
       "steps": [

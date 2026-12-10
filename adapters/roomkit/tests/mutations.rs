@@ -15,9 +15,12 @@ use roomkit::model::{
 use roomkit::testing::{RecordingTransport, RecordingTransportOptions};
 use roomkit_ai::testing::{ScriptedProvider, ScriptedRound};
 use roomkit_ai::{Tool, ToolEntry, ToolError, ToolResult};
-use roomkit_tools_fs::{EditTool, PatchTool, ReadTool, Workspace, WriteTool};
+use roomkit_tools_fs::{
+    CopyTool, EditTool, MakeDirectoryTool, MoveTool, PatchTool, ReadTool, TrashTool, Workspace,
+    WriteTool,
+};
 use roomkit_tools_process::ShellTool;
-use roomkit_tools_roomkit::{Edit, Patch, Read, Shell, Write};
+use roomkit_tools_roomkit::{Edit, MakeDirectory, Move, Patch, Read, Shell, Trash, Write};
 use serde_json::{Value, json};
 
 fn script() -> [ScriptedRound; 6] {
@@ -308,6 +311,103 @@ async fn only_the_tools_that_edit_files_declare_they_change_state() {
     assert!(write.definition().changes_state && edit.definition().changes_state);
     assert!(patch.definition().changes_state);
     assert!(!read.definition().changes_state && !shell.definition().changes_state);
+    let workspace = Workspace::new(root.path()).await.unwrap();
+    let entries: [&dyn Tool; 4] = [
+        &Move::new(MoveTool::from_workspace(workspace.clone())),
+        &roomkit_tools_roomkit::Copy::new(CopyTool::from_workspace(workspace.clone())),
+        &MakeDirectory::new(MakeDirectoryTool::from_workspace(workspace.clone())),
+        &Trash::new(TrashTool::from_workspace(workspace)),
+    ];
+    for tool in entries {
+        assert!(
+            tool.definition().changes_state,
+            "{}",
+            tool.definition().name
+        );
+    }
+}
+
+/// A downloaded file filed where the person agreed, a copy kept, and the
+/// refusals the model reads: nothing replaced, no root to the trash. No
+/// call here can succeed in putting anything in the system's trash.
+#[tokio::test]
+async fn a_download_is_filed_copied_and_never_overwrites() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::create_dir(root.path().join("Downloads")).unwrap();
+    std::fs::write(root.path().join("Downloads/report.pdf"), "%PDF-1.7").unwrap();
+    let workspace = Workspace::new(root.path()).await.unwrap();
+    let directories = MakeDirectory::new(MakeDirectoryTool::from_workspace(workspace.clone()));
+    let mover = Move::new(MoveTool::from_workspace(workspace.clone()));
+    let copy = roomkit_tools_roomkit::Copy::new(CopyTool::from_workspace(workspace.clone()));
+    let trash = Trash::new(TrashTool::from_workspace(workspace));
+    assert_eq!(
+        [&directories as &dyn Tool, &mover, &copy, &trash].map(|tool| tool.definition().name),
+        ["make_directory", "move", "copy", "trash"]
+    );
+    let (_, created) = served::call(
+        &directories,
+        "make_directory",
+        arguments(json!({"path":"Documents/pdf"})),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        created,
+        json!({"path":"Documents/pdf", "created":true, "created_directories":["Documents", "Documents/pdf"]})
+    );
+    let filing = json!({"source":"Downloads/report.pdf", "destination":"Documents/pdf/report.pdf"});
+    let (text, filed) = served::call(&mover, "move", arguments(filing.clone()))
+        .await
+        .unwrap();
+    assert_eq!(
+        filed,
+        json!({"source":"Downloads/report.pdf", "destination":"Documents/pdf/report.pdf", "kind":"file", "created_directories":[]})
+    );
+    let ToolResult::Text(text) = text else {
+        panic!("expected the text alone, got {text:?}")
+    };
+    assert_eq!(
+        text,
+        "move \"Downloads/report.pdf\" to \"Documents/pdf/report.pdf\": file\n"
+    );
+    let (_, copied) = served::call(
+        &copy,
+        "copy",
+        arguments(
+            json!({"source":"Documents/pdf/report.pdf", "destination":"Downloads/report.pdf"}),
+        ),
+    )
+    .await
+    .unwrap();
+    assert_eq!(copied["bytes"], 8);
+    // The copy now holds the downloaded file's place: moving it back is refused.
+    let back = json!({"source":"Documents/pdf/report.pdf", "destination":"Downloads/report.pdf"});
+    let refused = mover.handler("move".into(), arguments(back)).await;
+    assert!(
+        matches!(&refused, Err(ToolError::Refused(words)) if words.contains("nothing is overwritten")),
+        "{refused:?}"
+    );
+    for path in [".", "Downloads/missing.pdf", "../outside.pdf"] {
+        let refused = trash
+            .handler("trash".into(), arguments(json!({"path":path})))
+            .await;
+        assert!(
+            matches!(refused, Err(ToolError::Refused(_))),
+            "{path}: {refused:?}"
+        );
+    }
+    assert!(matches!(
+        mover.handler("copy".into(), arguments(filing)).await,
+        Err(ToolError::UnservedToolCall(_))
+    ));
+    assert_eq!(
+        std::fs::read_to_string(root.path().join("Documents/pdf/report.pdf")).unwrap(),
+        "%PDF-1.7"
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.path().join("Downloads/report.pdf")).unwrap(),
+        "%PDF-1.7"
+    );
 }
 
 /// The third identical call is refused, unless a served edit came between: a

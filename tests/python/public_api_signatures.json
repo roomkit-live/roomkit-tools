@@ -176,6 +176,19 @@
     "call": ["async def", "arguments"],
     "definition": ["classmethod"]
   },
+  "roomkit_tools.Copy": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
+  "roomkit_tools.CopyTool": {
+    "__init__": ["def", "native"],
+    "__native__": ["native", "native"],
+    "call": ["async def", "arguments"],
+    "copy": ["async def", "source", "destination"],
+    "create": ["async classmethod", "root", "*", "max_entries=None", "max_total_bytes=None"],
+    "definition": ["classmethod"]
+  },
   "roomkit_tools.CuaDriver": {
     "__bases__": ["bases", "roomkit_tools.ComputerBackend"],
     "__init__": ["def", "program", "args"],
@@ -363,6 +376,19 @@
     "supports": ["def", "tool"],
     "write_clipboard": ["async def", "arguments"]
   },
+  "roomkit_tools.MakeDirectory": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
+  "roomkit_tools.MakeDirectoryTool": {
+    "__init__": ["def", "native"],
+    "__native__": ["native", "native"],
+    "call": ["async def", "arguments"],
+    "create": ["async classmethod", "root"],
+    "definition": ["classmethod"],
+    "make_directory": ["async def", "path"]
+  },
   "roomkit_tools.MediaControl": {
     "__init__": ["def", "tool"],
     "definition": ["property"],
@@ -396,6 +422,19 @@
     "definition": ["staticmethod"],
     "validate_arguments": ["staticmethod", "arguments"],
     "validate_result": ["staticmethod", "arguments", "result"]
+  },
+  "roomkit_tools.Move": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
+  "roomkit_tools.MoveTool": {
+    "__init__": ["def", "native"],
+    "__native__": ["native", "native"],
+    "call": ["async def", "arguments"],
+    "create": ["async classmethod", "root", "*", "max_entries=None", "max_total_bytes=None"],
+    "definition": ["classmethod"],
+    "move": ["async def", "source", "destination"]
   },
   "roomkit_tools.Ocr": {
     "__init__": ["def", "tool"],
@@ -665,6 +704,19 @@
   "roomkit_tools.ToolError": {},
   "roomkit_tools.ToolIOError": {
     "__bases__": ["bases", "roomkit_tools.ToolError"]
+  },
+  "roomkit_tools.Trash": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
+  "roomkit_tools.TrashTool": {
+    "__init__": ["def", "native"],
+    "__native__": ["native", "native"],
+    "call": ["async def", "arguments"],
+    "create": ["async classmethod", "root"],
+    "definition": ["classmethod"],
+    "trash": ["async def", "path"]
   },
   "roomkit_tools.UnsupportedResourceError": {
     "__bases__": ["bases", "roomkit_tools.ToolError"]

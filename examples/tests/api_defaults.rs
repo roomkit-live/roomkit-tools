@@ -79,6 +79,16 @@ fn files() -> Vec<(String, Value)> {
             expected_revision
         ),
         dump!(roomkit_tools_fs::WriteLimits::default(), max_file_bytes),
+        dump!(
+            roomkit_tools_fs::MoveLimits::default(),
+            max_entries,
+            max_total_bytes
+        ),
+        dump!(
+            roomkit_tools_fs::CopyLimits::default(),
+            max_entries,
+            max_total_bytes
+        ),
     ]
 }
 

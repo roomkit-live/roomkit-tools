@@ -6,6 +6,19 @@ part of an existing published preview.
 
 ## Unreleased
 
+- Filing tools: `move` (move or rename a file or directory), `copy` (a file,
+  or a directory with everything in it, within `max_entries` and
+  `max_total_bytes`), `make_directory` (with its missing parents; one already
+  there is no error) and `trash` (into the macOS Trash, the freedesktop.org
+  trash or the Windows Recycle Bin, never a deletion; where there is no usable
+  trash the call fails). None overwrites: an existing destination is refused,
+  as are a workspace root, a directory holding a root or an excluded
+  directory, and a symbolic link. A move across filesystems copies, then
+  removes the source; a copy that fails or is cancelled is removed. They share
+  the `Workspace` lock and scope of the other mutation tools. Available in
+  Python (`MoveTool`, `CopyTool`, `MakeDirectoryTool`, `TrashTool`), in
+  RoomKit Python and Rust (`Move`, `Copy`, `MakeDirectory`, `Trash`) and in
+  `roomkit-tools-fs`.
 - **Breaking (Python):** the `roomkit` extra requires `roomkit>=0.120,<0.121`.
   The agent and job-end adapters call `steer()` with the room first, as RoomKit
   0.113 changed it, and an agent's provider is closed after its channel, which

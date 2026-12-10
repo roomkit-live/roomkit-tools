@@ -16,7 +16,9 @@ from .._native import (
 # counts start again from them, so a test rerun after an edit is no loop. A
 # shell command may change files too, but marking it would restart the counts
 # at each command, and two commands alternating in a loop would go unnoticed.
-_CHANGES_STATE = frozenset({"write", "edit", "patch", "computer_act"})
+_CHANGES_STATE = frozenset(
+    {"write", "edit", "patch", "move", "copy", "make_directory", "trash", "computer_act"}
+)
 
 
 class _ToolAdapter[T]:

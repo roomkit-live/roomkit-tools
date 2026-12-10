@@ -80,6 +80,17 @@ impl Root {
         self.0.owning_root(directory)
     }
 
+    /// Whether a resolved path is the root or one of the added roots.
+    pub(crate) fn is_root(&self, path: &Path) -> bool {
+        path == self.path() || self.owning_root(path) == path
+    }
+
+    /// Whether a resolved path is or holds a root or an excluded directory;
+    /// see [`WorkspaceRoot::holds_boundary`].
+    pub(crate) fn holds_boundary(&self, path: &Path) -> bool {
+        self.0.holds_boundary(path)
+    }
+
     pub(crate) fn path(&self) -> &Path {
         self.0.path()
     }

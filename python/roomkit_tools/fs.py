@@ -313,12 +313,32 @@ class GrepTool(_DiscoveryTool):
         )
 
 
+_NativeMutation = (
+    _native._WriteTool
+    | _native._EditTool
+    | _native._PatchTool
+    | _native._MoveTool
+    | _native._CopyTool
+    | _native._MakeDirectoryTool
+    | _native._TrashTool
+)
+
+
 class _MutationTool:
     """JSON bridge for tools sharing an explicit Rust mutation scope."""
 
-    _native_type: ClassVar[type[_native._WriteTool | _native._EditTool | _native._PatchTool]]
+    _native_type: ClassVar[type[_NativeMutation]]
 
-    def __init__(self, native: _native._WriteTool | _native._EditTool | _native._PatchTool) -> None:
+    def __init__(
+        self,
+        native: _native._WriteTool
+        | _native._EditTool
+        | _native._PatchTool
+        | _native._MoveTool
+        | _native._CopyTool
+        | _native._MakeDirectoryTool
+        | _native._TrashTool,
+    ) -> None:
         self._native = native
 
     @classmethod
@@ -327,7 +347,7 @@ class _MutationTool:
     ) -> Self:
         """Resolve the root asynchronously; default file bound: 8 MiB.
 
-        Pass the same Workspace object to write, edit and patch to share serialization.
+        Pass the same Workspace object to the mutation tools to share serialization.
         A plain path creates an independent workspace for this tool.
         """
         return await cls._create(root, {"max_file_bytes": max_file_bytes})
@@ -542,3 +562,132 @@ class PatchTool(_MutationTool):
         Preview results are not evidence of application or a reservation.
         """
         return await self.call({"changes": changes, "dry_run": dry_run})
+
+
+class MoveTool(_MutationTool):
+    """Move or rename a file or directory, never replacing what is there.
+
+    The destination is the entry's new full path, ending with its name; an
+    existing destination is refused, and missing parents are created. A
+    root of the workspace, a directory holding a root or an excluded
+    directory, a symbolic link and a directory moved into itself are
+    refused. Within a filesystem the entry is renamed. Across filesystems it
+    is copied beside its destination within the bounds, put in place, and
+    only then removed from its source; a copy that fails or is cancelled is
+    removed and the source left whole, and a symbolic link anywhere in a
+    directory refuses the move before anything is copied.
+    """
+
+    _native_type = _native._MoveTool
+
+    @classmethod
+    async def create(
+        cls,
+        root: str | os.PathLike[str],
+        *,
+        max_entries: int | None = None,
+        max_total_bytes: int | None = None,
+    ) -> Self:
+        """Share a Workspace with the other mutation tools; omitted bounds use Rust defaults.
+
+        The bounds apply to a move across filesystems only, which copies:
+        10,000 files and directories and 1 GiB of file bytes by default. Both
+        must be positive.
+        """
+        return await cls._create(
+            root, {"max_entries": max_entries, "max_total_bytes": max_total_bytes}
+        )
+
+    async def move(
+        self, source: str | os.PathLike[str], destination: str | os.PathLike[str]
+    ) -> dict[str, Any]:
+        """Move an entry and return its old and new paths, its kind and created directories.
+
+        Once a copy across filesystems is in place, the source is removed even
+        if the call is cancelled; a failure to remove it is raised with the
+        copy complete at the destination.
+        """
+        return await self.call({"source": os.fspath(source), "destination": os.fspath(destination)})
+
+
+class CopyTool(_MutationTool):
+    """Copy a file, or a directory with everything in it, within host bounds.
+
+    The destination is the copy's full path, ending with its name; an
+    existing destination is refused, and missing parents are created. What a
+    directory holds is counted first: past a bound, or with a symbolic link or
+    a special entry anywhere in it, the copy is refused before anything is
+    written. The copy is staged under a hidden name beside its destination
+    and put in place whole; each file keeps its permission bits and
+    modification time, not its owner, extended attributes or ACLs. A copy
+    that fails or is cancelled is removed.
+    """
+
+    _native_type = _native._CopyTool
+
+    @classmethod
+    async def create(
+        cls,
+        root: str | os.PathLike[str],
+        *,
+        max_entries: int | None = None,
+        max_total_bytes: int | None = None,
+    ) -> Self:
+        """Share a Workspace with the other mutation tools; omitted bounds use Rust defaults.
+
+        Defaults: 10,000 files and directories, the copied directory
+        included, and 1 GiB of file bytes. Both must be positive.
+        """
+        return await cls._create(
+            root, {"max_entries": max_entries, "max_total_bytes": max_total_bytes}
+        )
+
+    async def copy(
+        self, source: str | os.PathLike[str], destination: str | os.PathLike[str]
+    ) -> dict[str, Any]:
+        """Copy an entry and return its paths, kind, counts and created directories."""
+        return await self.call({"source": os.fspath(source), "destination": os.fspath(destination)})
+
+
+class MakeDirectoryTool(_MutationTool):
+    """Create a directory and its missing parents beneath a root.
+
+    A directory already there, or a symbolic link to one in the workspace, is
+    no error: ``created`` is false. A file or another link at the path is
+    refused; nothing is overwritten.
+    """
+
+    _native_type = _native._MakeDirectoryTool
+
+    @classmethod
+    async def create(cls, root: str | os.PathLike[str]) -> Self:
+        """Share a Workspace with the other mutation tools; this tool takes no bound."""
+        return await cls._create(root, {})
+
+    async def make_directory(self, path: str | os.PathLike[str]) -> dict[str, Any]:
+        """Create a directory and return whether it was created and which directories were."""
+        return await self.call({"path": os.fspath(path)})
+
+
+class TrashTool(_MutationTool):
+    """Put a file or directory in the system's trash, never deleting it.
+
+    The trash is the macOS Trash (through the file manager service, which
+    asks no permission; Finder's Put Back may not be offered), the
+    freedesktop.org trash on Linux and other Unix desktops, and the Recycle
+    Bin on Windows. Where the system has no trash this tool can use, or an
+    entry cannot go to it, the call fails and nothing is deleted. A root of
+    the workspace, a directory holding a root or an excluded directory, and a
+    symbolic link are refused.
+    """
+
+    _native_type = _native._TrashTool
+
+    @classmethod
+    async def create(cls, root: str | os.PathLike[str]) -> Self:
+        """Share a Workspace with the other mutation tools; this tool takes no bound."""
+        return await cls._create(root, {})
+
+    async def trash(self, path: str | os.PathLike[str]) -> dict[str, Any]:
+        """Put an entry in the trash and return its path and kind."""
+        return await self.call({"path": os.fspath(path)})

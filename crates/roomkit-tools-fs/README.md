@@ -1,10 +1,14 @@
 # roomkit-tools-fs
 
 Filesystem tools for agents, each selected and configured on its own: `read`,
-`list`, `glob`, `grep`, `write`, `edit`, `diff` and `patch`. Every path is
-resolved beneath a host-chosen workspace root and reported relative to it;
-pages, revisions and truncation are explicit in the result. Root checks
-assume a host-controlled workspace: they are not an OS sandbox.
+`list`, `glob`, `grep`, `write`, `edit`, `diff`, `patch`, `move`, `copy`,
+`make_directory` and `trash`. Every path is resolved beneath a host-chosen
+workspace root and reported relative to it; pages, revisions and truncation
+are explicit in the result. No tool overwrites an entry it was not told to
+replace: `move` and `copy` refuse an existing destination, and `trash` puts
+an entry in the system's trash (macOS Trash, freedesktop.org trash, Windows
+Recycle Bin), never deleting it. Root checks assume a host-controlled
+workspace: they are not an OS sandbox.
 
 ## Features
 

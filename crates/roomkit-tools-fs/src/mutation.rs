@@ -13,11 +13,12 @@ const RESOLVE_PARENT: &str = "resolve the destination parent";
 
 /// Host-owned root and serialization shared by selected mutation tools.
 ///
-/// Pass clones to `WriteTool::from_workspace` and `EditTool::from_workspace`
+/// Pass clones to the `from_workspace` of `WriteTool`, `EditTool`,
+/// `PatchTool`, `MoveTool`, `CopyTool`, `MakeDirectoryTool` and `TrashTool`
 /// to serialize their complete read/modify/commit operations. Separately
 /// constructed workspaces and external editors do not share this lock.
-/// Write can create missing parents; other mutations require existing parents.
-/// Leaf symlinks are refused.
+/// Write, move, copy and make directory can create missing parents; patch
+/// and edit require existing parents. Leaf symlinks are refused.
 ///
 /// Commits stage a synced temporary file and rename it over the destination.
 /// A replaced file keeps its permission bits only: owner, group, extended
@@ -149,13 +150,19 @@ pub(crate) fn destination(root: &Root, input: &str) -> Result<PathBuf, ToolError
 
 /// Refuse an input whose last component cannot name a file.
 fn names_a_file(input: &str) -> Result<(), ToolError> {
-    if matches!(
-        input.rsplit(std::path::MAIN_SEPARATOR).next(),
-        None | Some("" | "." | "..")
-    ) {
+    if !ends_with_name(input) {
         return Err(ToolError::InvalidInput("path must name a file".into()));
     }
     Ok(())
+}
+
+/// Whether the last component of an input can name an entry: neither empty,
+/// as after a trailing separator, nor `.` or `..`.
+pub(crate) fn ends_with_name(input: &str) -> bool {
+    !matches!(
+        input.rsplit(std::path::MAIN_SEPARATOR).next(),
+        None | Some("" | "." | "..")
+    )
 }
 
 /// Plan missing directories without creating anything before input/revision
@@ -199,7 +206,7 @@ fn missing_parents(root: &Root, joined: &Path) -> Result<(PathBuf, Vec<PathBuf>)
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 if names.len() == 64 {
                     return Err(ToolError::LimitExceeded(
-                        "write creates at most 64 parent directories".into(),
+                        "at most 64 missing parent directories are created".into(),
                     ));
                 }
                 names.push(
@@ -267,7 +274,7 @@ pub(crate) struct Snapshot {
 }
 
 /// Whether an entry is at `path`, a dangling symbolic link included.
-fn exists(path: &Path) -> std::io::Result<bool> {
+pub(crate) fn exists(path: &Path) -> std::io::Result<bool> {
     match fs::symlink_metadata(path) {
         Ok(_) => Ok(true),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),

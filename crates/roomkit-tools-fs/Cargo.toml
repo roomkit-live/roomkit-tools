@@ -22,6 +22,14 @@ tempfile.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util", "macros", "rt", "sync"] }
 tokio-util.workspace = true
 
+# Renames that never replace: renameat2 on Linux, renamex_np on Apple systems.
+[target.'cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))'.dependencies]
+rustix = { workspace = true, features = ["fs"] }
+
+# The systems whose trash the `trash` tool uses; elsewhere it refuses.
+[target.'cfg(any(windows, target_os = "macos", all(unix, not(target_vendor = "apple"), not(target_os = "android"))))'.dependencies]
+trash.workspace = true
+
 [dev-dependencies]
 serde_json.workspace = true
 tokio = { workspace = true, features = ["rt", "time"] }

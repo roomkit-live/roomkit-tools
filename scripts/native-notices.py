@@ -74,6 +74,12 @@ DISTRIBUTIONS = {
                 f"{BASE_UPSTREAM}/rustls-platform-verifier-android-0.2.0-APACHE.txt",
                 f"{BASE_UPSTREAM}/rustls-platform-verifier-android-0.2.0-MIT.txt",
             ),
+            # The repository's one license file, LICENSE.md, the same at the
+            # commits objc2 0.6.5 (d7d2fa23), objc2-encode 4.1.0 (8d214f54) and
+            # objc2-foundation 0.3.2 (7b1abfd7) are built from (crate VCS metadata).
+            "objc2-0.6.5": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
+            "objc2-encode-4.1.0": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
+            "objc2-foundation-0.3.2": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
         },
     ),
     "roomkit-tools-ocr-rusto": Distribution(
