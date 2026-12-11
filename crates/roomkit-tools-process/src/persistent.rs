@@ -17,8 +17,10 @@ use tokio_util::sync::CancellationToken;
 use crate::output::nullable;
 #[cfg(unix)]
 pub(crate) use handover::ShellJob;
+pub(crate) use registry::Entry;
 use registry::Registry;
-pub(crate) use registry::{Entry, Record, initial_status};
+#[cfg(unix)]
+pub(crate) use registry::{Record, initial_status};
 
 use crate::{
     CommandEnv, ProcessEnd, ProcessLimits, ProcessReadInput, ProcessReadResult, ProcessStartInput,
@@ -336,7 +338,7 @@ impl ProcessSession {
         }
         #[cfg(not(unix))]
         {
-            let _ = (shown, timeout_ms);
+            drop((shown, timeout_ms));
             Err(ToolError::UnsupportedResource(
                 "persistent process groups require Unix".into(),
             ))

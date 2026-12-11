@@ -376,7 +376,7 @@ impl ShellTool {
         }
         #[cfg(not(unix))]
         {
-            let _ = (cwd, timeout_ms, capped_from);
+            drop((cwd, timeout_ms, capped_from));
             Err(ToolError::UnsupportedResource(
                 "shell process-group cleanup currently requires Unix".into(),
             ))
@@ -446,7 +446,7 @@ impl ShellTool {
         }
         #[cfg(not(unix))]
         {
-            let _ = (processes, owner, shown_cwd);
+            drop((processes, owner, shown_cwd));
             Err(ToolError::UnsupportedResource(
                 "background shell commands require Unix".into(),
             ))

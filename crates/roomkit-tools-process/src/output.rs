@@ -14,13 +14,17 @@ use std::time::Duration;
 
 use roomkit_tools_core::{Definition, Output, ToolError};
 use tempfile::TempDir;
-use tokio::sync::{mpsc, watch};
+#[cfg(unix)]
+use tokio::sync::mpsc;
+use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 pub use types::{
     OutputArchive, OutputForgetInput, OutputForgetResult, OutputLimits, OutputPage, OutputReadInput,
 };
-pub(crate) use writer::{Sink, View};
+#[cfg(unix)]
+pub(crate) use writer::Sink;
+pub(crate) use writer::View;
 
 #[derive(Debug)]
 struct Record {
@@ -28,6 +32,7 @@ struct Record {
     owner: Option<String>,
     state: Mutex<OutputArchive>,
     file: Mutex<Option<Arc<File>>>,
+    #[cfg(unix)]
     directory: Arc<TempDir>,
     reserved: AtomicU64,
     capture_done: AtomicBool,
@@ -35,6 +40,7 @@ struct Record {
     /// go, so its result no longer names it as the call's own.
     writer_gone: AtomicBool,
     budget: Arc<AtomicU64>,
+    #[cfg(unix)]
     closed: CancellationToken,
     done: watch::Sender<bool>,
 }
@@ -87,6 +93,7 @@ impl Record {
 
 #[derive(Debug, Default)]
 struct Registry {
+    #[cfg(unix)]
     next: u64,
     entries: BTreeMap<String, Arc<Record>>,
 }
@@ -95,6 +102,7 @@ struct Registry {
 struct Inner {
     directory: Arc<TempDir>,
     limits: OutputLimits,
+    #[cfg(unix)]
     budget: Arc<AtomicU64>,
     registry: Mutex<Registry>,
     closed: CancellationToken,
@@ -138,6 +146,7 @@ fn private_directory(parent: &Path) -> std::io::Result<TempDir> {
 
 /// The creation order of an archive id `o<n>`, which its text does not sort
 /// by past `o9`.
+#[cfg(unix)]
 fn sequence(id: &str) -> u64 {
     id.strip_prefix('o')
         .and_then(|n| n.parse().ok())
@@ -250,6 +259,7 @@ impl OutputStore {
             inner: Arc::new(Inner {
                 directory: Arc::new(directory),
                 limits,
+                #[cfg(unix)]
                 budget: Arc::new(AtomicU64::new(0)),
                 registry: Mutex::new(Registry::default()),
                 closed: CancellationToken::new(),
@@ -262,6 +272,7 @@ impl OutputStore {
         self.inner.closed.is_cancelled()
     }
 
+    #[cfg(unix)]
     pub(crate) fn write_timeout_ms(&self) -> u64 {
         self.inner.limits.write_timeout_ms
     }
@@ -473,6 +484,7 @@ impl OutputStore {
 
     /// Release the archive `sink` wrote, once finished, when it holds nothing
     /// its command's result lacks: an output kept whole.
+    #[cfg(unix)]
     pub(crate) fn discard(&self, sink: Sink) {
         let id = sink.snapshot().archive_id;
         drop(sink);
@@ -490,6 +502,7 @@ impl OutputStore {
     /// owners never keep an output from being kept. The most recent output
     /// is the one a model goes back to. An archive still being written is
     /// never released.
+    #[cfg(unix)]
     fn make_room(&self, registry: &mut Registry, owner: Option<&str>) {
         let limits = &self.inner.limits;
         loop {
@@ -516,6 +529,7 @@ impl OutputStore {
         }
     }
 
+    #[cfg(unix)]
     pub(crate) fn begin(&self, owner: Option<&str>) -> Sink {
         let mut registry = lock(&self.inner.registry);
         if !self.closed() {

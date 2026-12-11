@@ -9,8 +9,10 @@ use tokio::process::ChildStdin;
 use tokio::sync::{Mutex, watch};
 use tokio_util::sync::CancellationToken;
 
+use crate::ProcessStatus;
 use crate::journal::Journal;
-use crate::{ProcessLimits, ProcessState, ProcessStatus};
+#[cfg(unix)]
+use crate::{ProcessLimits, ProcessState};
 
 #[derive(Debug)]
 pub(crate) struct Record {
@@ -60,12 +62,14 @@ pub(crate) struct Entry {
     pub(crate) stdin: Mutex<Option<ChildStdin>>,
     pub(crate) stop: CancellationToken,
     /// Cancelled when the session is detached: the job is let go, still running.
+    #[cfg(unix)]
     pub(crate) detach: CancellationToken,
     pub(crate) done: watch::Receiver<bool>,
 }
 
 impl Entry {
     /// When the job finished, as its status reads: what `forget` checks.
+    #[cfg(unix)]
     fn finished_at(&self) -> Option<Instant> {
         self.started.checked_add(*self.finished.get()?)
     }
@@ -124,6 +128,7 @@ impl Registry {
         })
     }
 
+    #[cfg(unix)]
     fn held(&self, owner: Option<&str>) -> usize {
         self.entries
             .values()
@@ -138,6 +143,7 @@ impl Registry {
     /// owners never keep a new one from starting. The latest end is the one
     /// a model goes back to, told of it. A job still running is never
     /// released.
+    #[cfg(unix)]
     fn room_for(&self, owner: Option<&str>, limits: ProcessLimits) -> Vec<String> {
         let mut finished: Vec<_> = self
             .entries
@@ -169,6 +175,7 @@ impl Registry {
     /// The next identifier number for `owner`, within the host quotas, and
     /// the records to release for it once it is committed: a start that
     /// fails before then releases nothing.
+    #[cfg(unix)]
     pub(super) fn admit(
         &self,
         owner: Option<&str>,
@@ -216,6 +223,7 @@ impl Registry {
 }
 
 /// The status of a process that has just started.
+#[cfg(unix)]
 pub(crate) fn initial_status(process_id: String, cwd: String, timeout_ms: u64) -> ProcessStatus {
     ProcessStatus {
         process_id,

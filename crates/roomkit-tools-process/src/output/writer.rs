@@ -2,15 +2,21 @@ use std::fs::File;
 #[cfg(unix)]
 use std::os::unix::fs::FileExt;
 use std::sync::Arc;
+#[cfg(unix)]
 use std::sync::atomic::Ordering;
+#[cfg(unix)]
 use std::time::Duration;
 
+#[cfg(unix)]
 use tokio::sync::mpsc;
 
-use super::{OutputArchive, OutputLimits, Record, lock};
+use super::{OutputArchive, Record};
+#[cfg(unix)]
+use super::{OutputLimits, lock};
 
 /// One pipe producer. Pending bytes survive cancellation of a drain future.
 #[derive(Debug)]
+#[cfg(unix)]
 pub(crate) struct Sink {
     record: Arc<Record>,
     sender: Option<mpsc::Sender<Vec<u8>>>,
@@ -19,6 +25,7 @@ pub(crate) struct Sink {
     ended: bool,
 }
 
+#[cfg(unix)]
 impl Sink {
     pub(super) fn new(
         record: Arc<Record>,
@@ -138,6 +145,7 @@ impl Sink {
     }
 }
 
+#[cfg(unix)]
 impl Drop for Sink {
     fn drop(&mut self) {
         if !self.ended {
@@ -155,6 +163,7 @@ impl View {
     pub(crate) fn snapshot(&self) -> OutputArchive {
         self.0.snapshot()
     }
+    #[cfg(unix)]
     pub(crate) async fn wait(&self, timeout_ms: u64) {
         if tokio::time::timeout(Duration::from_millis(timeout_ms), self.0.wait())
             .await
@@ -165,6 +174,7 @@ impl View {
     }
 }
 
+#[cfg(unix)]
 pub(super) async fn run(record: Arc<Record>, receiver: mpsc::Receiver<Vec<u8>>) {
     let directory = Arc::clone(&record.directory);
     let file = tokio::task::spawn_blocking(move || tempfile::tempfile_in(directory.path())).await;
@@ -176,6 +186,7 @@ pub(super) async fn run(record: Arc<Record>, receiver: mpsc::Receiver<Vec<u8>>) 
     record.done.send_replace(true);
 }
 
+#[cfg(unix)]
 async fn copy(record: &Arc<Record>, mut receiver: mpsc::Receiver<Vec<u8>>, file: File) {
     let file = Arc::new(file);
     *lock(&record.file) = Some(Arc::clone(&file));
@@ -200,16 +211,11 @@ async fn copy(record: &Arc<Record>, mut receiver: mpsc::Receiver<Vec<u8>>, file:
     }
 }
 
+#[cfg(unix)]
 fn write(file: &File, bytes: &[u8], offset: u64) -> (usize, bool) {
     let mut written = 0;
     while let Some(remaining) = bytes.get(written..).filter(|v| !v.is_empty()) {
-        #[cfg(unix)]
         let result = file.write_at(remaining, offset + written as u64);
-        #[cfg(not(unix))]
-        let result = {
-            let _ = (file, offset, remaining);
-            Err::<usize, _>(std::io::Error::other("unsupported platform"))
-        };
         match result {
             Ok(0) => return (written, true),
             Ok(count) => written += count,

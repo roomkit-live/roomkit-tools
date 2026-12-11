@@ -89,6 +89,7 @@ impl Ends {
     }
 
     /// Tell every subscriber still listening.
+    #[cfg(unix)]
     pub(crate) fn send(&self, end: &JobEnd) {
         if let Some(subscribers) = self.lock().as_mut() {
             subscribers.retain(|subscriber| subscriber.send(end.clone()).is_ok());
@@ -108,6 +109,7 @@ impl Ends {
 }
 
 /// Milliseconds in `elapsed`, saturated.
+#[cfg(unix)]
 pub(crate) fn millis(elapsed: std::time::Duration) -> u64 {
     u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
 }
