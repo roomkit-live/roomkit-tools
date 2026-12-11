@@ -138,6 +138,12 @@ than the portable agent facade. It supports scripted, `--live`, and
 this package; RoomKit supplies the orchestration and relays results to the
 principal. Use `roomkit_agents.py` for profiles, messages and same-agent follow-ups.
 
+## Rust RoomKit conversation
+
+Run `cargo run --manifest-path adapters/roomkit/Cargo.toml --features desktop --example desktop_reports`
+to replay a typing observation and see the agent use it on the next question.
+The [event sources guide](../guide/event-sources.md#rust-delivery) covers the live macOS option.
+
 ## Rust examples
 
 Run `cargo run --example NAME`. All argument-free runs use temporary fixtures

@@ -153,9 +153,53 @@ messages contain only the data the callback chooses to include.
 
 A delivered report becomes part of the room history. A host that only needs
 the current situation can consume the underlying stream directly and discard
-the last observation when the session ends. Both native streams are available
-to Rust hosts. The RoomKit Rust adapter is waiting for the engine source
-protocol tracked by RMK-2653.
+the last observation when the session ends.
 
 The [runnable RoomKit example](../examples/roomkit_event_sources.py) creates a
 file in a temporary directory and checks the report received by a mock agent.
+
+### Rust delivery
+
+`roomkit_tools_roomkit::reported_events(name, open_events, to_message)` takes
+an async factory that opens a fresh native stream on each start. Pass `None`
+for the standard report or an async callback on the typed event. Returning
+`Ok(None)` filters it before the room sees it. Enable the adapter's `desktop`
+feature to run the desktop example. Folder sources work with its default features.
+
+```rust
+use roomkit::model::ChannelId;
+use roomkit::sources::{AttachSourceOptions, SourceDelivery, SourceRouting};
+use roomkit_tools_fs::events::FolderEventSource;
+use roomkit_tools_roomkit::reported_events;
+
+// Inside the host's async session, with an existing kit, room, agent and folder.
+let source = reported_events("files", move || {
+    FolderEventSource::new(folder.clone(), Some(true), None)
+}, None);
+let mut delivery = SourceDelivery::new(room);
+delivery.addressed_to = Some(vec![agent]);
+kit.attach_source(ChannelId::new("files")?, source, AttachSourceOptions {
+    delivery: Some(SourceRouting::Fixed(delivery)),
+    ..Default::default()
+}).await?;
+```
+
+For context the agent can read on the next question, address the report to
+that agent. Its host-supplied `SpeakPolicy` can return `SpeakMode::Silent`
+for these reports and `SpeakMode::Speak` for the question. The separate
+`SourceDelivery.silent` option publishes a report to the room's transports
+alone.
+
+The [desktop conversation example](../adapters/roomkit/examples/desktop_reports.rs)
+replays switching from iTerm2 to Chrome, typing on Google and returning to
+iTerm2. Its local test model derives the answer from the reports in RoomKit's
+actual model request. Run it from the repository root:
+
+```sh
+cargo run --manifest-path adapters/roomkit/Cargo.toml --features desktop --example desktop_reports
+```
+
+On macOS, append `-- --live` to try your own session. The example observes
+iTerm2, Chrome and the exact domains `google.com` and `www.google.com`. After
+a browser keyboard report and a return to iTerm2 it sends the question and
+closes the room. Both modes run without credentials.

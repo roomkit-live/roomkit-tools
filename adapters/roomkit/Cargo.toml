@@ -15,6 +15,11 @@ publish = false
 members = ["coding-agent"]
 resolver = "3"
 
+[[example]]
+name = "desktop_reports"
+required-features = ["desktop"]
+test = true
+
 [features]
 default = []
 computer-use = ["dep:roomkit-tools-computer-use"]
@@ -40,8 +45,8 @@ roomkit-tools-pdf = { version = "0.3.0", path = "../../crates/roomkit-tools-pdf"
 roomkit-tools-code = { version = "0.3.0", path = "../../crates/roomkit-tools-code" }
 roomkit-tools-search = { version = "0.3.0", path = "../../crates/roomkit-tools-search" }
 roomkit-tools-web = { version = "0.3.0", path = "../../crates/roomkit-tools-web" }
-roomkit = { version = "0.3.0", git = "https://github.com/roomkit-live/roomkit-rs", rev = "affe9700f579ba903021feb453cd854941fd92c4" }
-roomkit-ai = { version = "0.3.0", git = "https://github.com/roomkit-live/roomkit-rs", rev = "affe9700f579ba903021feb453cd854941fd92c4" }
+roomkit = { version = "0.3.0", git = "https://github.com/roomkit-live/roomkit-rs", rev = "3300132eac2e520bb962ec9614346d3b9149406f" }
+roomkit-ai = { version = "0.3.0", git = "https://github.com/roomkit-live/roomkit-rs", rev = "3300132eac2e520bb962ec9614346d3b9149406f" }
 roomkit-tools-agents = { version = "0.3.0", path = "../../crates/roomkit-tools-agents" }
 roomkit-tools-core = { version = "0.3.0", path = "../../crates/roomkit-tools-core" }
 roomkit-tools-fs = { version = "0.3.0", path = "../../crates/roomkit-tools-fs" }
@@ -51,12 +56,13 @@ roomkit-tools-process = { version = "0.3.0", path = "../../crates/roomkit-tools-
 futures-core = { version = "0.3", default-features = false }
 serde = "1"
 serde_json = { version = "1", features = ["preserve_order"] }
-# Each job end is delivered in a task of its own.
-tokio = { version = "1", default-features = false, features = ["rt"] }
+# Each job end is delivered in a task of its own. Sources select cancellation while reading.
+tokio = { version = "1", default-features = false, features = ["rt", "macros"] }
 tokio-util = { version = "0.7", default-features = false, features = ["rt"] }
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 
 [dev-dependencies]
+futures-util = { version = "0.3", default-features = false }
 base64 = "0.23"
 roomkit-tools-docs = { version = "0.3.0", path = "../../crates/roomkit-tools-docs", features = ["files"] }
 roomkit-tools-search = { version = "0.3.0", path = "../../crates/roomkit-tools-search", features = ["openai"] }
