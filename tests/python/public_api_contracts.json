@@ -155,6 +155,16 @@
    "input": "MoveInput",
    "output": "MoveResult"
   },
+  "network_check": {
+   "class": "roomkit_tools.NetworkCheckTool",
+   "input": "NetworkCheckInput",
+   "output": "NetworkCheckResult"
+  },
+  "network_devices": {
+   "class": "roomkit_tools.NetworkDevicesTool",
+   "input": "NetworkDevicesInput",
+   "output": "NetworkDevicesResult"
+  },
   "ocr": {
    "class": "roomkit_tools.OcrTool",
    "input": "OcrInput",
@@ -929,6 +939,66 @@
     "destination",
     "kind",
     "source"
+   ]
+  },
+  "NetworkCheckInput": {
+   "fields": []
+  },
+  "NetworkCheckResult": {
+   "fields": [
+    "devices",
+    "findings",
+    "probed"
+   ]
+  },
+  "NetworkDevice": {
+   "fields": [
+    "address",
+    "ids",
+    "manufacturer",
+    "model",
+    "name",
+    "services"
+   ]
+  },
+  "NetworkDevicesInput": {
+   "fields": []
+  },
+  "NetworkDevicesResult": {
+   "fields": [
+    "devices",
+    "omitted"
+   ]
+  },
+  "NetworkFinding": {
+   "fields": [
+    "address",
+    "advice",
+    "check",
+    "device",
+    "severity",
+    "summary"
+   ]
+  },
+  "NetworkProtocol": {
+   "values": [
+    "mdns",
+    "upnp"
+   ]
+  },
+  "NetworkService": {
+   "fields": [
+    "kind",
+    "label",
+    "port",
+    "protocol"
+   ]
+  },
+  "NetworkSeverity": {
+   "values": [
+    "high",
+    "medium",
+    "low"
    ]
   },
   "OcrBlock": {

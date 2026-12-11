@@ -54,6 +54,7 @@ CRATES = (
     "roomkit_tools_code",
     "roomkit_tools_computer_use",
     "roomkit_tools_desktop",
+    "roomkit_tools_network",
     "roomkit_tools_image",
     "roomkit_tools_memory",
     "roomkit_tools_ocr",

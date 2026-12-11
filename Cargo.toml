@@ -13,6 +13,7 @@ repository = "https://github.com/roomkit-live/roomkit-tools"
 [workspace.dependencies]
 roomkit-tools-computer-use = { version = "0.3.0", path = "crates/roomkit-tools-computer-use" }
 roomkit-tools-desktop = { version = "0.3.0", path = "crates/roomkit-tools-desktop" }
+roomkit-tools-network = { version = "0.3.0", path = "crates/roomkit-tools-network" }
 rmcp = { version = "3.12", default-features = false }
 roomkit-tools-docs = { version = "0.3.0", path = "crates/roomkit-tools-docs", default-features = false }
 roomkit-tools-plans = { version = "0.3.0", path = "crates/roomkit-tools-plans" }
@@ -107,6 +108,12 @@ reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 webpki-roots = "1"
 url = "2"
+# UPnP device descriptions in the network crate: a pull parser that resolves
+# no external entity and reads no DTD.
+quick-xml = { version = "0.42", default-features = false }
+# The network crate's multicast DNS socket shares port 5353 with the system's
+# responder: SO_REUSEADDR and, on Unix, SO_REUSEPORT before binding.
+socket2 = { version = "0.6", features = ["all"] }
 
 [workspace.lints.rust]
 # Two exceptions: `new_session` in crates/roomkit-tools-process/src/unix.rs

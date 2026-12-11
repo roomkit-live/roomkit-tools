@@ -2,6 +2,21 @@
 
 User-visible changes by release.
 
+## Unreleased
+
+- Network: `network_devices` lists the devices of the local network that
+  announce themselves through multicast DNS and UPnP (address, name, model,
+  manufacturer, services, and identifiers that survive an address change);
+  `network_check` reads the same announcements for settings that deserve the
+  person's attention (an open UPnP gateway, WPS, Android debugging, Telnet,
+  FTP, remote logins, a device waiting to be paired), each with what to
+  change. Names a device announces are cleaned, cut short and quoted as
+  labels; a UPnP description is read only from the address that answered.
+  `LocalNetwork(probe_devices=True)` lets `network_check` confirm a finding
+  with a read-only HTTP request; off by default. RoomKit adapters
+  `NetworkDevices` and `NetworkCheck`, in Python and in Rust with the
+  `network` feature.
+
 ## 0.3.0
 
 - Python packages all tools and both OCR backends in one `roomkit-tools` wheel.

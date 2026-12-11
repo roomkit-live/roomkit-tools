@@ -119,6 +119,7 @@ standalone owner, as Python's `owner=None`, apart from every named owner,
 | Files, outlines, shell/processes, output, web/search | Implemented | Implemented |
 | Desktop windows | Cua Driver over MCP stdio | `ComputerListWindows`, `ComputerInspectWindow`, `ComputerAct` with the `computer-use` feature |
 | Desktop assistance | `LocalDesktop`, or a `DesktopBackend` | `ScreenCapture`, `CameraList`, `CameraCapture`, `ClipboardRead`, `ClipboardWrite`, `ClipboardPaste`, `ActiveWindow`, `SelectedText`, `AudioVolume`, `MediaControl`, `TimerStart`, `TimerList`, `TimerCancel`, `AppList`, `AppOpen` with the `desktop` feature |
+| Local network | `LocalNetwork`, or a `NetworkBackend` | `NetworkDevices`, `NetworkCheck` with the `network` feature |
 | `view_image` | Implemented | Implemented with optional `image` feature |
 | `pdf_read` | Implemented | Implemented with optional `pdf` feature |
 | Documentation | Implemented, file backend with `files` feature | Implemented with optional `docs` feature |

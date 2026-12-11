@@ -21,6 +21,7 @@ mod docs;
 mod ends;
 mod fork;
 mod memory;
+mod network;
 mod ocr;
 mod pdf;
 mod plans;
@@ -401,6 +402,7 @@ rooted_binding!(
 fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<computer::PythonCuaDriver>()?;
     module.add_class::<desktop::PythonLocalDesktop>()?;
+    module.add_class::<network::PythonLocalNetwork>()?;
     module.add_class::<agents::PythonAgentContract>()?;
     module.add_class::<docs::PythonDocsContract>()?;
     module.add_class::<docs::PythonFileDocs>()?;

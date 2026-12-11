@@ -64,6 +64,7 @@ REFERENCES = [
 CORE_TESTS = [
     ("test_computer.py", None),
     ("test_desktop.py", None),
+    ("test_network.py", None),
     ("test_docs.py", "ROOMKIT_DOCS_RESULTS"),
     ("test_memory.py", None),
     ("test_read.py", None),

@@ -1,0 +1,29 @@
+[package]
+name = "roomkit-tools-network"
+description = "Discover the devices of the local network and the settings that deserve attention"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["agent", "network", "mdns", "upnp", "discovery"]
+categories = ["asynchronous", "network-programming"]
+
+[dependencies]
+roomkit-tools-core.workspace = true
+roomkit-tools-http.workspace = true
+quick-xml.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true
+socket2.workspace = true
+tokio = { workspace = true, features = ["macros", "net", "rt", "time"] }
+tokio-util.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["io-util", "rt-multi-thread"] }
+
+[lints]
+workspace = true

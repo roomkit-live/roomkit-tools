@@ -2255,6 +2255,7 @@ dependencies = [
  "roomkit-tools-docs",
  "roomkit-tools-fs",
  "roomkit-tools-image",
+ "roomkit-tools-network",
  "roomkit-tools-ocr",
  "roomkit-tools-ocr-llama",
  "roomkit-tools-ocr-rusto",
@@ -2327,6 +2328,22 @@ dependencies = [
  "serde_json",
  "sha2",
  "tempfile",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
+name = "roomkit-tools-network"
+version = "0.3.0"
+dependencies = [
+ "quick-xml",
+ "reqwest",
+ "roomkit-tools-core",
+ "roomkit-tools-http",
+ "schemars",
+ "serde",
+ "serde_json",
+ "socket2",
  "tokio",
  "tokio-util",
 ]

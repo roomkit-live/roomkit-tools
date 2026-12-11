@@ -43,6 +43,7 @@ from .files import CodeOutline, Diff, Glob, Grep, List, Read
 from .images import Ocr, PdfRead, ViewImage
 from .memory import Memory
 from .mutations import Copy, Edit, MakeDirectory, Move, Patch, Trash, Write
+from .network import NetworkCheck, NetworkDevices
 from .plans import PlanCreate, PlanDelete, PlanList, PlanRead, PlanUpdate
 from .run_tests import RunTests
 from .web import WebFetch, WebSearch
@@ -83,6 +84,8 @@ __all__ = [
     "List",
     "MakeDirectory",
     "Move",
+    "NetworkCheck",
+    "NetworkDevices",
     "Ocr",
     "OutputForget",
     "OutputRead",

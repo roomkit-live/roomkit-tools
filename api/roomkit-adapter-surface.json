@@ -1,8 +1,8 @@
 {
  "rustdoc": "1.99.1 (58cf8f9c3 2026-10-13)",
  "counts": {
-  "items": 57,
-  "methods": 54,
+  "items": 59,
+  "methods": 56,
   "associated_constants": 0,
   "trait_methods": 0,
   "fields": 0,
@@ -724,6 +724,62 @@
        {
         "name": "tool",
         "type": "MoveTool"
+       }
+      ],
+      "returns": "Self",
+      "where": null
+     }
+    ],
+    "constants": [],
+    "impls": [
+     "Clone",
+     "Debug",
+     "Tool"
+    ],
+    "fields": []
+   },
+   {
+    "path": "roomkit_tools_roomkit::NetworkCheck",
+    "kind": "struct",
+    "decl": "pub struct NetworkCheck { }",
+    "non_exhaustive": false,
+    "methods": [
+     {
+      "name": "new",
+      "async": false,
+      "receiver": null,
+      "params": [
+       {
+        "name": "tool",
+        "type": "NetworkCheckTool"
+       }
+      ],
+      "returns": "Self",
+      "where": null
+     }
+    ],
+    "constants": [],
+    "impls": [
+     "Clone",
+     "Debug",
+     "Tool"
+    ],
+    "fields": []
+   },
+   {
+    "path": "roomkit_tools_roomkit::NetworkDevices",
+    "kind": "struct",
+    "decl": "pub struct NetworkDevices { }",
+    "non_exhaustive": false,
+    "methods": [
+     {
+      "name": "new",
+      "async": false,
+      "receiver": null,
+      "params": [
+       {
+        "name": "tool",
+        "type": "NetworkDevicesTool"
        }
       ],
       "returns": "Self",

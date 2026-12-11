@@ -69,6 +69,7 @@
     "ListTool",
     "LlamaOcr",
     "LocalDesktop",
+    "LocalNetwork",
     "MakeDirectory",
     "MakeDirectoryTool",
     "MediaControl",
@@ -79,6 +80,11 @@
     "MemoryTool",
     "Move",
     "MoveTool",
+    "NetworkBackend",
+    "NetworkCheck",
+    "NetworkCheckTool",
+    "NetworkDevices",
+    "NetworkDevicesTool",
     "Ocr",
     "OcrBackend",
     "OcrTool",
@@ -212,6 +218,12 @@
     "MemoryBackend",
     "MemoryTool"
   ],
+  "roomkit_tools.network": [
+    "LocalNetwork",
+    "NetworkBackend",
+    "NetworkCheckTool",
+    "NetworkDevicesTool"
+  ],
   "roomkit_tools.ocr": [
     "LlamaOcr",
     "OcrBackend",
@@ -270,6 +282,8 @@
     "MediaControl",
     "Memory",
     "Move",
+    "NetworkCheck",
+    "NetworkDevices",
     "Ocr",
     "OutputForget",
     "OutputRead",
@@ -376,6 +390,10 @@
     "Patch",
     "Trash",
     "Write"
+  ],
+  "roomkit_tools.roomkit.network": [
+    "NetworkCheck",
+    "NetworkDevices"
   ],
   "roomkit_tools.roomkit.plans": [
     "PlanCreate",

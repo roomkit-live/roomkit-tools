@@ -277,6 +277,13 @@ fn network() -> Vec<(String, Value)> {
             default_timeout_ms,
             max_timeout_ms
         ),
+        dump!(
+            roomkit_tools_network::NetworkLimits::default(),
+            listen_ms,
+            max_devices,
+            max_description_bytes,
+            timeout_ms
+        ),
     ]
 }
 

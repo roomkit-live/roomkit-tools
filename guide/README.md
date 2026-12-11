@@ -21,6 +21,7 @@ distinguishes development builds from available previews.
 | [Processes and archives](processes.md) | Shell, persistent stdin/stdout, deadlines, logs and cleanup |
 | [Web](web.md) | Fetching, origin policy, search providers, citations and budgets |
 | [Desktop assistance](desktop.md) | Screen capture, camera photos, clipboard, paste, selection, window in front, volume, media keys, timers and opening applications beside a person |
+| [Local network](network.md) | The devices of the home network and the settings among them that deserve attention: multicast DNS, UPnP, announced names as data, optional device probes |
 | [Images](images.md) | Supported formats, preview preparation and multimodal results |
 | [PDF](pdf.md) | Text, document information, scanned pages and bounds |
 | [OCR](ocr.md) | Text recognition with RustO or a `llama-server`, models and positioned blocks |

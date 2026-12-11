@@ -402,6 +402,14 @@
     "supports": ["def", "tool"],
     "write_clipboard": ["async def", "arguments"]
   },
+  "roomkit_tools.LocalNetwork": {
+    "__bases__": ["bases", "roomkit_tools.NetworkBackend"],
+    "__init__": ["def", "*", "listen_ms=None", "max_devices=None", "max_description_bytes=None", "timeout_ms=None", "probe_devices=None"],
+    "check": ["async def", "arguments"],
+    "is_available": ["def"],
+    "list_devices": ["async def", "arguments"],
+    "supports": ["def", "tool"]
+  },
   "roomkit_tools.MakeDirectory": {
     "__init__": ["def", "tool"],
     "definition": ["property"],
@@ -461,6 +469,34 @@
     "create": ["async classmethod", "root", "*", "max_entries=None", "max_total_bytes=None"],
     "definition": ["classmethod"],
     "move": ["async def", "source", "destination"]
+  },
+  "roomkit_tools.NetworkBackend": {
+    "check": ["async def", "arguments"],
+    "is_available": ["def"],
+    "list_devices": ["async def", "arguments"],
+    "supports": ["def", "tool"]
+  },
+  "roomkit_tools.NetworkCheck": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
+  "roomkit_tools.NetworkCheckTool": {
+    "__init__": ["def", "backend"],
+    "call": ["async def", "arguments"],
+    "definition": ["classmethod"],
+    "is_available": ["def"]
+  },
+  "roomkit_tools.NetworkDevices": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
+  "roomkit_tools.NetworkDevicesTool": {
+    "__init__": ["def", "backend"],
+    "call": ["async def", "arguments"],
+    "definition": ["classmethod"],
+    "is_available": ["def"]
   },
   "roomkit_tools.Ocr": {
     "__init__": ["def", "tool"],

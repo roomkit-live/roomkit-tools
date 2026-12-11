@@ -63,6 +63,7 @@ from .fs import (
 )
 from .image import DecodedImage, ViewImageTool
 from .memory import FileMemory, MemoryBackend, MemoryTool
+from .network import LocalNetwork, NetworkBackend, NetworkCheckTool, NetworkDevicesTool
 from .ocr import LlamaOcr, OcrBackend, OcrTool, RustoOcr
 from .output import OutputStore
 from .pdf import PdfReadTool
@@ -108,6 +109,8 @@ from .roomkit import (
     MediaControl,
     Memory,
     Move,
+    NetworkCheck,
+    NetworkDevices,
     Ocr,
     OutputForget,
     OutputRead,
@@ -189,6 +192,12 @@ __all__ = [
     "FileMemory",
     "MemoryBackend",
     "MemoryTool",
+    "LocalNetwork",
+    "NetworkBackend",
+    "NetworkCheck",
+    "NetworkCheckTool",
+    "NetworkDevices",
+    "NetworkDevicesTool",
     "DEFAULT_INHERITED_ENV",
     "DocsBackend",
     "Memory",
