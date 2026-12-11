@@ -16,6 +16,7 @@ from typing import Any, ClassVar
 from urllib.parse import urlsplit
 
 from . import _native
+from ._events import _EventStream
 
 # The messages are Rust's, whose errors read "<category>: <message>".
 _UNSUPPORTED = "Unsupported resource: This desktop does not support this action."
@@ -423,3 +424,31 @@ def _check_url(url: Any) -> None:
         raise _native.InvalidInputError(
             "Invalid input: Only http, https and mailto URLs can be opened."
         )
+
+
+class DesktopContextSource(_EventStream):
+    """Iterate foreground changes for an allowlist of macOS application bundle IDs."""
+
+    def __init__(
+        self,
+        applications: list[str],
+        *,
+        domains: list[str] | None = None,
+        keyboard_activity: bool | None = None,
+    ) -> None:
+        self._native = _native._EventStream.desktop(applications, domains, keyboard_activity)
+
+    @classmethod
+    def with_browser_keyboard_activity(
+        cls,
+        applications: list[str],
+        *,
+        domains: list[str],
+        keyboard_activity: bool | None = None,
+    ) -> DesktopContextSource:
+        """Also report recent keyboard activity while an approved browser domain is visible."""
+        source = cls.__new__(cls)
+        source._native = _native._EventStream.desktop_with_browser_keyboard_activity(
+            applications, domains, keyboard_activity
+        )
+        return source

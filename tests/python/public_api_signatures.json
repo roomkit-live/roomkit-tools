@@ -253,6 +253,11 @@
     "supports": ["def", "tool"],
     "write_clipboard": ["async def", "arguments"]
   },
+  "roomkit_tools.DesktopContextSource": {
+    "__init__": ["def", "applications", "*", "domains=None", "keyboard_activity=None"],
+    "close": ["def"],
+    "with_browser_keyboard_activity": ["classmethod", "applications", "*", "domains", "keyboard_activity=None"]
+  },
   "roomkit_tools.Diff": {
     "__init__": ["def", "tool"],
     "definition": ["property"],
@@ -324,6 +329,12 @@
   "roomkit_tools.FileMemory": {
     "__init__": ["def", "root", "max_bytes"],
     "execute": ["async def", "arguments"]
+  },
+  "roomkit_tools.FolderEventSource": {
+    "__init__": ["def", "native"],
+    "__native__": ["native", "native"],
+    "close": ["def"],
+    "create": ["async classmethod", "folder", "*", "wait_for_stable=None", "poll_interval_ms=None"]
   },
   "roomkit_tools.ForkedProcessError": {
     "__bases__": ["bases", "roomkit_tools.ToolError"]
@@ -849,6 +860,9 @@
   },
   "roomkit_tools.notify_job_ends": {
     "__call__": ["async def", "kit", "ends"]
+  },
+  "roomkit_tools.reported_events": {
+    "__call__": ["def", "name", "open_events", "*", "to_message=None"]
   },
   "roomkit_tools.roomkit_agents.AgentConfig": {
     "__init__": ["def", "provider_factory", "system_prompt", "tools_factory=<class 'list'>", "max_tool_rounds=12", "tool_timeout_seconds=30", "tool_loop_timeout_seconds=180"]

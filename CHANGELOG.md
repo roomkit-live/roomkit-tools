@@ -16,6 +16,11 @@ User-visible changes by release.
   with a read-only HTTP request; off by default. RoomKit adapters
   `NetworkDevices` and `NetworkCheck`, in Python and in Rust with the
   `network` feature.
+- Add host-owned Rust and Python event streams for file changes and opt-in
+  macOS desktop context, with separate keyboard activity options for terminals
+  and approved browser domains. Python hosts can attach either stream to RoomKit
+  0.121 with `reported_events` and choose which observations reach the room.
+  See the [event sources guide](guide/event-sources.md).
 
 ## 0.3.0
 

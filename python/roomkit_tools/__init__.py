@@ -38,6 +38,7 @@ from .desktop import (
     ClipboardReadTool,
     ClipboardWriteTool,
     DesktopBackend,
+    DesktopContextSource,
     LocalDesktop,
     MediaControlTool,
     ScreenCaptureTool,
@@ -51,6 +52,7 @@ from .fs import (
     CopyTool,
     DiffTool,
     EditTool,
+    FolderEventSource,
     GlobTool,
     GrepTool,
     ListTool,
@@ -142,6 +144,7 @@ from .roomkit import (
     Write,
     ask_user_handler,
     notify_job_ends,
+    reported_events,
     roomkit_owner,
 )
 from .search import WebSearchTool
@@ -168,6 +171,8 @@ __all__ = [
     "ClipboardWrite",
     "ClipboardWriteTool",
     "DesktopBackend",
+    "DesktopContextSource",
+    "FolderEventSource",
     "LocalDesktop",
     "MediaControl",
     "MediaControlTool",
@@ -296,5 +301,6 @@ __all__ = [
     "WebFetchTool",
     "ask_user_handler",
     "notify_job_ends",
+    "reported_events",
     "roomkit_owner",
 ]

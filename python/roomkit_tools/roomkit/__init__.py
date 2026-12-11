@@ -39,6 +39,7 @@ from .desktop import (
 )
 from .docs import DocsList, DocsRead, DocsSearch
 from .ends import notify_job_ends
+from .events import reported_events
 from .files import CodeOutline, Diff, Glob, Grep, List, Read
 from .images import Ocr, PdfRead, ViewImage
 from .memory import Memory
@@ -112,5 +113,6 @@ __all__ = [
     "Write",
     "ask_user_handler",
     "notify_job_ends",
+    "reported_events",
     "roomkit_owner",
 ]

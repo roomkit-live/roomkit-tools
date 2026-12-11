@@ -65,6 +65,7 @@ CORE_TESTS = [
     ("test_computer.py", None),
     ("test_desktop.py", None),
     ("test_network.py", None),
+    ("test_event_sources.py", None),
     ("test_docs.py", "ROOMKIT_DOCS_RESULTS"),
     ("test_memory.py", None),
     ("test_read.py", None),
@@ -91,6 +92,7 @@ CORE_TESTS = [
     ("test_definitions.py", None),
 ]
 CORE_EXAMPLES = [
+    ("desktop_context.py", "--help"),
     ("discover_files.py",),
     ("edit_file.py",),
     ("patch_files.py",),
@@ -302,6 +304,8 @@ def install_and_test(
         )
         run_tests(python, root, work, "test_roomkit*.py", ocr_env)
         run_examples(python, root, work, ROOMKIT_EXAMPLES)
+        if version == "0.121.0":
+            run_examples(python, root, work, [("roomkit_event_sources.py",)])
         if models := ocr_env.get("ROOMKIT_OCR_MODELS"):
             run_examples(
                 python,

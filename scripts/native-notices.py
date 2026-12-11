@@ -95,6 +95,8 @@ DISTRIBUTIONS = {
                 f"{BASE_UPSTREAM}/rten-0.27.0-Apache.txt",
                 f"{BASE_UPSTREAM}/rten-0.27.0-MIT.txt",
             ),
+            # fs_at declares Apache-2.0 and ships no license text in its crate.
+            "fs_at-0.2.1": (f"{BASE_UPSTREAM}/fs_at-0.2.1-APACHE.txt",),
             "flatbuffers-24.12.23": (f"{BASE_UPSTREAM}/flatbuffers-24.12.23.txt",),
         },
     ),

@@ -67,6 +67,9 @@ tokio-util = { version = "0.7", default-features = false, features = ["rt"] }
 # The `Stream` a session's job ends are read as, Python's AsyncIterator;
 # already in the tree through tokio-util.
 futures-core = { version = "0.3", default-features = false }
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+# Windows directory enumeration and metadata relative to an open handle.
+fs_at = "0.2.1"
 # Atomic staged writes in filesystem tools; also test/example fixtures.
 tempfile = "3"
 # The desktop portals of GNOME and KDE under Wayland (RemoteDesktop for the

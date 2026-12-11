@@ -45,6 +45,7 @@
     "DelegateTask",
     "DelegateTaskTool",
     "DesktopBackend",
+    "DesktopContextSource",
     "Diff",
     "DiffTool",
     "DocsBackend",
@@ -58,6 +59,7 @@
     "EditTool",
     "FileDocs",
     "FileMemory",
+    "FolderEventSource",
     "ForkedProcessError",
     "Glob",
     "GlobTool",
@@ -147,6 +149,7 @@
     "WriteTool",
     "ask_user_handler",
     "notify_job_ends",
+    "reported_events",
     "roomkit_owner"
   ],
   "roomkit_tools.agents": [
@@ -180,6 +183,7 @@
     "ClipboardReadTool",
     "ClipboardWriteTool",
     "DesktopBackend",
+    "DesktopContextSource",
     "LocalDesktop",
     "MediaControlTool",
     "ScreenCaptureTool",
@@ -199,6 +203,7 @@
     "CopyTool",
     "DiffTool",
     "EditTool",
+    "FolderEventSource",
     "GlobTool",
     "GrepTool",
     "ListTool",
@@ -315,6 +320,7 @@
     "Write",
     "ask_user_handler",
     "notify_job_ends",
+    "reported_events",
     "roomkit_owner"
   ],
   "roomkit_tools.roomkit.agents": [
@@ -365,6 +371,9 @@
   ],
   "roomkit_tools.roomkit.ends": [
     "notify_job_ends"
+  ],
+  "roomkit_tools.roomkit.events": [
+    "reported_events"
   ],
   "roomkit_tools.roomkit.files": [
     "CodeOutline",

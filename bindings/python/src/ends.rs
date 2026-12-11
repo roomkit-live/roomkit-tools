@@ -72,8 +72,11 @@ impl PythonJobEnds {
 /// for the API snapshot: a job end, the dict a session's ends give.
 #[pyfunction]
 pub(super) fn contract_types_json() -> PyResult<String> {
-    let types =
-        serde_json::json!({ "JobEnd": schemars::schema_for!(roomkit_tools_process::JobEnd) });
+    let types = serde_json::json!({
+        "JobEnd": schemars::schema_for!(roomkit_tools_process::JobEnd),
+        "FolderEvent": schemars::schema_for!(roomkit_tools_fs::events::FolderEvent),
+        "DesktopContextEvent": schemars::schema_for!(roomkit_tools_desktop::events::DesktopContextEvent),
+    });
     serde_json::to_string(&types)
         .map_err(|_| ToolError::new_err("Unable to serialize the contract types"))
 }

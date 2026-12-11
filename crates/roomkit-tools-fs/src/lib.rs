@@ -16,6 +16,7 @@ mod diff_render;
 mod directory;
 mod edit;
 mod entries;
+pub mod events;
 mod glob;
 mod grep;
 mod grep_include;

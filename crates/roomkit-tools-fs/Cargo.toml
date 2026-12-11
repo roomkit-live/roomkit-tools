@@ -11,6 +11,7 @@ keywords = ["agent", "llm", "tools", "filesystem", "ai"]
 categories = ["filesystem", "development-tools", "asynchronous"]
 
 [dependencies]
+futures-util.workspace = true
 roomkit-tools-core.workspace = true
 schemars.workspace = true
 serde.workspace = true
@@ -19,16 +20,19 @@ ignore.workspace = true
 regex.workspace = true
 sha2.workspace = true
 tempfile.workspace = true
-tokio = { workspace = true, features = ["fs", "io-util", "macros", "rt", "sync"] }
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "rt", "sync", "time"] }
 tokio-util.workspace = true
 
-# Renames that never replace: renameat2 on Linux, renamex_np on Apple systems.
-[target.'cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))'.dependencies]
+# Directory-relative metadata and enumeration; non-replacing renames where supported.
+[target.'cfg(unix)'.dependencies]
 rustix = { workspace = true, features = ["fs"] }
 
 # The systems whose trash the `trash` tool uses; elsewhere it refuses.
 [target.'cfg(any(windows, target_os = "macos", all(unix, not(target_vendor = "apple"), not(target_os = "android"))))'.dependencies]
 trash.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+fs_at.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true

@@ -22,6 +22,10 @@ not visual recognition.
 
 ## Standalone Python
 
+On macOS, run the [desktop context example](desktop_context.py) to print the
+changes shared by the applications and domains you select. See the
+[event sources guide](../guide/event-sources.md) for the command and fields.
+
 | Command | Scope |
 | --- | --- |
 | `python examples/edit_file.py` | Create, read, revise and reject a stale edit |
@@ -61,6 +65,7 @@ tool call; examples inspect actual tool results.
 | `python examples/roomkit_plans.py` | Scoped plan CRUD through RoomKit; `--live` for interactive chat and `/plans` for actual host state |
 | `python examples/roomkit_outline.py` | Locate a method, read its range, edit with its revision and rerun tests |
 | `python examples/roomkit_output.py` | Retrieve an omitted diagnostic from an archived log without rerunning the command |
+| `python examples/roomkit_event_sources.py` | Attach a file event source and verify the report received by a mock agent (RoomKit Python 0.121) |
 | `python examples/roomkit_job_ends.py` | The agent is told when its background process ends, and answers in a turn of its own |
 | `python examples/roomkit_shell_background.py` | A build outlives the shell's timeout and moves to the background; the agent is told when it ends and reads the rest |
 

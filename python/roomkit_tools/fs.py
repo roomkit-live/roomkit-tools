@@ -8,6 +8,7 @@ import os
 from typing import Any, ClassVar, Self
 
 from . import _native
+from ._events import _EventStream
 from .workspace import Workspace
 
 
@@ -691,3 +692,21 @@ class TrashTool(_MutationTool):
     async def trash(self, path: str | os.PathLike[str]) -> dict[str, Any]:
         """Put an entry in the trash and return its path and kind."""
         return await self.call({"path": os.fspath(path)})
+
+
+class FolderEventSource(_EventStream):
+    """Iterate changes to regular files directly inside a selected directory."""
+
+    def __init__(self, native: _native._EventStream) -> None:
+        self._native = native
+
+    @classmethod
+    async def create(
+        cls,
+        folder: str | os.PathLike[str],
+        *,
+        wait_for_stable: bool | None = None,
+        poll_interval_ms: int | None = None,
+    ) -> Self:
+        """Open the directory and establish the baseline before returning."""
+        return cls(await _native._EventStream.folder(folder, wait_for_stable, poll_interval_ms))

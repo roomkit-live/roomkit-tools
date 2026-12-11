@@ -645,6 +645,20 @@
     "suppressed"
    ]
   },
+  "DesktopContextEvent": {
+   "fields": [
+    "application",
+    "domain",
+    "kind"
+   ]
+  },
+  "DesktopContextKind": {
+   "values": [
+    "foreground_changed",
+    "domain_changed",
+    "keyboard_activity"
+   ]
+  },
   "DiffHunk": {
    "fields": [
     "lines",
@@ -790,6 +804,19 @@
     "markdown",
     "text",
     "html"
+   ]
+  },
+  "FolderEvent": {
+   "fields": [
+    "kind",
+    "name",
+    "size_bytes"
+   ]
+  },
+  "FolderEventKind": {
+   "values": [
+    "file_created",
+    "file_modified"
    ]
   },
   "GlobInput": {

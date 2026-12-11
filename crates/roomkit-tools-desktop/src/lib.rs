@@ -26,6 +26,8 @@ mod camera;
 #[forbid(unsafe_code)]
 mod capture;
 #[forbid(unsafe_code)]
+pub mod events;
+#[forbid(unsafe_code)]
 mod helper;
 #[forbid(unsafe_code)]
 mod linux;
