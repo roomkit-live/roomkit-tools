@@ -31,25 +31,31 @@ function frontWindow(pid) {
     return null;
 }
 
-function approvedDomain(app, domains, browser = Application) {
+function browserWindow(app, domains, browser = Application) {
     if (!domains.length) return null;
     try {
         const windows = browser(app.id).windows;
-        const win = windows.byId(windows[0].id());
-        if (win.mode() !== "normal") return null;
+        const rawId = windows[0].id();
+        const id = Number(rawId);
+        if (!Number.isInteger(id) || id <= 0 || id > 0xffffffff) return null;
+        const win = windows.byId(rawId);
+        if (!win.visible() || win.minimized()) return null;
+        const snapshot = { id, domain: null };
+        if (win.mode() !== "normal") return snapshot;
         const url = $.NSURLComponents.componentsWithString($(win.activeTab.url()));
-        if (url.isNil() || !["http", "https"].includes(ObjC.unwrap(url.scheme))) return null;
+        if (url.isNil() || !["http", "https"].includes(ObjC.unwrap(url.scheme))) return snapshot;
         const host = (ObjC.unwrap(url.host) || "").toLowerCase();
-        return domains.find(domain => host === domain) || null;
+        snapshot.domain = domains.find(domain => host === domain) || null;
+        return snapshot;
     } catch (_) { return null; }
 }
 
-function keyboardRecency() {
+function keyboardRecency(lookback) {
     try {
         ObjC.import("Carbon");
         if ($.IsSecureEventInputEnabled()) return null;
         return $.CGEventSourceSecondsSinceLastEventType(
-            $.kCGEventSourceStateCombinedSessionState, $.kCGEventKeyDown) < 2;
+            $.kCGEventSourceStateCombinedSessionState, $.kCGEventKeyDown) < lookback;
     } catch (_) { return false; }
 }
 
@@ -58,23 +64,24 @@ function observe(argv) {
     if (!unlocked()) return "null";
     const app = foreground();
     if (!app || !apps.includes(app.id)) return "null";
-    const window = frontWindow(app.pid);
     const readDomain = argv[1] === "domain" && browsers.includes(app.id);
-    let domain = readDomain ? approvedDomain(app, domains) : null;
+    const page = readDomain ? browserWindow(app, domains) : null;
+    // Chrome's suggestions can create temporary layer-zero system windows.
+    // Its own document window stays the same while the person is typing.
+    const window = page ? { browser: page.id } : frontWindow(app.pid);
+    const domain = page && page.domain;
     let recent = false;
     if (window !== null && (terminals.includes(app.id) || (browserKeyboard && domain !== null))) {
-        recent = keyboardRecency();
+        recent = keyboardRecency(Number(argv[2]));
         // Secure input clears the baseline before another observation can report activity.
         if (recent === null) return "null";
-        if (recent && domain !== null && approvedDomain(app, domains) !== domain) {
-            // Tabs can change without a foreground window change.
-            domain = null;
-            recent = false;
-        }
     }
+    if (page) {
+        const confirmed = browserWindow(app, domains);
+        if (!confirmed || confirmed.id !== page.id || confirmed.domain !== domain) return "null";
+    } else if (window !== frontWindow(app.pid)) return "null";
     const current = foreground();
-    if (!current || app.pid !== current.pid || !unlocked() || window !== frontWindow(app.pid))
-        return "null";
+    if (!current || app.pid !== current.pid || !unlocked()) return "null";
     return JSON.stringify({ application: app.id, window, domain, recent });
 }
 

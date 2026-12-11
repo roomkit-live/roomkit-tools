@@ -73,10 +73,14 @@ short-lived transitions is best effort. The `keyboard_activity` option enables
 the session's keyboard recency signal in Terminal, iTerm2, Ghostty, Alacritty or
 kitty. To enable it on approved browser domains, create the source with
 `DesktopContextSource.with_browser_keyboard_activity(applications, domains=[...])`.
-Secure Event Input clears the observed keyboard context. A new window or domain
-must stay in front for two seconds before activity can be reported. The signal
-cannot identify which field received input, what was typed or whether a search
-was submitted. Typing in the address bar can count while an approved site is visible.
+Secure Event Input clears the observed keyboard context. The first sample
+establishes the window and domain. Subsequent samples can report fresh activity
+in that same context. The browser's document window identifies it across
+suggestion popups. The signal cannot identify which field received input, what
+was typed or whether a search was submitted. Typing in the address bar can
+count while an approved site is visible. If typing starts on a new tab with
+no shared domain, arriving at Google shares its hostname. Earlier typing stays
+outside the stream.
 
 Domain sharing is opt-in. In Google Chrome, Chromium, Edge and Brave, the
 system helper queries the active tab of a normal window, parses its URL and

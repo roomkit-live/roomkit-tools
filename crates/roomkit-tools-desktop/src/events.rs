@@ -50,11 +50,18 @@ pub struct DesktopContextEvent {
     pub domain: Option<String>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+enum Window {
+    System(u32),
+    Browser { browser: u32 },
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Sample {
     application: String,
-    window: Option<u32>,
+    window: Option<Window>,
     domain: Option<String>,
     recent: bool,
 }
@@ -63,11 +70,17 @@ struct Sample {
 struct ContextChanges {
     previous: Option<Sample>,
     // A global recency signal cannot identify which window received a key.
-    // Discard the full recency window after a focus change before using it.
+    // Count only activity after this shared focus was first confirmed.
     focused_since: Option<Instant>,
 }
 
 impl ContextChanges {
+    fn lookback(&self, now: Instant) -> Duration {
+        self.focused_since
+            .map_or(Duration::ZERO, |since| now.duration_since(since))
+            .min(Duration::from_secs(2))
+    }
+
     fn update(&mut self, sample: Option<Sample>, now: Instant) -> Option<DesktopContextEvent> {
         let mut sample = sample;
         let same_window = self
@@ -80,11 +93,10 @@ impl ContextChanges {
                 != sample.as_ref().and_then(|s| s.domain.as_ref())
         {
             self.focused_since = sample.as_ref().map(|_| now);
-        }
-        if let Some(s) = &mut sample {
-            s.recent &= self
-                .focused_since
-                .is_some_and(|t| now.duration_since(t) >= Duration::from_secs(2));
+            // The helper used the previous context's lookback. Start the new one clean.
+            if let Some(s) = &mut sample {
+                s.recent = false;
+            }
         }
         let kind = match (&self.previous, &sample) {
             (None, None) => None,
@@ -196,21 +208,21 @@ impl Policy {
         Ok(sample)
     }
 
-    async fn sample(&mut self) -> Result<Option<Sample>, ToolError> {
+    async fn sample(&mut self, lookback: Duration) -> Result<Option<Sample>, ToolError> {
         if self.domains.is_empty() || self.retry_domains_at.is_some_and(|t| t > Instant::now()) {
-            return self.read("application").await;
+            return self.read("application", lookback).await;
         }
-        match self.read("domain").await {
+        match self.read("domain", lookback).await {
             Err(ToolError::LimitExceeded(_)) => {
                 // An unanswered browser Automation request must not end foreground updates.
                 self.retry_domains_at = Some(Instant::now() + Duration::from_secs(60));
-                self.read("application").await
+                self.read("application", lookback).await
             }
             result => result,
         }
     }
 
-    async fn read(&self, mode: &str) -> Result<Option<Sample>, ToolError> {
+    async fn read(&self, mode: &str, lookback: Duration) -> Result<Option<Sample>, ToolError> {
         let ran = Helper::new(
             "/usr/bin/osascript",
             [
@@ -220,6 +232,7 @@ impl Policy {
                 include_str!("context.js"),
                 &self.arguments,
                 mode,
+                &lookback.as_secs_f64().to_string(),
             ],
             Capture::Output(1024),
         )
@@ -308,7 +321,8 @@ impl DesktopContextSource {
                         tokio::time::sleep(Duration::from_secs(1)).await;
                     }
                     first = false;
-                    if let Some(event) = changes.update(policy.sample().await?, Instant::now()) {
+                    let sample = policy.sample(changes.lookback(Instant::now())).await?;
+                    if let Some(event) = changes.update(sample, Instant::now()) {
                         return Ok(Some((event, (policy, changes, false))));
                     }
                 }
@@ -341,7 +355,7 @@ mod tests {
     fn sample(app: &str, window: u32, domain: Option<&str>, recent: bool) -> Sample {
         Sample {
             application: app.into(),
-            window: Some(window),
+            window: Some(Window::System(window)),
             domain: domain.map(String::from),
             recent,
         }
@@ -357,9 +371,8 @@ mod tests {
             c.update(terminal(), now).unwrap().kind,
             DesktopContextKind::ForegroundChanged
         );
-        assert!(c.update(terminal(), now + Duration::from_secs(1)).is_none());
         assert_eq!(
-            c.update(terminal(), now + Duration::from_secs(3))
+            c.update(terminal(), now + Duration::from_secs(1))
                 .unwrap()
                 .kind,
             DesktopContextKind::KeyboardActivity
@@ -422,20 +435,48 @@ mod tests {
         };
         assert_eq!(observe(0, None, false), Some(ForegroundChanged));
         assert_eq!(observe(3, Some("google.com"), true), Some(DomainChanged));
-        assert_eq!(observe(4, Some("google.com"), true), None);
-        assert_eq!(observe(5, Some("google.com"), true), Some(KeyboardActivity));
+        assert_eq!(observe(4, Some("google.com"), true), Some(KeyboardActivity));
+        assert_eq!(observe(5, Some("google.com"), true), None);
         assert_eq!(observe(6, Some("google.com"), true), None);
         assert_eq!(
             observe(7, Some("www.google.com"), true),
             Some(DomainChanged)
         );
-        assert_eq!(observe(8, Some("www.google.com"), true), None);
+        assert_eq!(
+            observe(8, Some("www.google.com"), true),
+            Some(KeyboardActivity)
+        );
         assert_eq!(observe(9, Some("www.google.com"), false), None);
         assert_eq!(
             observe(10, Some("www.google.com"), true),
             Some(KeyboardActivity)
         );
         assert_eq!(observe(11, None, false), Some(DomainChanged));
+    }
+
+    #[test]
+    fn a_brief_key_after_google_gains_focus_survives_the_first_poll() {
+        use DesktopContextKind::{DomainChanged, ForegroundChanged, KeyboardActivity};
+        let mut changes = ContextChanges::default();
+        let start = Instant::now();
+        let mut observe = |ms, domain, key_ms| {
+            let now = start + Duration::from_millis(ms);
+            let recent = Duration::from_millis(ms - key_ms) < changes.lookback(now);
+            changes
+                .update(Some(sample("com.google.Chrome", 75, domain, recent)), now)
+                .map(|e| e.kind)
+        };
+        assert_eq!(observe(100, None, 0), Some(ForegroundChanged));
+        assert_eq!(
+            observe(1200, Some("www.google.com"), 1000),
+            Some(DomainChanged)
+        );
+        assert_eq!(observe(1750, Some("www.google.com"), 1000), None);
+        assert_eq!(
+            observe(2200, Some("www.google.com"), 1800),
+            Some(KeyboardActivity)
+        );
+        assert_eq!(observe(2550, Some("www.google.com"), 1800), None);
     }
 
     #[test]
@@ -487,8 +528,9 @@ mod tests {
 mod jxa_tests {
     use std::process::Command;
 
-    #[expect(clippy::unwrap_used, reason = "fixture errors must fail tests")]
-    fn run_fixture(fixture: &str) -> String {
+    use super::{BROWSERS, ContextChanges, DesktopContextKind, Duration, Instant, Policy};
+
+    fn run_fixture(fixture: &str) -> std::io::Result<String> {
         let output = Command::new("/usr/bin/osascript")
             .args([
                 "-l",
@@ -498,14 +540,13 @@ mod jxa_tests {
                 "-e",
                 fixture,
             ])
-            .output()
-            .unwrap();
+            .output()?;
         assert!(
             output.status.success(),
             "{}",
             String::from_utf8_lossy(&output.stderr)
         );
-        String::from_utf8(output.stdout).unwrap().trim().to_owned()
+        Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
     }
 
     #[test]
@@ -515,9 +556,10 @@ function run() {
   function read(mode, url, domains) {
     const app = { id: "com.google.Chrome" };
     const tab = { url: () => { if (mode !== "normal") throw Error("private"); return url; } };
-    const win = { id: () => 1, mode: () => mode, activeTab: tab };
+    const win = { id: () => 1, visible: () => true, minimized: () => false, mode: () => mode, activeTab: tab };
     const browser = () => ({ windows: { 0: win, byId: () => win } });
-    return approvedDomain(app, domains, browser);
+    const page = browserWindow(app, domains, browser);
+    return page && page.domain;
   }
   return JSON.stringify([
     read("normal", "https://user:token@Google.com/search?q=private#fragment", ["google.com"]),
@@ -525,11 +567,11 @@ function run() {
     read("incognito", "https://google.com/", ["google.com"]),
     read("normal", "file://google.com/private", ["google.com"]),
     read("normal", "https://google.com/", []),
-    approvedDomain({id:"com.google.Chrome"}, ["google.com"], () => { throw Error("denied"); })
+    browserWindow({id:"com.google.Chrome"}, ["google.com"], () => { throw Error("denied"); })
   ]);
 }"#;
         assert_eq!(
-            run_fixture(fixture),
+            run_fixture(fixture).unwrap(),
             r#"["google.com",null,null,null,null,null]"#
         );
     }
@@ -541,14 +583,14 @@ function foreground() { return {id: "com.google.Chrome", pid: 1}; }
 function frontWindow() { return 75; }
 function unlocked() { return true; }
 let sites, reads, signal;
-function approvedDomain() { return sites.shift(); }
-function keyboardRecency() { reads++; return signal; }
+function browserWindow() { return {id: 1, domain: sites.length > 1 ? sites.shift() : sites[0]}; }
+function keyboardRecency(lookback) { reads++; if (lookback !== 0.75) throw Error("lookback"); return signal; }
 function run() {
     const chrome = foreground().id;
     function check(enabled, domains, keySignal, mode) {
         sites = domains; reads = 0; signal = keySignal;
         const args = [[chrome], ["google.com"], [], [chrome], enabled];
-        const data = JSON.parse(observe([JSON.stringify(args), mode]));
+        const data = JSON.parse(observe([JSON.stringify(args), mode, "0.75"]));
         return [reads, data && data.domain, data && data.recent];
     }
     return JSON.stringify([
@@ -561,8 +603,69 @@ function run() {
     ]);
 }"#;
         assert_eq!(
-            run_fixture(fixture),
-            r#"[[0,"google.com",false],[0,null,false],[1,"google.com",true],[1,null,false],[1,null,null],[0,null,false]]"#
+            run_fixture(fixture).unwrap(),
+            r#"[[0,"google.com",false],[0,null,false],[1,"google.com",true],[1,null,null],[1,null,null],[0,null,false]]"#
+        );
+    }
+
+    #[test]
+    fn chrome_suggestions_do_not_hide_a_short_burst_on_a_shared_page() {
+        let fixture = r#"
+let time, key, host, popup = 10;
+function unlocked() { return true; }
+function foreground() { return {id: "com.google.Chrome", pid: 1}; }
+function frontWindow() { return popup++; }
+function browserWindow() { return {id: 42, domain: host}; }
+function keyboardRecency(lookback) { return time - key < lookback; }
+function run() {
+    const chrome = foreground().id;
+    const args = JSON.stringify([[chrome], ["www.google.com"], [], [chrome], true]);
+    return JSON.stringify([
+        [0, null, -20, 0],
+        [1, "www.google.com", 0.9, 1],
+        [2, "www.google.com", 1.5, 1],
+        [3, "www.google.com", 1.5, 2]
+    ].map(([now, domain, last, lookback]) => {
+        time = now; host = domain; key = last;
+        return JSON.parse(observe([args, "domain", String(lookback)]));
+    }));
+}"#;
+        let policy = Policy::new(
+            vec![BROWSERS[0].to_owned()],
+            Some(vec!["www.google.com".into()]),
+            None,
+            true,
+        )
+        .unwrap();
+        let samples: Vec<serde_json::Value> =
+            serde_json::from_str(&run_fixture(fixture).unwrap()).unwrap();
+        let start = Instant::now();
+        let mut changes = ContextChanges::default();
+        let events: Vec<_> = samples
+            .iter()
+            .zip(0..)
+            .filter_map(|(payload, second)| {
+                let sample = policy
+                    .decode(&serde_json::to_vec(payload).unwrap())
+                    .unwrap();
+                changes
+                    .update(sample, start + Duration::from_secs(second))
+                    .map(|e| (e.kind, e.domain))
+            })
+            .collect();
+        assert_eq!(
+            events,
+            [
+                (DesktopContextKind::ForegroundChanged, None),
+                (
+                    DesktopContextKind::DomainChanged,
+                    Some("www.google.com".into())
+                ),
+                (
+                    DesktopContextKind::KeyboardActivity,
+                    Some("www.google.com".into())
+                ),
+            ]
         );
     }
 }
