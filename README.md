@@ -18,10 +18,9 @@ through a native extension, and each tool can be passed directly to a
 [RoomKit](https://github.com/roomkit-live/roomkit) agent. The tools also work on
 their own, without RoomKit or a model.
 
-> **Early development.** Wheels for Linux x86_64 are attached to
-> [GitHub releases](https://github.com/roomkit-live/roomkit-tools/releases). The
-> Rust library crates are on crates.io; the first PyPI release of `roomkit-tools` is in preparation.
-> The APIs may still change before 1.0. Feedback and contributions are welcome.
+> **Early development.** The Python package bundles all tools, including the RustO OCR engine.
+> Release artifacts are available from [GitHub releases](https://github.com/roomkit-live/roomkit-tools/releases).
+> The APIs may still change before 1.0.
 
 ## Features
 
@@ -88,13 +87,10 @@ clipboard before asking.
 
 ## Quick start
 
-You need CPython 3.12 or later on Linux x86_64 (glibc 2.34+) to install a
-release wheel:
+With CPython 3.12 or newer, install the 0.3.0 release with its RoomKit integration:
 
 ```sh
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install "roomkit-tools[roomkit] @ https://github.com/roomkit-live/roomkit-tools/releases/download/v0.2.0/roomkit_tools-0.2.0-cp312-abi3-manylinux_2_34_x86_64.whl"
+python -m pip install 'roomkit-tools[roomkit]==0.3.0'
 ```
 
 Omit `[roomkit]` to use the tools without RoomKit: the base package has no
@@ -283,7 +279,7 @@ permissions:
 | RoomKit Python | `roomkit>=0.120,<0.122` |
 | Commands and processes | Linux. Other Unix systems run the same code without validation; non-Unix systems return an unsupported error |
 
-The next release builds one `roomkit-tools` distribution with native wheels for
+Release 0.3.0 builds one `roomkit-tools` distribution with native wheels for
 Linux x86_64, macOS arm64 and Windows x86_64. Each build installs and exercises
 its wheel. See the [release checks](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/releasing.md) for the platform-specific coverage.
 

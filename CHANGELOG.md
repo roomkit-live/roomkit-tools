@@ -1,10 +1,8 @@
 # Changelog
 
-User-visible changes by Python package version. Rust crates are versioned
-separately. Entries under **Unreleased** describe the source tree and are not
-part of an existing published preview.
+User-visible changes by release.
 
-## Unreleased
+## 0.3.0
 
 - Python packages all tools and both OCR backends in one `roomkit-tools` wheel.
   Import `RustoOcr` from `roomkit_tools`. The preview import
