@@ -4,45 +4,45 @@ members = ["crates/*", "examples"]
 exclude = ["adapters/roomkit", "bindings/python"]
 
 [workspace.package]
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 rust-version = "1.94"
 license = "MIT"
 repository = "https://github.com/roomkit-live/roomkit-tools"
 
 [workspace.dependencies]
-roomkit-tools-computer-use = { version = "0.3.0", path = "crates/roomkit-tools-computer-use" }
-roomkit-tools-desktop = { version = "0.3.0", path = "crates/roomkit-tools-desktop" }
-roomkit-tools-network = { version = "0.3.0", path = "crates/roomkit-tools-network" }
+roomkit-tools-computer-use = { version = "0.4.0", path = "crates/roomkit-tools-computer-use" }
+roomkit-tools-desktop = { version = "0.4.0", path = "crates/roomkit-tools-desktop" }
+roomkit-tools-network = { version = "0.4.0", path = "crates/roomkit-tools-network" }
 rmcp = { version = "3.12", default-features = false }
-roomkit-tools-docs = { version = "0.3.0", path = "crates/roomkit-tools-docs", default-features = false }
-roomkit-tools-plans = { version = "0.3.0", path = "crates/roomkit-tools-plans" }
-roomkit-tools-agents = { version = "0.3.0", path = "crates/roomkit-tools-agents" }
-roomkit-tools-core = { version = "0.3.0", path = "crates/roomkit-tools-core" }
-roomkit-tools-code = { version = "0.3.0", path = "crates/roomkit-tools-code" }
-roomkit-tools-image = { version = "0.3.0", path = "crates/roomkit-tools-image" }
-roomkit-tools-ocr = { version = "0.3.0", path = "crates/roomkit-tools-ocr" }
-roomkit-tools-ocr-rusto = { version = "0.3.0", path = "crates/roomkit-tools-ocr-rusto" }
-roomkit-tools-ocr-llama = { version = "0.3.0", path = "crates/roomkit-tools-ocr-llama" }
+roomkit-tools-docs = { version = "0.4.0", path = "crates/roomkit-tools-docs", default-features = false }
+roomkit-tools-plans = { version = "0.4.0", path = "crates/roomkit-tools-plans" }
+roomkit-tools-agents = { version = "0.4.0", path = "crates/roomkit-tools-agents" }
+roomkit-tools-core = { version = "0.4.0", path = "crates/roomkit-tools-core" }
+roomkit-tools-code = { version = "0.4.0", path = "crates/roomkit-tools-code" }
+roomkit-tools-image = { version = "0.4.0", path = "crates/roomkit-tools-image" }
+roomkit-tools-ocr = { version = "0.4.0", path = "crates/roomkit-tools-ocr" }
+roomkit-tools-ocr-rusto = { version = "0.4.0", path = "crates/roomkit-tools-ocr-rusto" }
+roomkit-tools-ocr-llama = { version = "0.4.0", path = "crates/roomkit-tools-ocr-llama" }
 rusto-rs = { version = "0.3.2", default-features = false }
 rten = { version = "0.27", default-features = false, features = ["onnx_format", "rten_format"] }
 rten-tensor = "0.27"
 ndarray = "0.16"
 rayon = "1"
-roomkit-tools-pdf = { version = "0.3.0", path = "crates/roomkit-tools-pdf" }
+roomkit-tools-pdf = { version = "0.4.0", path = "crates/roomkit-tools-pdf" }
 # PDF reading for roomkit-tools-pdf only: text, document information and page
 # rendering, bounded for untrusted files. github.com/sealwax/sealwax.
 sealwax-core = "0.13"
 sealwax-text = "0.13"
 sealwax-raster = "0.13"
 sealwax-annots = "0.13"
-roomkit-tools-fs = { version = "0.3.0", path = "crates/roomkit-tools-fs" }
-roomkit-tools-process = { version = "0.3.0", path = "crates/roomkit-tools-process" }
-roomkit-tools-web = { version = "0.3.0", path = "crates/roomkit-tools-web" }
+roomkit-tools-fs = { version = "0.4.0", path = "crates/roomkit-tools-fs" }
+roomkit-tools-process = { version = "0.4.0", path = "crates/roomkit-tools-process" }
+roomkit-tools-web = { version = "0.4.0", path = "crates/roomkit-tools-web" }
 # Bounded HTML to Markdown and text conversion: github.com/sboily/htmlmark.
 htmlmark = "0.1"
-roomkit-tools-http = { version = "0.3.0", path = "crates/roomkit-tools-http" }
-roomkit-tools-search = { version = "0.3.0", path = "crates/roomkit-tools-search", default-features = false }
+roomkit-tools-http = { version = "0.4.0", path = "crates/roomkit-tools-http" }
+roomkit-tools-search = { version = "0.4.0", path = "crates/roomkit-tools-search", default-features = false }
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

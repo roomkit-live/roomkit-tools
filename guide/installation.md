@@ -9,11 +9,11 @@ a minor version may change the API; the changelog says how.
 | --- | --- |
 | Current checkout | Single `roomkit-tools` distribution including the RustO engine |
 | GitHub release `v0.2.0` | Base package and optional OCR backend: wheels and source distributions |
-| PyPI | Install version 0.3.0 with `python -m pip install roomkit-tools==0.3.0` |
+| PyPI | Install version 0.4.0 with `python -m pip install roomkit-tools==0.4.0` |
 | crates.io | Rust library crates `0.2.0`; the RoomKit Rust adapter through Git only. See [Rust integration](rust.md#add-a-crate) |
 
 Wheels and source distributions are attached to
-[GitHub releases](https://github.com/roomkit-live/roomkit-tools/releases). For RoomKit integration, install `roomkit-tools[roomkit]==0.3.0`.
+[GitHub releases](https://github.com/roomkit-live/roomkit-tools/releases). For RoomKit integration, install `roomkit-tools[roomkit]==0.4.0`.
 
 ## From source
 
@@ -53,18 +53,18 @@ A prebuilt wheel does not require Rust. Pip can install it from its release URL:
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install \
-  "roomkit-tools[roomkit] @ https://github.com/roomkit-live/roomkit-tools/releases/download/v0.3.0/roomkit_tools-0.3.0-cp312-abi3-manylinux_2_34_x86_64.whl"
+  "roomkit-tools[roomkit] @ https://github.com/roomkit-live/roomkit-tools/releases/download/v0.4.0/roomkit_tools-0.4.0-cp312-abi3-manylinux_2_34_x86_64.whl"
 ```
 
 To check its checksum first, download the wheel with the release's `SHA256SUMS`
 and install the local file:
 
 ```sh
-gh release download v0.3.0 --repo roomkit-live/roomkit-tools \
+gh release download v0.4.0 --repo roomkit-live/roomkit-tools \
   --pattern 'roomkit_tools-*.whl' --pattern 'SHA256SUMS' --dir dist
 (cd dist && sha256sum --check --ignore-missing SHA256SUMS)
 .venv/bin/python -m pip install \
-  './dist/roomkit_tools-0.3.0-cp312-abi3-manylinux_2_34_x86_64.whl[roomkit]'
+  './dist/roomkit_tools-0.4.0-cp312-abi3-manylinux_2_34_x86_64.whl[roomkit]'
 ```
 
 A source distribution is also attached to the release; installing it compiles
@@ -80,7 +80,7 @@ the repository, not the installed import package.
 | Rust minimum | 1.94 |
 | RoomKit Python adapter | Dependency range `>=0.120,<0.122`; automated checks use 0.120.0 and 0.121.0 |
 | Shell and persistent processes | Linux; Unix process-group implementation |
-| 0.3.0 wheels | Linux x86_64, macOS arm64 and Windows x86_64. See [release validation](releasing.md) for the checks on each platform |
+| 0.4.0 wheels | Linux x86_64, macOS arm64 and Windows x86_64. See [release validation](releasing.md) for the checks on each platform |
 
 The stable ABI allows compatible standard CPython versions; it is not a claim
 that every version or platform has been tested. Source builds on other targets

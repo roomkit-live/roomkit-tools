@@ -88,10 +88,10 @@ clipboard before asking.
 
 ## Quick start
 
-With CPython 3.12 or newer, install the 0.3.0 release with its RoomKit integration:
+With CPython 3.12 or newer, install the 0.4.0 release with its RoomKit integration:
 
 ```sh
-python -m pip install 'roomkit-tools[roomkit]==0.3.0'
+python -m pip install 'roomkit-tools[roomkit]==0.4.0'
 ```
 
 Omit `[roomkit]` to use the tools without RoomKit: the base package has no
@@ -275,12 +275,12 @@ permissions:
 | Component | Validated |
 | --- | --- |
 | Python | CPython 3.12 and 3.14; the wheel targets the 3.12+ stable ABI |
-| 0.3.0 wheels | Linux x86_64 (glibc 2.34+), macOS arm64 and Windows x86_64 |
+| 0.4.0 wheels | Linux x86_64 (glibc 2.34+), macOS arm64 and Windows x86_64 |
 | Rust | 1.94 or later |
 | RoomKit Python | `roomkit>=0.120,<0.122` |
 | Commands and processes | Linux. Other Unix systems run the same code without validation; non-Unix systems return an unsupported error |
 
-Release 0.3.0 builds one `roomkit-tools` distribution with native wheels for
+Release 0.4.0 builds one `roomkit-tools` distribution with native wheels for
 Linux x86_64, macOS arm64 and Windows x86_64. Each build installs and exercises
 its wheel. See the [release checks](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/releasing.md) for the platform-specific coverage.
 

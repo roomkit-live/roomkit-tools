@@ -4,6 +4,8 @@ User-visible changes by release.
 
 ## Unreleased
 
+## 0.4.0
+
 - Network: `network_devices` lists the devices of the local network that
   announce themselves through multicast DNS and UPnP (address, name, model,
   manufacturer, services, and identifiers that survive an address change);

@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "roomkit-tools"
-version = "0.3.0"
+version = "0.4.0"
 description = "Composable Rust tools for coding agents, Python and RoomKit"
 readme = "README.md"
 requires-python = ">=3.12"
