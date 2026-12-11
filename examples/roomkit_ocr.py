@@ -24,6 +24,7 @@ from roomkit_tools import (
     LlamaOcr,
     Ocr,
     OcrTool,
+    RustoOcr,
 )
 
 
@@ -135,8 +136,6 @@ def cli():
     if args.endpoint:
         backend, provider = LlamaOcr(args.endpoint, api_key=os.getenv("LLAMA_KEY")), "llama"
     else:
-        from roomkit_tools_ocr_rusto import RustoOcr
-
         backend, provider = RustoOcr(args.models), "rusto"
     asyncio.run(run(backend, provider, args.image, live=args.live))
 

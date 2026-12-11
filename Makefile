@@ -151,15 +151,7 @@ python-check:
 python-msrv:
 	$(CARGO) +$(MSRV) check --manifest-path $(PYTHON_MANIFEST) --all-targets --locked
 
-# Optional OCR engine distribution; set ROOMKIT_OCR_MODELS to run local model parity.
+# Compatibility targets for callers of the former OCR package checks.
 .PHONY: ocr-python-check ocr-python-msrv
-ocr-python-check:
-	$(CARGO) fmt --manifest-path backends/rusto/python/Cargo.toml --all -- --check
-	$(CARGO) clippy --manifest-path backends/rusto/python/Cargo.toml --all-targets --locked -- -D warnings
-	$(CARGO) deny --manifest-path backends/rusto/python/Cargo.toml --config deny.toml check
-	uv tool run --from 'ruff>=0.14,<1' ruff check backends/rusto/python scripts/check-ocr-python.py scripts/native-notices.py scripts/artifact_files.py
-	uv tool run --from 'ruff>=0.14,<1' ruff format --check backends/rusto/python scripts/check-ocr-python.py scripts/native-notices.py scripts/artifact_files.py
-	$(PYTHON) scripts/check-ocr-python.py
-
-ocr-python-msrv:
-	$(CARGO) +$(MSRV) check --manifest-path backends/rusto/python/Cargo.toml --all-targets --locked
+ocr-python-check: python-check
+ocr-python-msrv: python-msrv

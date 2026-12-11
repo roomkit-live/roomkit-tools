@@ -1,8 +1,7 @@
-//! The OCR tool around a Python backend, and the llama-server backend; heavier
-//! engines are separate packages.
+//! The OCR tool and its built-in `RustO` and llama-server recognition backends.
 use std::borrow::Cow;
 use std::path::PathBuf;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use super::{Cancellation, CancelledError, InvalidInputError, ToolError, tool_error};
 use pyo3::{prelude::*, pybacked::PyBackedBytes};
@@ -10,6 +9,7 @@ use roomkit_tools_ocr::{
     DecodedImage, OcrBackend, OcrBlock, OcrIdentity, OcrInput, OcrPage, OcrTool, OcrWorkspace,
 };
 use roomkit_tools_ocr_llama::LlamaOcr;
+use roomkit_tools_ocr_rusto::RustoOcr;
 
 pub(super) fn encode<T: serde::Serialize>(value: &T) -> PyResult<String> {
     serde_json::to_string(value).map_err(|_| ToolError::new_err("Unable to serialize OCR data"))
@@ -165,7 +165,6 @@ impl PythonOcrPage {
 }
 
 /// Python's `DecodedImage`, read from its attributes.
-/// Kept in sync with backends/rusto/python/src/lib.rs.
 #[derive(FromPyObject)]
 pub(super) struct PythonImage {
     mime: String,
@@ -195,7 +194,7 @@ impl PythonImage {
 #[pyclass(name = "_LlamaOcr", frozen, module = "roomkit_tools._native")]
 #[derive(Debug)]
 pub(super) struct PythonLlamaOcr {
-    backend: LlamaOcr,
+    backend: Arc<LlamaOcr>,
 }
 
 #[pymethods]
@@ -206,7 +205,9 @@ impl PythonLlamaOcr {
         if let Some(api_key) = api_key {
             backend = backend.with_api_key(api_key).map_err(|e| tool_error(&e))?;
         }
-        Ok(Self { backend })
+        Ok(Self {
+            backend: Arc::new(backend),
+        })
     }
 
     fn identity_json(&self) -> PyResult<String> {
@@ -219,12 +220,50 @@ impl PythonLlamaOcr {
         image: PythonImage,
         cancellation: &Cancellation,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let image = image.decoded()?;
-        let backend = self.backend.clone();
-        let token = cancellation.token.clone();
-        crate::runtime::future_into_py(py, async move {
-            let blocks = backend.recognize(image, &token).await;
-            encode(&blocks.map_err(|e| tool_error(&e))?)
+        recognize(py, image, cancellation, self.backend.clone())
+    }
+}
+
+#[pyclass(name = "_RustoOcr", frozen, module = "roomkit_tools._native")]
+#[derive(Debug)]
+pub(super) struct PythonRustoOcr {
+    backend: Arc<RustoOcr>,
+}
+
+#[pymethods]
+impl PythonRustoOcr {
+    #[new]
+    fn new(config_json: &str) -> PyResult<Self> {
+        let backend = RustoOcr::new(decode(config_json)?).map_err(|e| tool_error(&e))?;
+        Ok(Self {
+            backend: Arc::new(backend),
         })
     }
+
+    fn identity_json(&self) -> PyResult<String> {
+        encode(&self.backend.identity())
+    }
+
+    fn recognize<'py>(
+        &self,
+        py: Python<'py>,
+        image: PythonImage,
+        cancellation: &Cancellation,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        recognize(py, image, cancellation, self.backend.clone())
+    }
+}
+
+fn recognize<'py>(
+    py: Python<'py>,
+    image: PythonImage,
+    cancellation: &Cancellation,
+    backend: Arc<impl OcrBackend + 'static>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let image = image.decoded()?;
+    let token = cancellation.token.clone();
+    crate::runtime::future_into_py(py, async move {
+        let blocks = backend.recognize(image, &token).await;
+        encode(&blocks.map_err(|e| tool_error(&e))?)
+    })
 }

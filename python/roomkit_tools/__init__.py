@@ -63,7 +63,7 @@ from .fs import (
 )
 from .image import DecodedImage, ViewImageTool
 from .memory import FileMemory, MemoryBackend, MemoryTool
-from .ocr import LlamaOcr, OcrBackend, OcrTool
+from .ocr import LlamaOcr, OcrBackend, OcrTool, RustoOcr
 from .output import OutputStore
 from .pdf import PdfReadTool
 from .plans import (
@@ -217,6 +217,7 @@ __all__ = [
     "OcrBackend",
     "DecodedImage",
     "LlamaOcr",
+    "RustoOcr",
     "ViewImage",
     "ViewImageTool",
     "AgentBackend",

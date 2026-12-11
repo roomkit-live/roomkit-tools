@@ -6,7 +6,6 @@ files nested in a package; no notice is fetched from the network. Run from any
 directory after a dependency change:
 
     python scripts/native-notices.py write roomkit-tools
-    python scripts/native-notices.py write roomkit-tools-ocr-rusto
 """
 
 from __future__ import annotations
@@ -37,7 +36,6 @@ class Distribution:
 
 
 BASE_UPSTREAM = "bindings/python/licenses/upstream"
-OCR_UPSTREAM = "backends/rusto/python/licenses/upstream"
 DISTRIBUTIONS = {
     "roomkit-tools": Distribution(
         manifest="bindings/python/Cargo.toml",
@@ -93,21 +91,11 @@ DISTRIBUTIONS = {
             "objc2-io-surface-0.3.2": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
             "block2-0.6.2": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
             "dispatch2-0.3.1": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
-        },
-    ),
-    "roomkit-tools-ocr-rusto": Distribution(
-        manifest="backends/rusto/python/Cargo.toml",
-        output="backends/rusto/python/licenses/native_dependencies.txt",
-        title=(
-            "Third-party notices for the optional RustO OCR distribution.\n\n"
-            "License texts from locked dependency sources; model weights are not included.\n"
-        ),
-        upstream_files={
             "rten-*0.27.0": (
-                f"{OCR_UPSTREAM}/rten-0.27.0-Apache.txt",
-                f"{OCR_UPSTREAM}/rten-0.27.0-MIT.txt",
+                f"{BASE_UPSTREAM}/rten-0.27.0-Apache.txt",
+                f"{BASE_UPSTREAM}/rten-0.27.0-MIT.txt",
             ),
-            "flatbuffers-24.12.23": (f"{OCR_UPSTREAM}/flatbuffers-24.12.23.txt",),
+            "flatbuffers-24.12.23": (f"{BASE_UPSTREAM}/flatbuffers-24.12.23.txt",),
         },
     ),
 }

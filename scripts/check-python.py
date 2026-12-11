@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -114,9 +115,8 @@ ROOMKIT_EXAMPLES = [
     ("roomkit_search.py",),
     ("roomkit_search.py", "--service", "fixture-openai"),
 ]
-# The minimum supported RoomKit release; vLLM's SDK is used only with a mock
-# HTTP transport in tests.
-ROOMKIT_REQUIREMENT = "roomkit[vllm]==0.120.0"
+# vLLM uses a mock HTTP transport in the adapter tests.
+ROOMKIT_VERSIONS = ("0.120.0", "0.121.0")
 
 
 def run(*arguments: str, cwd: Path) -> None:
@@ -150,6 +150,29 @@ def generate_references(root: Path, work: Path) -> dict[str, Path]:
             check=True,
         )
         references[variable] = path
+    if models := os.getenv("ROOMKIT_OCR_MODELS"):
+        reference = work / "rusto-ocr.json"
+        result = subprocess.check_output(
+            [
+                "cargo",
+                "run",
+                "--release",
+                "--quiet",
+                "--locked",
+                "-p",
+                "roomkit-tools-ocr-rusto",
+                "--example",
+                "recognize",
+                "--",
+                str(Path(models).resolve()),
+                str(root / "tests/fixtures/ocr"),
+                "page.png",
+            ],
+            cwd=root,
+        )
+        json.loads(result)  # Require an actual complete native envelope.
+        reference.write_bytes(result)
+        references["ROOMKIT_OCR_REFERENCE"] = reference
     return references
 
 
@@ -181,6 +204,7 @@ def build_sdist(root: Path, work: Path) -> Path:
 def check_metadata(metadata: bytes, names: list[str], root: Path, version: str) -> None:
     """The wheel declares the version, description, licenses and links of the project."""
     message = BytesParser().parsebytes(metadata)
+    assert message["Name"] == "roomkit-tools", message["Name"]
     assert message["Version"] == version, message["Version"]
     assert message["Description-Content-Type"].split(";", 1)[0] == "text/markdown"
     assert (
@@ -216,7 +240,7 @@ def check_wheel(wheel: Path, root: Path, work: Path, version: str) -> None:
         metadata = archive.read(next(n for n in names if n.endswith("/METADATA")))
         check_metadata(metadata, names, root, version)
     # Untracked or ignored local files must not reach the wheel.
-    artifact_files.check_wheel(wheel, root, "roomkit_tools")
+    artifact_files.check_wheel(wheel, root, "roomkit_tools", aliases=("roomkit_tools_ocr_rusto",))
 
 
 def run_tests(
@@ -260,19 +284,38 @@ def install_and_test(
         reference = {variable: str(references[variable])} if variable else {}
         run_tests(python, root, work, pattern, reference)
     run_examples(python, root, work, CORE_EXAMPLES)
-    # Exercise the declared integration against its minimum release.
-    run(
-        "uv",
-        "pip",
-        "install",
-        "--python",
-        str(python),
-        f"{package}[roomkit]",
-        ROOMKIT_REQUIREMENT,
-        cwd=work,
-    )
-    run_tests(python, root, work, "test_roomkit*.py", {})
-    run_examples(python, root, work, ROOMKIT_EXAMPLES)
+    ocr_env = {}
+    if "ROOMKIT_OCR_REFERENCE" in references:
+        ocr_env["ROOMKIT_OCR_MODELS"] = str(Path(os.environ["ROOMKIT_OCR_MODELS"]).resolve())
+        ocr_env["ROOMKIT_OCR_REFERENCE"] = str(references["ROOMKIT_OCR_REFERENCE"])
+    for version in ROOMKIT_VERSIONS:
+        run(
+            "uv",
+            "pip",
+            "install",
+            "--python",
+            str(python),
+            f"{package}[roomkit]",
+            f"roomkit[vllm]=={version}",
+            cwd=work,
+        )
+        run_tests(python, root, work, "test_roomkit*.py", ocr_env)
+        run_examples(python, root, work, ROOMKIT_EXAMPLES)
+        if models := ocr_env.get("ROOMKIT_OCR_MODELS"):
+            run_examples(
+                python,
+                root,
+                work,
+                [
+                    (
+                        "roomkit_ocr.py",
+                        "--models",
+                        models,
+                        "--image",
+                        str(root / "tests/fixtures/ocr/page.png"),
+                    )
+                ],
+            )
 
 
 def main() -> None:

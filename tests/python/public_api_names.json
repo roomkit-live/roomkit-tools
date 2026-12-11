@@ -110,6 +110,7 @@
     "Read",
     "ReadTool",
     "RunTests",
+    "RustoOcr",
     "ScreenCapture",
     "ScreenCaptureTool",
     "SelectedText",
@@ -214,7 +215,8 @@
   "roomkit_tools.ocr": [
     "LlamaOcr",
     "OcrBackend",
-    "OcrTool"
+    "OcrTool",
+    "RustoOcr"
   ],
   "roomkit_tools.output": [
     "OutputStore"

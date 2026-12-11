@@ -1,6 +1,6 @@
 # How the Rust crates' public API maps to the Python packages', read by
 # scripts/api-parity.py (`make api-parity`) against the Python snapshot in
-# tests/python/ and backends/rusto/python/tests/.
+# tests/python/.
 #
 # Python is the reference: one public API, the same names, parameters,
 # defaults and behaviour (CONTRIBUTING.md, "One public API"). Only what the
@@ -143,7 +143,7 @@ roomkit_tools_computer_use = ["roomkit_tools", "roomkit_tools.computer"]
 roomkit_tools_desktop = ["roomkit_tools", "roomkit_tools.desktop"]
 roomkit_tools_image = ["roomkit_tools", "roomkit_tools.image"]
 roomkit_tools_ocr = ["roomkit_tools", "roomkit_tools.ocr"]
-roomkit_tools_ocr_rusto = ["roomkit_tools_ocr_rusto"]
+roomkit_tools_ocr_rusto = ["roomkit_tools", "roomkit_tools.ocr"]
 roomkit_tools_ocr_llama = ["roomkit_tools", "roomkit_tools.ocr"]
 roomkit_tools_pdf = ["roomkit_tools", "roomkit_tools.pdf"]
 roomkit_tools_docs = ["roomkit_tools", "roomkit_tools.docs"]

@@ -646,6 +646,11 @@
     "definition": ["property"],
     "handler": ["async def", "name", "arguments"]
   },
+  "roomkit_tools.RustoOcr": {
+    "__init__": ["def", "models", "*", "model_name='ppocrv6'", "threads=2", "detection_max_edge=960"],
+    "identity": ["def"],
+    "recognize": ["async def", "image"]
+  },
   "roomkit_tools.ScreenCapture": {
     "__init__": ["def", "tool"],
     "definition": ["property"],

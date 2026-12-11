@@ -29,11 +29,12 @@ Repository = "https://github.com/roomkit-live/roomkit-tools"
 Issues = "https://github.com/roomkit-live/roomkit-tools/issues"
 
 [project.optional-dependencies]
-roomkit = ["roomkit>=0.120,<0.121"]
+roomkit = ["roomkit>=0.120,<0.122"]
 
 [tool.maturin]
 manifest-path = "bindings/python/Cargo.toml"
 python-source = "python"
+python-packages = ["roomkit_tools", "roomkit_tools_ocr_rusto"]
 module-name = "roomkit_tools._native"
 features = ["pyo3/extension-module"]
 exclude = ["docs/**", "AGENTS.md"]
@@ -41,7 +42,7 @@ exclude = ["docs/**", "AGENTS.md"]
 [tool.ruff]
 target-version = "py312"
 line-length = 100
-include = ["python/**/*.py", "tests/python/**/*.py", "examples/*.py", "scripts/check-python.py", "scripts/check-ocr-python.py", "scripts/native-notices.py", "scripts/artifact_files.py", "scripts/api-parity.py", "scripts/api-snapshot.py", "scripts/api_parity/*.py", "scripts/tests/test_api_parity.py"]
+include = ["python/**/*.py", "tests/python/**/*.py", "examples/*.py", "scripts/check-python.py", "scripts/native-notices.py", "scripts/artifact_files.py", "scripts/api-parity.py", "scripts/api-snapshot.py", "scripts/api_parity/*.py", "scripts/tests/test_api_parity.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "ASYNC"]

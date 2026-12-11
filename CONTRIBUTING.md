@@ -27,12 +27,10 @@ with `uv venv` and `uv pip install '.[roomkit]'`. See
 | `make fmt` | Format the standalone Rust workspace |
 | `make all` | Formatting, Clippy, tests, rustdoc, dependency policy, core dependency allow list, executable Rust examples and the public API parity gate |
 | `make api-test api-parity` | The parity gate's own tests, then the gate: the Rust public API and its defaults against the Python snapshots (see [One public API](#one-public-api)) |
-| `make api-snapshot` | Rewrite the Python API snapshots from freshly built wheels |
+| `make api-snapshot` | Rewrite the Python API snapshots from a freshly built wheel |
 | `make api-adapter-surface` | Rewrite the RoomKit adapter's committed Rust surface; requires access to its pinned engine source |
 | `make msrv-toolchain msrv` | Install/check the minimum Rust toolchain |
-| `make python-check` | Binding lint/docs/dependencies, Python lint, independent wheel/source installs, standalone and RoomKit tests and examples |
-| `make ocr-python-check` | Optional engine wheel/source installs and RoomKit selection; set `ROOMKIT_OCR_MODELS` for real-model parity |
-| `make ocr-python-msrv` | Check the optional OCR extension on the MSRV |
+| `make python-check` | Binding lint/docs/dependencies, Python lint, independent wheel/source installs, standalone and RoomKit tests and examples. Set `ROOMKIT_OCR_MODELS` for RustO model parity |
 | `make python-msrv` | Check native Python bindings on the MSRV |
 | `make roomkit-check roomkit-msrv` | Optional Rust RoomKit adapter; requires access to its pinned engine source |
 
@@ -42,7 +40,7 @@ or using newer standard-library APIs. The optional Rust adapter is a separate
 workspace; its gates are deliberately independent of standalone CI.
 
 The Python artifact checks install the package without Python dependencies first,
-then add the minimum supported RoomKit release for adapter tests. The vLLM extra
+then exercise the adapter with RoomKit 0.120.0 and 0.121.0. The vLLM extra
 is used with a mock HTTP transport for image serialization tests, not a live
 server. CI exercises standard CPython 3.12 and 3.14.
 
@@ -98,8 +96,7 @@ Python is the reference.
 
 - Before adding or changing a public item in Rust, read Python's in the
   snapshot (`tests/python/public_api_signatures.json`, the tool contracts in
-  `public_api_contracts.json`, and the OCR package's in
-  `backends/rusto/python/tests/`) and mirror it.
+  `tests/python/public_api_contracts.json`) and mirror it.
 - Only what the language forces may differ: Rust's casing of an acronym,
   `&self`, a struct of named fields for keyword arguments, a `Result` for a
   raised exception, an `async fn` for an `async def`, and the like. Each such
@@ -195,8 +192,7 @@ See [release preparation](guide/releasing.md) for artifact validation and the
 planned TestPyPI/PyPI flow. The existing distribution workflow only builds and
 tests; it does not publish. Each wheel ships the license notices of every
 native dependency in its `licenses/` directory. After a dependency change,
-regenerate them with `python scripts/native-notices.py write roomkit-tools`
-(and `roomkit-tools-ocr-rusto` for the OCR package); the checkers verify that
+regenerate them with `python scripts/native-notices.py write roomkit-tools`; the checkers verify that
 the shipped notices cover every locked dependency.
 
 ## Commits

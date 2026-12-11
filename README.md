@@ -20,7 +20,7 @@ their own, without RoomKit or a model.
 
 > **Early development.** Wheels for Linux x86_64 are attached to
 > [GitHub releases](https://github.com/roomkit-live/roomkit-tools/releases). The
-> Rust library crates are on crates.io; the Python packages are not on PyPI yet.
+> Rust library crates are on crates.io; the first PyPI release of `roomkit-tools` is in preparation.
 > The APIs may still change before 1.0. Feedback and contributions are welcome.
 
 ## Features
@@ -69,7 +69,7 @@ their own, without RoomKit or a model.
 | Desktop assistance | `screen_capture`, `camera_list`, `camera_capture`, `clipboard_read`, `clipboard_write`, `clipboard_paste`, `active_window`, `selected_text`, `audio_volume`, `media_control`, `timer_start`, `timer_list`, `timer_cancel`, `app_list`, `app_open` | [Desktop](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/desktop.md) |
 | Images | `view_image` for PNG, JPEG and WebP | [Images](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/images.md) |
 | PDF documents | `pdf_read`, scanned pages included with an OCR engine | [PDF](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/pdf.md) |
-| Text recognition | `ocr`, with a separately installed local engine or a `llama-server` | [OCR](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/ocr.md) |
+| Text recognition | `ocr`, with the bundled RustO engine or a `llama-server` | [OCR](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/ocr.md) |
 | Documentation | `docs_list`, `docs_search`, `docs_read` | [Documentation](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/documentation.md) |
 | Memory | `memory` | [Markdown store and custom backends](crates/roomkit-tools-memory/README.md) |
 | Planning | `plan_create`, `plan_read`, `plan_list`, `plan_update`, `plan_delete` | [Plans](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/plans.md) |
@@ -270,7 +270,6 @@ permissions:
 | [`python/roomkit_tools`](https://github.com/roomkit-live/roomkit-tools/tree/main/python/roomkit_tools) | The Python package and its RoomKit integration |
 | [`bindings/python`](https://github.com/roomkit-live/roomkit-tools/tree/main/bindings/python) | The PyO3 native extension |
 | [`adapters/roomkit`](https://github.com/roomkit-live/roomkit-tools/tree/main/adapters/roomkit) | Optional adapter for the RoomKit Rust engine |
-| [`backends/rusto/python`](https://github.com/roomkit-live/roomkit-tools/tree/main/backends/rusto/python) | Optional local OCR engine, packaged separately |
 | [`examples/`](https://github.com/roomkit-live/roomkit-tools/tree/main/examples) | Rust and Python examples that check their own results |
 | [`guide/`](https://github.com/roomkit-live/roomkit-tools/tree/main/guide) | User documentation |
 
@@ -279,13 +278,14 @@ permissions:
 | Component | Validated |
 | --- | --- |
 | Python | CPython 3.12 and 3.14; the wheel targets the 3.12+ stable ABI |
-| Wheels | Linux x86_64, glibc 2.34+ |
+| GitHub v0.2.0 wheels | Linux x86_64, glibc 2.34+ |
 | Rust | 1.94 or later |
-| RoomKit Python | `roomkit>=0.120,<0.121` |
+| RoomKit Python | `roomkit>=0.120,<0.122` |
 | Commands and processes | Linux. Other Unix systems run the same code without validation; non-Unix systems return an unsupported error |
 
-macOS, Windows, ARM64, musl, PyPy and free-threaded Python have no validated
-builds yet. Source builds may work there, but are not supported.
+The next release builds one `roomkit-tools` distribution with native wheels for
+Linux x86_64, macOS arm64 and Windows x86_64. Each build installs and exercises
+its wheel. See the [release checks](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/releasing.md) for the platform-specific coverage.
 
 ## Development
 
@@ -312,7 +312,7 @@ says how.
 ## Roadmap
 
 - Publication on PyPI.
-- Wheels for more platforms (macOS, ARM64).
+- Wheels for additional architectures.
 - Agent delegation in the RoomKit Rust adapter.
 
 ## Contributing

@@ -192,7 +192,7 @@ from api_parity.sides import Python, Surface, load_hidden, load_python, load_sur
 
 __all__ = ["Mapping", "ParityError", "Python", "Report", "Surface", "compare", "main"]
 
-PYTHON = [Path("tests/python"), Path("backends/rusto/python/tests")]
+PYTHON = [Path("tests/python")]
 
 
 def main(argv: list[str] | None = None, out: TextIO = sys.stdout, log: TextIO = sys.stderr) -> int:

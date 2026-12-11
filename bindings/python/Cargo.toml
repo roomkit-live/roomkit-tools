@@ -23,6 +23,7 @@ roomkit-tools-memory = { version = "0.2.0", path = "../../crates/roomkit-tools-m
 roomkit-tools-docs = { version = "0.2.0", path = "../../crates/roomkit-tools-docs", features = ["files"] }
 roomkit-tools-plans = { version = "0.2.0", path = "../../crates/roomkit-tools-plans" }
 roomkit-tools-ocr = { version = "0.2.0", path = "../../crates/roomkit-tools-ocr" }
+roomkit-tools-ocr-rusto = { version = "0.2.0", path = "../../crates/roomkit-tools-ocr-rusto" }
 roomkit-tools-ocr-llama = { version = "0.2.0", path = "../../crates/roomkit-tools-ocr-llama" }
 roomkit-tools-pdf = { version = "0.2.0", path = "../../crates/roomkit-tools-pdf" }
 roomkit-tools-agents = { version = "0.2.0", path = "../../crates/roomkit-tools-agents" }

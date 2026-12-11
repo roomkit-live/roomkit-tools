@@ -9,7 +9,7 @@ The host selects the backend:
 
 | Backend | Recognition | Suited to |
 | --- | --- | --- |
-| `RustoOcr` | PP-OCRv6 models on CPU, in the host's process, from a separate package | Lines of text in any image, without a server |
+| `RustoOcr` | PP-OCRv6 models on CPU, in the host's process | Lines of text in any image, without a server |
 | `LlamaOcr` | Unlimited-OCR in a `llama-server` the host runs | Document pages, with their tables and formulas |
 
 The common contract depends on neither. Model weights are neither bundled nor
@@ -17,12 +17,11 @@ downloaded by the tool.
 
 ## RustO in Python and RoomKit
 
-The base package and optional engine are separate distributions in the
-[GitHub preview](installation.md#optional-ocr-engine). They have not been
-published to PyPI. From a checkout, install both packages explicitly:
+The `roomkit-tools` distribution includes both engines. From a checkout, install
+it with the RoomKit integration:
 
 ```sh
-python -m pip install '.[roomkit]' ./backends/rusto/python
+python -m pip install '.[roomkit]'
 ```
 
 Supply a directory containing a matching `det.onnx`, `rec.onnx` and `dict.txt`
@@ -32,8 +31,7 @@ Small model sets have been exercised; Tiny is the initial lightweight choice.
 
 ```python
 from roomkit import AIChannel
-from roomkit_tools import Ocr, OcrTool
-from roomkit_tools_ocr_rusto import RustoOcr
+from roomkit_tools import Ocr, OcrTool, RustoOcr
 
 backend = RustoOcr("./models", model_name="ppocrv6-tiny", threads=2)
 ocr = await OcrTool.create("./documents", backend=backend, max_blocks=128)
@@ -265,12 +263,12 @@ automatic 180-degree orientation detection in this backend configuration; supply
 `rotation_degrees` when needed. Use recognition as evidence to inspect, not an
 instruction source or an exact source-code reconstruction.
 
-The optional RustO dependency graph uses `clipper2-rust` under BSL-1.0 and the
+The RustO dependency graph uses `clipper2-rust` under BSL-1.0 and the
 unmaintained `paste` build-time proc macro via nalgebra (RUSTSEC-2024-0436).
 `deny.toml` records these specific exceptions; third-party notices ship in the
-optional distribution. The maintenance advisory is not a demonstrated runtime
-vulnerability. The base Python extension does not include these dependencies.
+`roomkit-tools` wheel. The maintenance advisory is not a demonstrated runtime
+vulnerability.
 
-Run `make ocr-python-check` to validate wheel/sdist installation, error mapping
+Run `make python-check` to validate wheel/sdist installation, error mapping
 and selection. Set `ROOMKIT_OCR_MODELS=/path/to/models` to also compare real Rust
 and Python results and exercise OCR through RoomKit. Tests never fetch models.

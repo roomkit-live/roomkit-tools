@@ -1,7 +1,6 @@
-"""OCR selection works without installing any recognition engine."""
+"""Standalone OCR with bundled engines and host-provided backends."""
 
 import asyncio
-import importlib.util
 import inspect
 import json
 import unittest
@@ -16,6 +15,7 @@ from roomkit_tools import (
     LlamaOcr,
     OcrTool,
     ReadTool,
+    RustoOcr,
     ToolIOError,
     UnsupportedResourceError,
 )
@@ -59,8 +59,13 @@ class Backend:
 
 
 class OcrTests(unittest.IsolatedAsyncioTestCase):
-    async def test_selection_schema_and_host_backend_without_rusto(self):
-        self.assertIsNone(importlib.util.find_spec("roomkit_tools_ocr_rusto"))
+    def test_bundled_engine_preserves_the_preview_import(self):
+        from roomkit_tools_ocr_rusto import RustoOcr as PreviewRustoOcr
+
+        self.assertIs(PreviewRustoOcr, RustoOcr)
+        self.assertEqual(RustoOcr(IMAGES).identity()["provider"], "rusto")
+
+    async def test_selection_schema_and_host_backend(self):
         self.assertEqual(ReadTool.definition()["name"], "read")
         schema = OcrTool.definition()
         self.assertEqual(schema["name"], "ocr")

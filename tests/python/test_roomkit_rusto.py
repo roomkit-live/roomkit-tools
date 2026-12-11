@@ -1,4 +1,4 @@
-"""Installed optional engine: contracts, typed failures and real-model parity."""
+"""Bundled RustO engine: contracts, typed failures and real-model parity."""
 
 import asyncio
 import hashlib
@@ -19,11 +19,11 @@ from roomkit_tools import (
     LimitExceededError,
     Ocr,
     OcrTool,
+    RustoOcr,
     ToolIOError,
 )
-from roomkit_tools_ocr_rusto import RustoOcr
 
-ROOT = Path(os.environ["ROOMKIT_OCR_SOURCE"])
+ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "tests/fixtures/ocr"
 MODELS = os.getenv("ROOMKIT_OCR_MODELS")
 
@@ -117,7 +117,7 @@ BRIDGE_PRELUDE = """
 import asyncio
 import sys
 from roomkit_tools import DecodedImage, ToolIOError
-from roomkit_tools_ocr_rusto import RustoOcr
+from roomkit_tools import RustoOcr
 
 backend = RustoOcr(sys.argv[1])
 image = DecodedImage('image/png', 1, 1, False, 1, 1, bytes(3))
@@ -165,14 +165,14 @@ class BridgeLifetimeTests(unittest.TestCase):
         # already closed loop as its running loop: it always completes after.
         result = self.run_child("""
             import time
-            from roomkit_tools_ocr_rusto import _native
+            from roomkit_tools import _native
 
             loop = asyncio.new_event_loop()
             loop.close()
             asyncio.events._set_running_loop(loop)
             try:
                 pending = [
-                    backend._native.recognize(image, _native.Cancellation()) for _ in range(4)
+                    backend._native.recognize(image, _native._Cancellation()) for _ in range(4)
                 ]
             finally:
                 asyncio.events._set_running_loop(None)
@@ -231,33 +231,30 @@ class BridgeLifetimeTests(unittest.TestCase):
             import time
             import warnings
             from roomkit_tools import ToolError
-            from roomkit_tools_ocr_rusto import _native
+            from roomkit_tools import _native
 
             # Forking a process with native threads is the scenario under test.
             warnings.filterwarnings('ignore', category=DeprecationWarning)
 
-            async def fork_during_call():
-                # The call fails fast, but its completion needs the GIL: holding
-                # the GIL until the fork keeps the call in flight at fork time.
-                sys.setswitchinterval(60)
-                pending = backend._native.recognize(image, _native.Cancellation())
-                assert _native._activity() > 0
-                pid = os.fork()
-                if pid == 0:
-                    try:
-                        _native.Cancellation()
-                    except ToolError as error:
-                        print('child refused:', type(error).__name__, flush=True)
-                    return pid, None
-                sys.setswitchinterval(0.005)
-                return pid, pending
-
+            # Register the loop for the native call without polling its selector.
+            # Fork outside an asyncio callback: macOS closes the inherited kqueue.
             loop = asyncio.new_event_loop()
-            pid, pending = loop.run_until_complete(fork_during_call())
+            sys.setswitchinterval(60)
+            asyncio.events._set_running_loop(loop)
+            try:
+                pending = backend._native.recognize(image, _native._Cancellation())
+            finally:
+                asyncio.events._set_running_loop(None)
+            assert _native._activity() > 0
+            pid = os.fork()
             if pid == 0:
-                # Leave the loop first: a normal exit then runs the inherited
-                # native exit hook.
+                try:
+                    _native._Cancellation()
+                except ToolError as error:
+                    print('child refused:', type(error).__name__, flush=True)
+                # A normal exit runs the inherited native exit hook.
                 sys.exit(0)
+            sys.setswitchinterval(0.005)
             deadline = time.monotonic() + 15
             while (status := os.waitpid(pid, os.WNOHANG))[0] == 0:
                 if time.monotonic() > deadline:
@@ -266,9 +263,10 @@ class BridgeLifetimeTests(unittest.TestCase):
                     raise SystemExit('the forked child hung at exit')
                 time.sleep(0.01)
             assert os.waitstatus_to_exitcode(status[1]) == 0, status
-            # The child shared this loop's selector: never block on it again.
-            pending.cancel()
-            loop.run_until_complete(asyncio.sleep(0))
+            try:
+                loop.run_until_complete(pending)
+            except ToolIOError:
+                pass  # The fixture has no models.
             loop.close()
             print('forked child exited')
         """)
@@ -292,12 +290,12 @@ class BridgeLifetimeTests(unittest.TestCase):
                 register(**callbacks)
 
             os.register_at_fork = recording
-            import roomkit_tools_ocr_rusto
+            import roomkit_tools
             native = [
                 callback
                 for callbacks in hooks
                 for callback in callbacks.values()
-                if getattr(callback, '__module__', '').startswith('roomkit_tools_ocr_rusto')
+                if getattr(callback, '__module__', '').startswith('roomkit_tools')
             ]
             assert native == [], native
             print('no fork hook')
@@ -334,16 +332,15 @@ class BridgeLifetimeTests(unittest.TestCase):
 
 @unittest.skipUnless(MODELS, "set ROOMKIT_OCR_MODELS for native shutdown checks")
 class ShutdownTests(unittest.TestCase):
-    def test_cancelled_native_call_and_both_bridges_can_exit(self):
+    def test_cancelled_native_call_and_shared_bridge_can_exit(self):
         program = """
-import asyncio, os
-from roomkit_tools import OcrTool, ReadTool
-from roomkit_tools_ocr_rusto import RustoOcr
+import asyncio, os, sys
+from roomkit_tools import OcrTool, ReadTool, RustoOcr
 async def main():
-    read = await ReadTool.create(os.environ["ROOMKIT_OCR_SOURCE"])
+    read = await ReadTool.create(sys.argv[1])
     await read.read("Cargo.toml", limit=1)
     tool = await OcrTool.create(
-        os.path.join(os.environ["ROOMKIT_OCR_SOURCE"], "tests/fixtures/ocr"),
+        os.path.join(sys.argv[1], "tests/fixtures/ocr"),
         backend=RustoOcr(os.environ["ROOMKIT_OCR_MODELS"]),
     )
     task = asyncio.create_task(tool.ocr("page.png"))
@@ -359,7 +356,7 @@ asyncio.run(main())
 """
         for _ in range(3):
             result = subprocess.run(
-                [sys.executable, "-X", "faulthandler", "-I", "-c", program],
+                [sys.executable, "-X", "faulthandler", "-I", "-c", program, str(ROOT)],
                 capture_output=True,
                 text=True,
                 timeout=20,

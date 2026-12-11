@@ -411,6 +411,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     runtime::install(module)?;
     module.add_function(wrap_pyfunction!(ocr::ocr_definition_json, module)?)?;
     module.add_class::<ocr::PythonLlamaOcr>()?;
+    module.add_class::<ocr::PythonRustoOcr>()?;
     module.add_class::<ocr::PythonOcrTool>()?;
     module.add_class::<ocr::PythonOcrPage>()?;
     module.add_class::<pdf::PythonPdfReadTool>()?;

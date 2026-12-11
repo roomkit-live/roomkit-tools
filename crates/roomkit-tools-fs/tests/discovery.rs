@@ -557,7 +557,15 @@ async fn non_utf8_names_are_skipped_and_counted_anywhere_in_the_tree() {
     use std::ffi::OsString;
     use std::os::unix::ffi::OsStringExt;
     let root = tempfile::tempdir().unwrap();
-    std::fs::write(root.path().join(OsString::from_vec(vec![0xff])), "hit\n").unwrap();
+    let probe = std::fs::write(root.path().join(OsString::from_vec(vec![0xff])), "hit\n");
+    // APFS rejects the fixture itself. Other macOS filesystems may accept it.
+    #[cfg(target_os = "macos")]
+    if let Err(error) = &probe
+        && error.raw_os_error() == Some(rustix::io::Errno::ILSEQ.raw_os_error())
+    {
+        return;
+    }
+    probe.unwrap();
     let hidden = root.path().join("sub").join(OsString::from_vec(vec![0xfe]));
     std::fs::create_dir_all(&hidden).unwrap();
     std::fs::write(hidden.join("inner.txt"), "hit\n").unwrap();

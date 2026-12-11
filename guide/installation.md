@@ -7,7 +7,7 @@ a minor version may change the API; the changelog says how.
 
 | Source | Availability |
 | --- | --- |
-| Current checkout | Package version declared in `pyproject.toml` |
+| Current checkout | Single `roomkit-tools` distribution including the RustO engine |
 | GitHub release `v0.2.0` | Base package and optional OCR backend: wheels and source distributions |
 | PyPI | First publication is being prepared; no install-from-PyPI command is available yet |
 | crates.io | Rust library crates `0.2.0`; the RoomKit Rust adapter through Git only. See [Rust integration](rust.md#add-a-crate) |
@@ -44,7 +44,7 @@ uv pip install '.[roomkit]'
 ```
 
 Maturin builds the native extension. The standalone package has no Python
-runtime dependencies. The `roomkit` extra requires `roomkit>=0.120,<0.121`.
+runtime dependencies. The `roomkit` extra requires `roomkit>=0.120,<0.122`.
 Provider-specific extras, such as `roomkit[vllm]`, are installed separately.
 
 ## From an existing GitHub wheel
@@ -77,11 +77,11 @@ the repository, not the installed import package.
 | Component | Validated configuration |
 | --- | --- |
 | Python interpreter | Standard CPython 3.12 and 3.14; stable ABI targeting 3.12+ |
-| Published wheel | Linux x86_64, glibc 2.34+ |
+| GitHub v0.2.0 wheel | Linux x86_64, glibc 2.34+ |
 | Rust minimum | 1.94 |
-| RoomKit Python adapter | Dependency range `>=0.120,<0.121`; automated checks use 0.120.0 |
+| RoomKit Python adapter | Dependency range `>=0.120,<0.122`; automated checks use 0.120.0 and 0.121.0 |
 | Shell and persistent processes | Linux; Unix process-group implementation |
-| macOS, Windows, ARM64, musl, PyPy, free-threaded Python | No validated distributions in this project yet |
+| Candidate wheels | Linux x86_64, macOS arm64 and Windows x86_64. See [release validation](releasing.md) for the checks on each platform |
 
 The stable ABI allows compatible standard CPython versions; it is not a claim
 that every version or platform has been tested. Source builds on other targets
@@ -101,21 +101,12 @@ an actual RoomKit tool call using a scripted provider. Neither needs an API key.
 
 [Documentation index](README.md) · [Project overview](../README.md)
 
-## Optional OCR engine
+## Local OCR
 
-The `roomkit-tools-ocr-rusto` backend is a separate package. Download its wheel
-only when selecting local OCR:
+The current checkout includes RustO in `roomkit-tools`. Import it with
+`from roomkit_tools import RustoOcr` and supply the model files described in
+[OCR configuration](ocr.md). The `roomkit` extra installs the RoomKit adapter dependency.
 
-```sh
-gh release download v0.2.0 --repo roomkit-live/roomkit-tools \
-  --pattern 'roomkit_tools_ocr_rusto-*.whl' --dir dist
-python -m pip install \
-  './dist/roomkit_tools-0.2.0-cp312-abi3-manylinux_2_34_x86_64.whl[roomkit]' \
-  './dist/roomkit_tools_ocr_rusto-0.2.0-cp312-abi3-manylinux_2_34_x86_64.whl'
-```
-
-Use the same Python environment as above and compare both wheel hashes with
-`SHA256SUMS`. Installing both local files lets the dependency resolve without
-looking for the base package on PyPI. Source builds of either package require
-Rust 1.94+. The base package does not include inference dependencies or model
-weights. Provision models explicitly; see [OCR configuration](ocr.md).
+The GitHub v0.2.0 preview shipped RustO separately. When upgrading an environment
+that has the preview plugin, uninstall `roomkit-tools-ocr-rusto` **before** installing
+the unified wheel. Both provide the compatibility import `roomkit_tools_ocr_rusto`.

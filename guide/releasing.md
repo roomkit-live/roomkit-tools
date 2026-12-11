@@ -13,27 +13,22 @@ version since 0.2.0, and the library crates are crates.io packages (see
 the minor version. Select the final version before building release artifacts;
 release-specific changes belong in the changelog.
 
-The existing [distribution workflow](../.github/workflows/python-distributions.yml)
-builds optimized, stripped CPython 3.12+ stable-ABI wheels for Linux x86_64
-(glibc 2.34+) and source distributions for the base package and optional OCR
-backend. Both wheels are compiled inside a pinned manylinux 2.34 container and
-audited against that baseline; the host runner is not the wheel build environment.
-It checks package metadata, hashes the files, and tests wheel/source
-installations independently on CPython 3.12 and 3.14. The
-workflow has read-only repository permissions and does not upload to an index.
-Other wheel platforms need their own build and validation work before release.
+The [distribution workflow](../.github/workflows/python-distributions.yml)
+builds one `roomkit-tools` source archive and CPython 3.12+ stable-ABI wheels
+for Linux x86_64 (manylinux 2.34), macOS arm64 and Windows x86_64. Each wheel
+includes the RustO engine. Linux checks both archive formats on CPython 3.12
+and 3.14. The native runners install their own wheel and exercise OCR and RoomKit.
+Only distribute platform wheels whose jobs pass for the release commit.
 
 ## Prepare and validate a candidate
 
-1. Set the intended version in `pyproject.toml` and
-   `backends/rusto/python/pyproject.toml`, including the backend dependency floor.
+1. Set the intended version in `pyproject.toml` and align the Rust manifests as described below.
    Update the changelog and installation instructions to describe only artifacts that will be shipped.
 2. Run `make all`, `make python-check`, and the applicable MSRV checks. Check
    public Markdown links, examples and metadata. Keep internal plans, fixtures
    and credentials out of version control and both distributions. After a
-   dependency change, regenerate the native notices of each package with
-   `python scripts/native-notices.py write roomkit-tools` (or
-   `roomkit-tools-ocr-rusto`); the artifact checks refuse a wheel whose notices
+   dependency change, regenerate the native notices with
+   `python scripts/native-notices.py write roomkit-tools`; the artifact checks refuse a wheel whose notices
    miss a locked dependency.
 3. Commit the candidate and validate that exact commit through CI, or the
    equivalent recorded checks described below if hosted runners are unavailable.
@@ -49,9 +44,8 @@ Other wheel platforms need their own build and validation work before release.
    Download into a new, empty directory:
 
    ```sh
-   gh run download RUN_ID --name python-distributions --dir release-candidate
-   cd release-candidate
-   sha256sum --check SHA256SUMS
+   gh run download RUN_ID --pattern 'python-*' --dir release-candidate
+   for artifact in release-candidate/*; do (cd "$artifact" && sha256sum --check SHA256SUMS); done
    ```
 
 5. Keep the tested files unchanged. Check their version, wheel compatibility tag,
@@ -70,14 +64,10 @@ To repeat package validation locally, from the repository root:
 
 ```sh
 uv tool run --from 'twine>=6,<7' twine check --strict \
-  release-candidate/*.whl release-candidate/*.tar.gz
+  release-candidate/*/*.whl release-candidate/*/*.tar.gz
 python scripts/check-python.py \
-  --wheel release-candidate/roomkit_tools-*.whl \
-  --sdist release-candidate/roomkit_tools-*.tar.gz
-python scripts/check-ocr-python.py \
-  --base-wheel release-candidate/roomkit_tools-*.whl \
-  --wheel release-candidate/roomkit_tools_ocr_rusto-*.whl \
-  --sdist release-candidate/roomkit_tools_ocr_rusto-*.tar.gz
+  --wheel release-candidate/python-distributions/roomkit_tools-*.whl \
+  --sdist release-candidate/python-distributions/roomkit_tools-*.tar.gz
 ```
 
 The validation scripts install the artifacts independently and compare their
@@ -90,13 +80,13 @@ check real native recognition and RoomKit delivery; no models are downloaded.
 
 ## Rust crates
 
-The library crates under `crates/` are crates.io packages. The examples, the two
-Python native modules and the RoomKit adapter are not: each sets
+The library crates under `crates/` are crates.io packages. The examples, the
+Python native module and the RoomKit adapter are not: each sets
 `publish = false` and says why. The adapter depends on roomkit-rs by Git, which
 crates.io refuses. Internal dependencies give both `path` and `version`, so a
 packaged crate depends on the published version of its siblings; change those
 versions together with `workspace.package.version`. The unpublished packages
-carry the same version: the examples inherit it, and the native modules and the
+carry the same version: the examples inherit it, and the native module and the
 adapter, each a separate workspace, set it and their internal requirements in
 their own manifests. Every internal requirement names the exact version, so
 it changes with each release. Update each workspace's `Cargo.lock` with `cargo update --workspace

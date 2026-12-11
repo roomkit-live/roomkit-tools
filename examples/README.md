@@ -35,7 +35,7 @@ For examples exposing `--live`, install the vLLM provider extra and configure an
 OpenAI-compatible server with tool calling enabled:
 
 ```sh
-python -m pip install 'roomkit[vllm]>=0.120,<0.121'
+python -m pip install 'roomkit[vllm]>=0.120,<0.122'
 export OPENAI_BASE_URL=http://localhost:8000/v1
 export OPENAI_MODEL=your-served-model
 # Set OPENAI_API_KEY in your environment if your server requires authentication.
@@ -161,7 +161,7 @@ and verify their outputs without RoomKit, a model or external credentials.
 
 ## Optional OCR
 
-After installing the separate RustO backend and provisioning local PP-OCRv6
+After installing the RoomKit extra and provisioning local PP-OCRv6
 models, run `python examples/roomkit_ocr.py --models ./models --image
 tests/fixtures/ocr/page.png` (on one line). This exercises real OCR through a
 scripted RoomKit conversation. With a `llama-server` running Unlimited-OCR,

@@ -4,7 +4,6 @@ updates:
     directories:
       - /
       - /bindings/python
-      - /backends/rusto/python
       - /adapters/roomkit
     schedule:
       interval: weekly

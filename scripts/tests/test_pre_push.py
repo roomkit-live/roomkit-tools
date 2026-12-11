@@ -177,11 +177,11 @@ class PrePush(unittest.TestCase):
         for path in (
             "adapters/roomkit/src/lib.rs",
             "python/roomkit_tools/fs.py",
+            "python/roomkit_tools_ocr_rusto/__init__.py",
             "api/mapping.toml",
             "scripts/api-parity.py",
             "examples/tests/api_defaults.rs",
             "tests/python/public_api_signatures.json",
-            "backends/rusto/python/tests/public_api_signatures.json",
             "Cargo.toml",
             "Cargo.lock",
             "rust-toolchain.toml",

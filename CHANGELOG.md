@@ -6,6 +6,12 @@ part of an existing published preview.
 
 ## Unreleased
 
+- Python packages all tools and both OCR backends in one `roomkit-tools` wheel.
+  Import `RustoOcr` from `roomkit_tools`. The preview import
+  `roomkit_tools_ocr_rusto` remains available. Supply PP-OCRv6 model files when
+  using local recognition. The `roomkit` extra now accepts RoomKit 0.121.x
+  alongside 0.120.x.
+
 - Desktop: `camera_list` lists the cameras, the default one first, without
   turning one on; `camera_capture` takes a photo with the default camera or
   one named (by id, name, or a part of a name only one camera has) and gives

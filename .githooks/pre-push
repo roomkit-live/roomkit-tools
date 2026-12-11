@@ -17,11 +17,9 @@ zero=0000000000000000000000000000000000000000
 # snapshots, the mapping, the gate itself, the defaults dump, and what
 # builds them: the workspace manifest and lock, the toolchain and the
 # Makefile.
-set -- crates adapters python/roomkit_tools api scripts \
+set -- crates adapters python api scripts \
     examples/tests/api_defaults.rs tests/python/public_api_names.json \
     tests/python/public_api_signatures.json tests/python/public_api_contracts.json \
-    backends/rusto/python/tests/public_api_names.json \
-    backends/rusto/python/tests/public_api_signatures.json \
     Cargo.toml Cargo.lock rust-toolchain.toml Makefile
 # What the RoomKit adapter's committed surface and hidden items come from: its
 # source, the two files, the reader that writes them and the toolchain whose
