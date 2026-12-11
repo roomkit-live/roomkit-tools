@@ -87,6 +87,7 @@
     "NetworkCheckTool",
     "NetworkDevices",
     "NetworkDevicesTool",
+    "NetworkEventSource",
     "Ocr",
     "OcrBackend",
     "OcrTool",
@@ -227,7 +228,8 @@
     "LocalNetwork",
     "NetworkBackend",
     "NetworkCheckTool",
-    "NetworkDevicesTool"
+    "NetworkDevicesTool",
+    "NetworkEventSource"
   ],
   "roomkit_tools.ocr": [
     "LlamaOcr",

@@ -8,6 +8,8 @@
 //! look: an open UPnP gateway, WPS, Android debugging, remote logins, a
 //! device waiting to be paired, and, where the host allows device probes, an
 //! administration page that opens without a password.
+//! [`events::NetworkEventSource`] reports, while a host listens, the devices
+//! that appear, leave and come back.
 //!
 //! What a device announces is written by the device, so by anyone on the
 //! network: names, models and manufacturers are cleaned of control and
@@ -25,9 +27,11 @@
 mod checks;
 mod clean;
 mod dns;
+pub mod events;
 mod inventory;
 mod local;
 mod mdns;
+mod multicast;
 mod ssdp;
 mod types;
 

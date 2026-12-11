@@ -509,6 +509,12 @@
     "definition": ["classmethod"],
     "is_available": ["def"]
   },
+  "roomkit_tools.NetworkEventSource": {
+    "__init__": ["def", "native"],
+    "__native__": ["native", "native"],
+    "close": ["def"],
+    "create": ["async classmethod", "*", "known=None", "grace_period_ms=None", "listen_ms=None", "max_devices=None", "max_description_bytes=None", "timeout_ms=None"]
+  },
   "roomkit_tools.Ocr": {
     "__init__": ["def", "tool"],
     "definition": ["property"],

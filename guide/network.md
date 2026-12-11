@@ -1,8 +1,8 @@
 # Local network
 
 Tools for an assistant that helps at home as well as on the computer: they
-list the devices of the local network and point out the settings among them
-that deserve the person's attention. They only read what devices announce,
+list the devices of the local network, point out the settings among them that
+deserve the person's attention, and report the devices that come and go. They only read what devices announce,
 and nothing logs in, guesses a password or scans a port.
 
 | Tool | What it does |
@@ -107,6 +107,61 @@ hears every answer a device sends the group; a second socket asks from a port
 of its own for the devices that answer such a querier directly. The UPnP
 search goes out from a port of its own. Devices that are off, asleep or on
 another network do not answer.
+
+## Changes on the network
+
+`NetworkEventSource` reports, while a host listens, the devices that appear on
+the local network, leave it and come back, as the
+[event sources](event-sources.md) report files and desktop context. Opening it
+sweeps the network as `network_devices` does: the devices that answer then are
+the baseline and produce no event. It then listens on the multicast DNS and
+SSDP groups beside the system's own listeners, and asks nothing:
+
+- a packet from a device says it is still there;
+- an announcement from an address no device holds asks for a sweep, which
+  reports the device it finds;
+- a goodbye (multicast DNS records with a zero TTL, an SSDP `ssdp:byebye`)
+  asks for a sweep, and the device leaves when that sweep does not find it;
+- a device nothing was heard from for `grace_period_ms` (5 minutes by
+  default, 10 seconds to an hour) is checked with a sweep, and leaves when
+  three sweeps in a row, ten seconds apart, do not find it: one sweep misses a
+  device that answers late.
+
+| `kind` | `device` |
+| --- | --- |
+| `device_appeared` | A device that was not there when the source opened, and that no known identifier names |
+| `device_left` | A device that stopped answering, as it was last seen |
+| `device_returned` | A device a known identifier names; one that left while the source listened is known by its identifiers |
+
+```python
+from roomkit_tools import NetworkEventSource
+
+async def receive_devices(known_ids, handle):
+    events = await NetworkEventSource.create(known=known_ids)
+    try:
+        async for event in events:
+            await handle(event)
+    finally:
+        events.close()
+```
+
+`known` holds identifiers from a device's `ids`, at most 4,096: the host keeps
+those of the devices the person already has, between sessions; the source
+keeps nothing. Sweeps are at least ten seconds apart whatever the network
+sends, an address that announces without answering asks at most once per
+grace period, and at most `max_devices` devices are tracked. A sweep that
+cannot reach the network concludes nothing and is tried again a minute later.
+Where the system will not share the groups' ports, the source sweeps once per
+grace period instead. In Rust,
+`roomkit_tools_network::events::NetworkEventSource::new(known, grace_period_ms, limits)`.
+`reported_events` delivers either to a conversation, one report per change.
+To watch your own network, run `python examples/network_events.py` and switch
+a device off or on; Control-C closes it.
+
+An event's device is the one `network_devices` lists, its labels cleaned and
+cut short: a report a host lets reach a model still carries names a device
+chose. Findings are no events: an agent told of a new device can call
+`network_check`.
 
 ## The host decides
 

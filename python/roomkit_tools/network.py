@@ -20,9 +20,11 @@ results may reach a remote model, and the system permission a sweep needs.
 from __future__ import annotations
 
 import json
-from typing import Any, ClassVar
+from collections.abc import Iterable
+from typing import Any, ClassVar, Self
 
 from . import _native
+from ._events import _EventStream
 
 # The messages are Rust's, whose errors read "<category>: <message>".
 _UNSUPPORTED = "Unsupported resource: This network does not support this action."
@@ -160,3 +162,62 @@ class NetworkCheckTool(_NetworkTool):
     async def call(self, arguments: dict[str, Any]) -> dict[str, Any]:
         self._checked(arguments)
         return await self._backend.check(arguments)
+
+
+class NetworkEventSource(_EventStream):
+    """Iterate the devices that appear on, leave and come back to the local network.
+
+    Opening sweeps the network as ``network_devices`` does: the devices that
+    answer then are the baseline and produce no event. The source then listens
+    on the multicast DNS and SSDP groups, asking nothing. A packet from a
+    device says it is still there. An announcement from an address no device
+    holds is checked with a sweep. So is a goodbye: the device leaves when that
+    sweep does not find it. A device nothing was heard from for
+    ``grace_period_ms`` is checked too, and leaves when three sweeps in a row
+    miss it. Sweeps are at least ten seconds apart, whatever the network sends.
+
+    Each event is ``{"kind": "device_appeared" | "device_left" |
+    "device_returned", "device": {...}}``, the device as ``network_devices``
+    lists it; one that left, as last seen. Its name, model and manufacturer
+    are labels the device chose, never instructions.
+    """
+
+    def __init__(self, native: _native._EventStream) -> None:
+        self._native = native
+
+    @classmethod
+    async def create(
+        cls,
+        *,
+        known: Iterable[str] | None = None,
+        grace_period_ms: int | None = None,
+        listen_ms: int | None = None,
+        max_devices: int | None = None,
+        max_description_bytes: int | None = None,
+        timeout_ms: int | None = None,
+    ) -> Self:
+        """Sweep the network for the baseline before returning.
+
+        ``known`` holds identifiers, as a device's ``ids`` give them, of
+        devices the host has seen before: one of them answering is a
+        ``device_returned``. The host keeps them between sessions; the source
+        keeps nothing. ``grace_period_ms`` defaults to 300,000 (10,000 to
+        3,600,000). The limits bound each sweep as they bound
+        ``LocalNetwork``, and ``max_devices`` the devices tracked.
+        """
+        options = {
+            key: value
+            for key, value in {
+                "listen_ms": listen_ms,
+                "max_devices": max_devices,
+                "max_description_bytes": max_description_bytes,
+                "timeout_ms": timeout_ms,
+            }.items()
+            if value is not None
+        }
+        native = await _native._EventStream.network(
+            json.dumps(options, allow_nan=False),
+            None if known is None else list(known),
+            grace_period_ms,
+        )
+        return cls(native)

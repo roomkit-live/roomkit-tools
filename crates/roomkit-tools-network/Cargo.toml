@@ -13,6 +13,7 @@ categories = ["asynchronous", "network-programming"]
 [dependencies]
 roomkit-tools-core.workspace = true
 roomkit-tools-http.workspace = true
+futures-util.workspace = true
 quick-xml.workspace = true
 reqwest.workspace = true
 serde.workspace = true

@@ -65,7 +65,13 @@ from .fs import (
 )
 from .image import DecodedImage, ViewImageTool
 from .memory import FileMemory, MemoryBackend, MemoryTool
-from .network import LocalNetwork, NetworkBackend, NetworkCheckTool, NetworkDevicesTool
+from .network import (
+    LocalNetwork,
+    NetworkBackend,
+    NetworkCheckTool,
+    NetworkDevicesTool,
+    NetworkEventSource,
+)
 from .ocr import LlamaOcr, OcrBackend, OcrTool, RustoOcr
 from .output import OutputStore
 from .pdf import PdfReadTool
@@ -203,6 +209,7 @@ __all__ = [
     "NetworkCheckTool",
     "NetworkDevices",
     "NetworkDevicesTool",
+    "NetworkEventSource",
     "DEFAULT_INHERITED_ENV",
     "DocsBackend",
     "Memory",

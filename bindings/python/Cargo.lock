@@ -2434,6 +2434,7 @@ dependencies = [
 name = "roomkit-tools-network"
 version = "0.4.0"
 dependencies = [
+ "futures-util",
  "quick-xml",
  "reqwest",
  "roomkit-tools-core",

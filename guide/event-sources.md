@@ -1,10 +1,11 @@
-# File and desktop event sources
+# File, desktop and network event sources
 
 A host can subscribe to changes while a conversation is active. The Rust
 sources implement `futures_core::Stream` and yield typed results. Python
 exposes the same sources as async iterators of dictionaries. Each instance
-belongs to its consumer. Neither source stores a history or starts a background
-task. Delivery, retention and the choice to interrupt a conversation belong to
+belongs to its consumer. No source stores a history or starts a background
+task. The devices that come and go on the local network have
+[a source of their own](network.md#changes-on-the-network). Delivery, retention and the choice to interrupt a conversation belong to
 the host.
 
 ## Folder events

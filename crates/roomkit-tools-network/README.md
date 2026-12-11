@@ -67,6 +67,33 @@ Device probes are off by default. `with_probe_devices(true)` lets
 Hubitat hub's device list, which must ask for a login. Nothing logs in,
 guesses a password or scans a port.
 
+## Changes on the network
+
+`events::NetworkEventSource` reports the devices that appear on the local
+network, leave it and come back (`device_appeared`, `device_left`,
+`device_returned`). It opens with a sweep, whose devices are the baseline,
+then listens to what devices send the multicast DNS and SSDP groups and asks
+nothing: an announcement from a new address or a goodbye asks for a sweep, a
+device silent for the grace period is checked with one, and sweeps are at
+least ten seconds apart. The host names the identifiers it already knows, so
+that a device it has seen before returns rather than appears.
+
+```rust,no_run
+use futures_util::StreamExt;
+use roomkit_tools_network::NetworkLimits;
+use roomkit_tools_network::events::NetworkEventSource;
+
+# async fn example() -> Result<(), roomkit_tools_core::ToolError> {
+let known = vec!["cast:0123456789abcdef".to_owned()];
+let mut events = NetworkEventSource::new(Some(known), None, NetworkLimits::default()).await?;
+while let Some(event) = events.next().await {
+    let event = event?;
+    println!("{:?} {}", event.kind, event.device.address);
+}
+# Ok(())
+# }
+```
+
 ## The host decides
 
 The crate offers the mechanism. The host decides whether these tools are

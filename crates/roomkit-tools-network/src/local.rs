@@ -10,7 +10,8 @@ use tokio_util::sync::CancellationToken;
 use crate::clean::counted;
 use crate::inventory::{Announcement, group, line};
 use crate::types::{
-    NetworkCheckInput, NetworkCheckResult, NetworkDevicesInput, NetworkDevicesResult, NetworkLimits,
+    NetworkCheckInput, NetworkCheckResult, NetworkDevice, NetworkDevicesInput,
+    NetworkDevicesResult, NetworkLimits,
 };
 use crate::{NetworkBackend, NetworkFuture, checks, mdns, ssdp};
 
@@ -84,10 +85,31 @@ impl LocalNetwork {
 
     /// Send the queries to these addresses instead of the multicast groups.
     #[cfg(test)]
-    fn with_targets(mut self, mdns: SocketAddr, ssdp: SocketAddr) -> Self {
+    pub(crate) fn with_targets(mut self, mdns: SocketAddr, ssdp: SocketAddr) -> Self {
         self.mdns = mdns;
         self.ssdp = ssdp;
         self
+    }
+
+    /// The limits every sweep keeps.
+    pub(crate) fn limits(&self) -> NetworkLimits {
+        self.limits
+    }
+
+    /// Sweep once: the devices that answered, by address, at most `max_devices`.
+    pub(crate) async fn devices(
+        &self,
+        cancel: &CancellationToken,
+    ) -> Result<Vec<NetworkDevice>, ToolError> {
+        let max = self.limits.max_devices;
+        self.sweep(cancel, async |announcements| {
+            group(&announcements)
+                .into_iter()
+                .take(max)
+                .map(|g| g.device)
+                .collect()
+        })
+        .await
     }
 
     /// Run `work` on this network's announcements within the call's deadline.
@@ -172,7 +194,7 @@ impl NetworkBackend for LocalNetwork {
 }
 
 /// The text of a device list.
-fn devices_text(devices: &[crate::NetworkDevice], omitted: usize, listen_ms: usize) -> String {
+fn devices_text(devices: &[NetworkDevice], omitted: usize, listen_ms: usize) -> String {
     let mut text = if devices.is_empty() {
         format!(
             "No device answered on the local network within {listen_ms} ms. Devices that are off, asleep or on another network do not answer, nor any device at all when the system has not let this application reach the local network.\n"

@@ -16,7 +16,9 @@ use tokio::net::UdpSocket;
 use tokio::time::Instant;
 
 use crate::dns::{self, Data, Name, Record};
+use crate::events::Signal;
 use crate::inventory::Announcement;
+use crate::multicast;
 use crate::types::NetworkProtocol;
 
 /// The mDNS group and port.
@@ -73,7 +75,7 @@ pub(crate) async fn sweep(
     // answers the port that asked.
     let group = match target {
         SocketAddr::V4(group) if group.ip().is_multicast() => {
-            group_socket(*group.ip(), group.port()).ok()
+            multicast::shared_socket(*group.ip(), group.port()).ok()
         }
         SocketAddr::V4(_) | SocketAddr::V6(_) => None,
     };
@@ -120,7 +122,7 @@ pub(crate) async fn sweep(
             received = sweep.unicast.recv_from(&mut unicast_packet) => {
                 received.ok().and_then(|(length, from)| Some((unicast_packet.get(..length)?, from)))
             }
-            received = receive(sweep.group.as_ref(), &mut group_packet) => {
+            received = multicast::receive(sweep.group.as_ref(), &mut group_packet) => {
                 received.ok().and_then(|(length, from)| Some((group_packet.get(..length)?, from)))
             }
             () = tokio::time::sleep_until(wake) => None,
@@ -138,31 +140,18 @@ pub(crate) async fn sweep(
     Ok(sweep.announcements())
 }
 
-/// What `socket` receives; without a socket, nothing ever.
-async fn receive(
-    socket: Option<&UdpSocket>,
-    packet: &mut [u8],
-) -> std::io::Result<(usize, SocketAddr)> {
-    match socket {
-        Some(socket) => socket.recv_from(packet).await,
-        None => std::future::pending().await,
+/// What a packet heard on the group says of the device that sent it: an
+/// answer announces its records, or withdraws them when every record it
+/// carries has a zero TTL (RFC 6762 §10.1); a question, or a packet that
+/// cannot be read, says only that the sender is there.
+pub(crate) fn heard(packet: &[u8]) -> Signal {
+    match dns::records(packet) {
+        Some(records) if !records.is_empty() && records.iter().all(|r| r.ttl == 0) => {
+            Signal::Goodbye
+        }
+        Some(records) if !records.is_empty() => Signal::Announce,
+        Some(_) | None => Signal::Traffic,
     }
-}
-
-/// A socket on the group's port, shared with the system's responder, that
-/// hears what devices send the group.
-fn group_socket(group: Ipv4Addr, port: u16) -> std::io::Result<UdpSocket> {
-    use socket2::{Domain, Protocol, Socket, Type};
-    let socket = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))?;
-    socket.set_reuse_address(true)?;
-    #[cfg(unix)]
-    socket.set_reuse_port(true)?;
-    socket.bind(&SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), port).into())?;
-    socket.join_multicast_v4(&group, &Ipv4Addr::UNSPECIFIED)?;
-    // The host's own services answer through the system's responder.
-    socket.set_multicast_loop_v4(true)?;
-    socket.set_nonblocking(true)?;
-    UdpSocket::from_std(socket.into())
 }
 
 fn io(operation: &'static str, error: std::io::Error) -> ToolError {
@@ -462,6 +451,19 @@ mod tests {
             sweep(target, Duration::from_millis(300)).await.unwrap(),
             Vec::new()
         );
+    }
+
+    #[test]
+    fn heard_packets_announce_withdraw_or_only_show_their_sender() {
+        let announce = response(&[("_ssh._tcp.local", dns::PTR, encode("box._ssh._tcp.local"))]);
+        assert_eq!(heard(&announce), Signal::Announce);
+        let mut goodbye = announce.clone();
+        let ttl = 12 + encode("_ssh._tcp.local").len() + 4;
+        goodbye[ttl..ttl + 4].copy_from_slice(&[0, 0, 0, 0]);
+        assert_eq!(heard(&goodbye), Signal::Goodbye);
+        let question = dns::query(1, &[(&Name::dotted("_ssh._tcp.local"), dns::PTR)]).unwrap();
+        assert_eq!(heard(&question), Signal::Traffic);
+        assert_eq!(heard(&[0x84]), Signal::Traffic);
     }
 
     #[test]

@@ -20,9 +20,9 @@ distinguishes development builds from available previews.
 | [Source outlines](code.md) | Rust, Python and TypeScript symbols, signatures, ranges and parsing limits |
 | [Processes and archives](processes.md) | Shell, persistent stdin/stdout, deadlines, logs and cleanup |
 | [Web](web.md) | Fetching, origin policy, search providers, citations and budgets |
-| [Event sources](event-sources.md) | File changes and allowlisted desktop context for a host session |
+| [Event sources](event-sources.md) | File changes, allowlisted desktop context and the devices that come and go on the local network, for a host session |
 | [Desktop assistance](desktop.md) | Screen capture, camera photos, clipboard, paste, selection, window in front, volume, media keys, timers and opening applications beside a person |
-| [Local network](network.md) | The devices of the home network and the settings among them that deserve attention: multicast DNS, UPnP, announced names as data, optional device probes |
+| [Local network](network.md) | The devices of the home network and the settings among them that deserve attention: multicast DNS, UPnP, announced names as data, optional device probes, devices that appear and leave |
 | [Images](images.md) | Supported formats, preview preparation and multimodal results |
 | [PDF](pdf.md) | Text, document information, scanned pages and bounds |
 | [OCR](ocr.md) | Text recognition with RustO or a `llama-server`, models and positioned blocks |

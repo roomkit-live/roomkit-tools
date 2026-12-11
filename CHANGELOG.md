@@ -4,6 +4,15 @@ User-visible changes by release.
 
 ## Unreleased
 
+- Network: `NetworkEventSource` reports the devices that appear on the local
+  network, leave it and come back (`device_appeared`, `device_left`,
+  `device_returned`). It opens with a sweep, whose devices produce no event,
+  then listens to the multicast DNS and SSDP announcements, with a sweep to
+  confirm each change and none on a schedule. The host names the identifiers
+  it already knows and how long a silent device waits before a sweep checks
+  it. Rust and Python; `reported_events` delivers it to a conversation. See
+  the [network guide](guide/network.md#changes-on-the-network).
+
 ## 0.4.0
 
 - Network: `network_devices` lists the devices of the local network that

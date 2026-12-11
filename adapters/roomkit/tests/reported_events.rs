@@ -145,6 +145,44 @@ async fn a_file_report_carries_its_metadata_and_detach_releases_the_stream()
     Ok(())
 }
 
+#[cfg(feature = "network")]
+#[tokio::test]
+async fn a_network_change_is_reported_with_its_device() -> Result<(), Box<dyn std::error::Error>> {
+    use roomkit_tools_network::NetworkDevice;
+    use roomkit_tools_network::events::{NetworkEvent, NetworkEventKind};
+    let room = Conversation::new().await?;
+    let device = NetworkDevice {
+        address: "192.0.2.20".into(),
+        name: Some("Living room TV".into()),
+        model: None,
+        manufacturer: None,
+        ids: vec!["cast:0123".into()],
+        services: Vec::new(),
+    };
+    let source = reported_events(
+        "network",
+        move || {
+            let device = device.clone();
+            async move {
+                Ok(stream::iter([Ok(NetworkEvent {
+                    kind: NetworkEventKind::DeviceReturned,
+                    device,
+                })]))
+            }
+        },
+        None,
+    );
+    room.attach(source).await?;
+    let reports = room.reports(1).await?;
+    assert_eq!(reports[0].metadata["report"]["kind"], "device_returned");
+    assert_eq!(
+        reports[0].metadata["observation"]["device"]["name"],
+        "Living room TV"
+    );
+    room.kit.close().await?;
+    Ok(())
+}
+
 #[tokio::test]
 async fn the_host_filters_and_redacts_before_room_history() -> Result<(), Box<dyn std::error::Error>>
 {

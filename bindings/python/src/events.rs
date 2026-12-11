@@ -5,15 +5,18 @@ use futures_core::Stream;
 use pyo3::prelude::*;
 use roomkit_tools_desktop::events::DesktopContextSource;
 use roomkit_tools_fs::events::FolderEventSource;
+use roomkit_tools_network::NetworkLimits;
+use roomkit_tools_network::events::NetworkEventSource;
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 
-use crate::{ToolError, tool_error};
+use crate::{InvalidInputError, ToolError, tool_error};
 
 #[derive(Debug)]
 enum Source {
     Folder(FolderEventSource),
     Desktop(DesktopContextSource),
+    Network(NetworkEventSource),
 }
 
 async fn next<S, E>(stream: &mut S) -> PyResult<Option<String>>
@@ -94,6 +97,24 @@ impl EventStream {
         .map_err(|e| tool_error(&e))
     }
 
+    #[staticmethod]
+    #[pyo3(signature = (options_json, known=None, grace_period_ms=None))]
+    fn network<'py>(
+        py: Python<'py>,
+        options_json: &str,
+        known: Option<Vec<String>>,
+        grace_period_ms: Option<u64>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let limits: NetworkLimits = serde_json::from_str(options_json)
+            .map_err(|e| InvalidInputError::new_err(e.to_string()))?;
+        crate::runtime::future_into_py(py, async move {
+            let source = NetworkEventSource::new(known, grace_period_ms, limits)
+                .await
+                .map_err(|e| tool_error(&e))?;
+            Ok(Self::of(Source::Network(source)))
+        })
+    }
+
     fn close(&self) -> PyResult<()> {
         crate::fork::ensure_unforked()?;
         self.stop.cancel();
@@ -118,6 +139,7 @@ impl EventStream {
                 event = async { match &mut source {
                     Source::Folder(s) => next(s).await,
                     Source::Desktop(s) => next(s).await,
+                    Source::Network(s) => next(s).await,
                 } } => event?,
             };
             if event.is_some() {

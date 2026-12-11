@@ -16,6 +16,7 @@ use roomkit_tools_http::{NetworkPolicy, checked_client, parse_url, read_body};
 use tokio::net::UdpSocket;
 use tokio::time::Instant;
 
+use crate::events::Signal;
 use crate::inventory::Announcement;
 use crate::types::NetworkProtocol;
 
@@ -142,6 +143,33 @@ fn response(packet: &[u8]) -> Option<Response> {
         }
     }
     Some(response)
+}
+
+/// What a packet heard on the group says of the device that sent it: a
+/// notification announces the device (`ssdp:alive`, `ssdp:update`) or says it
+/// is leaving (`ssdp:byebye`); a search, or anything else, says only that the
+/// sender is there.
+pub(crate) fn heard(packet: &[u8]) -> Signal {
+    let Ok(text) = std::str::from_utf8(packet) else {
+        return Signal::Traffic;
+    };
+    let mut lines = text.split("\r\n");
+    if lines.next() != Some("NOTIFY * HTTP/1.1") {
+        return Signal::Traffic;
+    }
+    for line in lines.take(MAX_HEADERS) {
+        let Some((name, value)) = line.split_once(':') else {
+            continue;
+        };
+        if name.trim().eq_ignore_ascii_case("nts") {
+            return match value.trim().to_ascii_lowercase().as_str() {
+                "ssdp:alive" | "ssdp:update" => Signal::Announce,
+                "ssdp:byebye" => Signal::Goodbye,
+                _ => Signal::Traffic,
+            };
+        }
+    }
+    Signal::Traffic
 }
 
 /// File a response under its device: the address it came from and its
@@ -400,6 +428,20 @@ mod tests {
         assert!(response(b"M-SEARCH * HTTP/1.1\r\nST: ssdp:all\r\n\r\n").is_none());
         assert!(response(b"HTTP/1.1 404 Not Found\r\n\r\n").is_none());
         assert!(response(&[0xff, 0xfe]).is_none());
+    }
+
+    #[test]
+    fn notifications_announce_a_device_or_say_it_leaves() {
+        let alive = b"NOTIFY * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nNT: upnp:rootdevice\r\nNTS: ssdp:alive\r\nUSN: uuid:9::upnp:rootdevice\r\n\r\n";
+        assert_eq!(heard(alive), Signal::Announce);
+        let byebye = b"NOTIFY * HTTP/1.1\r\nnts:  SSDP:BYEBYE \r\n\r\n";
+        assert_eq!(heard(byebye), Signal::Goodbye);
+        assert_eq!(heard(SEARCH.as_bytes()), Signal::Traffic);
+        assert_eq!(
+            heard(b"NOTIFY * HTTP/1.1\r\nNTS: other\r\n\r\n"),
+            Signal::Traffic
+        );
+        assert_eq!(heard(&[0xff, 0xfe]), Signal::Traffic);
     }
 
     /// A device on loopback: its search response names a description it

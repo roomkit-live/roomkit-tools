@@ -93,6 +93,7 @@ CORE_TESTS = [
 ]
 CORE_EXAMPLES = [
     ("desktop_context.py", "--help"),
+    ("network_events.py", "--help"),
     ("discover_files.py",),
     ("edit_file.py",),
     ("patch_files.py",),

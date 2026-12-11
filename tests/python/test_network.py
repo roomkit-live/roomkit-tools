@@ -13,6 +13,7 @@ from roomkit_tools import (
     NetworkBackend,
     NetworkCheckTool,
     NetworkDevicesTool,
+    NetworkEventSource,
     UnsupportedResourceError,
     _native,
 )
@@ -128,6 +129,26 @@ class Calls(unittest.IsolatedAsyncioTestCase):
 
         self.assertFalse(NetworkDevicesTool(Offline()).is_available())
         self.assertFalse(NetworkCheckTool(Offline()).is_available())
+
+
+class Events(unittest.IsolatedAsyncioTestCase):
+    """Options are refused before the source joins a group or sweeps."""
+
+    async def test_the_grace_period_is_bounded(self) -> None:
+        for grace in (9_999, 3_600_001):
+            with self.assertRaises(InvalidInputError):
+                await NetworkEventSource.create(grace_period_ms=grace)
+
+    async def test_known_holds_device_identifiers_only(self) -> None:
+        for known in (["not an id"], [""], [f"host:{i}" for i in range(4_097)]):
+            with self.assertRaises(InvalidInputError):
+                await NetworkEventSource.create(known=known)
+
+    async def test_limits_are_those_of_the_network_tools(self) -> None:
+        with self.assertRaises(InvalidInputError):
+            await NetworkEventSource.create(listen_ms=0)
+        with self.assertRaises(InvalidInputError):
+            await NetworkEventSource.create(listen_ms=5_000, timeout_ms=5_000)
 
 
 if __name__ == "__main__":
