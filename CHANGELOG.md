@@ -51,7 +51,7 @@ User-visible changes by release.
   Python (`MoveTool`, `CopyTool`, `MakeDirectoryTool`, `TrashTool`), in
   RoomKit Python and Rust (`Move`, `Copy`, `MakeDirectory`, `Trash`) and in
   `roomkit-tools-fs`.
-- **Breaking (Python):** the `roomkit` extra requires `roomkit>=0.120,<0.121`.
+- **Breaking (Python):** the `roomkit` extra requires `roomkit>=0.120,<0.122`.
   The agent and job-end adapters call `steer()` with the room first, as RoomKit
   0.113 changed it, and an agent's provider is closed after its channel, which
   no longer closes the provider it was handed.
@@ -94,9 +94,9 @@ User-visible changes by release.
   new in Python). The tool does the rest. In Python, `OcrBackend.bind` and
   `BoundOcrBackend` are gone. In Rust, `OcrEngine` is gone, `OcrTool::new` takes
   an `Arc<dyn OcrBackend>` as the other tools do, and `RustoOcr::new` replaces
-  `RustoOcr::lazy` and `load`. `OcrTool.create(root, backend=RustoOcr(...))` is
-  unchanged, but `roomkit-tools` and `roomkit-tools-ocr-rusto` must be upgraded
-  together.
+  `RustoOcr::lazy` and `load`. Existing calls to `OcrTool.create(root, backend=RustoOcr(...))`
+  still work. When upgrading from the standalone preview, uninstall
+  `roomkit-tools-ocr-rusto` before installing `roomkit-tools==0.3.0`.
 
 - `RunTests` is available to Rust and Python RoomKit hosts. It runs one
   executable with literal arguments, reports the runner's exit status and

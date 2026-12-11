@@ -274,7 +274,7 @@ permissions:
 | Component | Validated |
 | --- | --- |
 | Python | CPython 3.12 and 3.14; the wheel targets the 3.12+ stable ABI |
-| GitHub v0.2.0 wheels | Linux x86_64, glibc 2.34+ |
+| 0.3.0 wheels | Linux x86_64 (glibc 2.34+), macOS arm64 and Windows x86_64 |
 | Rust | 1.94 or later |
 | RoomKit Python | `roomkit>=0.120,<0.122` |
 | Commands and processes | Linux. Other Unix systems run the same code without validation; non-Unix systems return an unsupported error |
@@ -300,14 +300,12 @@ API documentation with `cargo doc --workspace --no-deps --open`.
 
 ## Stability
 
-The Python package and the Rust library crates share one version, `0.2.0` at
-this release. Until 1.0, a minor version may change the API, and the
+The Python package and the Rust library crates share a version number in this repository. Until 1.0, a minor version may change the API, and the
 [changelog](https://github.com/roomkit-live/roomkit-tools/blob/main/CHANGELOG.md)
 says how.
 
 ## Roadmap
 
-- Publication on PyPI.
 - Wheels for additional architectures.
 - Agent delegation in the RoomKit Rust adapter.
 
