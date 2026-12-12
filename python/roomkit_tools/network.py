@@ -176,6 +176,10 @@ class NetworkEventSource(_EventStream):
     ``grace_period_ms`` is checked too, and leaves when three sweeps in a row
     miss it. Sweeps are at least ten seconds apart, whatever the network sends.
 
+    A Thread device without a model gets one follow-up sweep before its
+    arrival is reported. This lets a product service such as Google Cast
+    supply its model. The original observation survives a missed sweep.
+
     Each event is ``{"kind": "device_appeared" | "device_left" |
     "device_returned", "device": {...}}``, the device as ``network_devices``
     lists it; one that left, as last seen. Its name, model and manufacturer

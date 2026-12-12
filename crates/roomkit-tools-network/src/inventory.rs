@@ -9,8 +9,8 @@ use crate::clean::{MAX_LABEL_CHARS, label, quoted, token};
 use crate::types::{NetworkDevice, NetworkProtocol, NetworkService};
 
 /// The most services and identifiers a device lists.
-const MAX_SERVICES: usize = 48;
-const MAX_IDS: usize = 16;
+pub(crate) const MAX_SERVICES: usize = 48;
+pub(crate) const MAX_IDS: usize = 16;
 /// The services a device's line of text names; the rest are counted.
 const SHOWN_SERVICES: usize = 8;
 
@@ -163,15 +163,26 @@ fn device(address: IpAddr, announcements: &[&Announcement]) -> NetworkDevice {
     NetworkDevice {
         address: address.to_string(),
         name: name(announcements),
-        model: first(announcements, model),
+        // Prefer a product's own service (e.g. Cast) over its Thread role.
+        model: first(announcements, model).or_else(|| meshcop_label(announcements, "mn")),
         manufacturer: first(announcements, |a| {
             a.manufacturer
                 .clone()
                 .or_else(|| a.txt("usb_mfg").map(str::to_owned))
-        }),
+        })
+        .or_else(|| meshcop_label(announcements, "vn")),
         ids: ids.into_iter().take(MAX_IDS).collect(),
         services: services.into_iter().take(MAX_SERVICES).collect(),
     }
+}
+
+/// Read these keys only in a `_meshcop._udp` TXT record. The
+/// instance name and Thread network name can contain private identifiers.
+fn meshcop_label(announcements: &[&Announcement], key: &str) -> Option<String> {
+    announcements
+        .iter()
+        .filter(|a| a.is("_meshcop._udp"))
+        .find_map(|a| label(a.txt(key)?, MAX_LABEL_CHARS))
 }
 
 /// The first cleaned value `read` finds, in the order of [`rank`].
@@ -491,6 +502,40 @@ pub(crate) mod tests {
         assert_eq!(speaker.ids, ["cast:0123456789abcdef"]);
         assert_eq!(speaker.services.len(), 2);
         assert_eq!(groups[1].announcements.len(), 2);
+    }
+
+    #[test]
+    fn thread_labels_are_scoped_to_meshcop_and_product_models_take_precedence() {
+        let ip = [192, 0, 2, 1];
+        let txt = [
+            ("vn", "Example\nAudio"),
+            ("mn", "Bridge\u{200b} 2"),
+            ("nn", "private"),
+        ];
+        let thread = mdns(ip, "_meshcop._udp", "private #ABCD", &txt);
+        let only = group(std::slice::from_ref(&thread));
+        assert_eq!(
+            only[0].device.manufacturer.as_deref(),
+            Some("Example Audio")
+        );
+        assert_eq!(only[0].device.model.as_deref(), Some("Bridge 2"));
+        assert_eq!(only[0].device.name, None);
+
+        let unrelated = [mdns(ip, "_other._udp", "other", &txt)];
+        assert_eq!(group(&unrelated)[0].device.model, None);
+        assert_eq!(group(&unrelated)[0].device.manufacturer, None);
+        let cast = mdns(
+            ip,
+            "_googlecast._tcp",
+            "speaker",
+            &[("md", "Smart Display")],
+        );
+        for pair in [[thread.clone(), cast.clone()], [cast, thread]] {
+            assert_eq!(
+                group(&pair)[0].device.model.as_deref(),
+                Some("Smart Display")
+            );
+        }
     }
 
     #[test]

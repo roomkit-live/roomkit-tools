@@ -9,7 +9,8 @@
 //! sweep does not find it. A device nothing was heard from for the grace
 //! period is checked too, and leaves when three sweeps in a row miss it: one
 //! misses a device that answers late. Sweeps are at least ten seconds apart,
-//! whatever the network sends.
+//! whatever the network sends. A Thread device that has not announced its
+//! model gets one more sweep to finish starting its other services.
 //!
 //! What a device announces is written by the device, so by anyone on the
 //! network: an event's device is the one `network_devices` lists, its labels
@@ -33,6 +34,7 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use crate::clean::token;
+use crate::inventory::{MAX_IDS, MAX_SERVICES};
 use crate::local::LocalNetwork;
 use crate::types::{NetworkDevice, NetworkLimits};
 use crate::{mdns, multicast, ssdp};
@@ -216,6 +218,53 @@ fn same(a: &NetworkDevice, b: &NetworkDevice) -> bool {
         || ((a.ids.is_empty() || b.ids.is_empty()) && a.address == b.address)
 }
 
+/// Thread can be up while a smart display's product service is still starting.
+fn needs_follow_up(device: &NetworkDevice) -> bool {
+    device.model.is_none()
+        && device.services.iter().any(|service| {
+            service.kind.eq_ignore_ascii_case("_meshcop._udp")
+                || service.kind.eq_ignore_ascii_case("_trel._udp")
+        })
+}
+
+/// Combine only the two observations of a pending arrival. Keep newer
+/// answers first, and never transfer a service to a different address.
+fn supplement(device: &mut NetworkDevice, first: &NetworkDevice) {
+    device.name = device.name.take().or_else(|| first.name.clone());
+    device.manufacturer = device
+        .manufacturer
+        .take()
+        .or_else(|| first.manufacturer.clone());
+    for id in &first.ids {
+        if device.ids.len() < MAX_IDS && !device.ids.contains(id) {
+            device.ids.push(id.clone());
+        }
+    }
+    if device.address == first.address {
+        for service in &first.services {
+            if device.services.len() < MAX_SERVICES
+                && !device
+                    .services
+                    .iter()
+                    .any(|s| s.protocol == service.protocol && s.kind == service.kind)
+            {
+                device.services.push(service.clone());
+            }
+        }
+    }
+}
+
+fn arrival(device: &NetworkDevice, known: &BTreeSet<String>) -> NetworkEvent {
+    NetworkEvent {
+        kind: if device.ids.iter().any(|id| known.contains(id)) {
+            NetworkEventKind::DeviceReturned
+        } else {
+            NetworkEventKind::DeviceAppeared
+        },
+        device: device.clone(),
+    }
+}
+
 struct Tracked {
     device: NetworkDevice,
     /// The addresses it answered from in the last sweep that found it.
@@ -226,6 +275,8 @@ struct Tracked {
     missed: u8,
     /// It said goodbye: the next sweep that does not find it lets it go.
     doubtful: bool,
+    /// A first answer waiting for exactly one follow-up sweep.
+    pending: bool,
 }
 
 impl Tracked {
@@ -236,6 +287,7 @@ impl Tracked {
             seen: now,
             missed: 0,
             doubtful: false,
+            pending: false,
         }
     }
 }
@@ -344,10 +396,23 @@ impl Tracker {
             .map(|at| at.max(self.not_before))
     }
 
-    /// A sweep could not reach the network: nothing is concluded.
-    fn unreachable(&mut self, now: Instant) {
+    /// Emit only arrivals held over from the previous sweep. A missing or
+    /// failed follow-up still reports the original observation exactly once.
+    fn finish_pending(&mut self, previous: usize) -> Vec<NetworkEvent> {
+        let mut events = Vec::new();
+        for tracked in self.present.iter_mut().take(previous) {
+            if std::mem::take(&mut tracked.pending) {
+                events.push(arrival(&tracked.device, &self.known));
+            }
+        }
+        events
+    }
+
+    /// A failed sweep establishes no departures.
+    fn unreachable(&mut self, now: Instant) -> Vec<NetworkEvent> {
         self.not_before = now + RETRY;
         self.swept_at = now;
+        self.finish_pending(self.present.len())
     }
 
     /// A sweep ending at `now` found `devices`: the changes since the last
@@ -359,9 +424,10 @@ impl Tracker {
         self.swept_at = now;
         self.asked = None;
         let baseline = now < self.baseline_until;
-        let mut found = vec![false; self.present.len()];
+        let previous = self.present.len();
+        let mut found = vec![false; previous];
         let mut arrived = Vec::new();
-        for device in devices {
+        for mut device in devices {
             let address = device.address.parse::<IpAddr>().ok();
             if let Some(address) = address {
                 self.quiet.remove(&address);
@@ -377,7 +443,12 @@ impl Tracker {
                     continue;
                 };
                 if !*found {
+                    let pending = tracked.pending;
+                    if pending {
+                        supplement(&mut device, &tracked.device);
+                    }
                     *tracked = Tracked::new(device, now);
+                    tracked.pending = pending;
                     *found = true;
                 } else if let Some(address) = address
                     && !tracked.addresses.contains(&address)
@@ -391,21 +462,18 @@ impl Tracker {
             if self.present.len() >= self.max_devices {
                 continue;
             }
-            if !baseline {
-                let returning = device.ids.iter().any(|id| self.known.contains(id));
-                arrived.push(NetworkEvent {
-                    kind: if returning {
-                        NetworkEventKind::DeviceReturned
-                    } else {
-                        NetworkEventKind::DeviceAppeared
-                    },
-                    device: device.clone(),
-                });
+            let mut tracked = Tracked::new(device, now);
+            if !baseline && needs_follow_up(&tracked.device) {
+                tracked.pending = true;
+                self.ask(self.not_before);
+            } else if !baseline {
+                arrived.push(arrival(&tracked.device, &self.known));
             }
-            self.present.push(Tracked::new(device, now));
+            self.present.push(tracked);
             found.push(true);
         }
-        let mut events = Vec::new();
+        // An arrival held over from the previous sweep precedes its goodbye.
+        let mut events = self.finish_pending(previous);
         let mut kept = Vec::with_capacity(self.present.len());
         for (mut tracked, found) in std::mem::take(&mut self.present).into_iter().zip(found) {
             let silent = now.duration_since(tracked.seen) >= self.grace;
@@ -551,7 +619,7 @@ impl Running {
                 Wake::Heard(None) => {}
                 Wake::Sweep => match self.network.devices(&CancellationToken::new()).await {
                     Ok(devices) => self.due.extend(self.tracker.swept(devices, Instant::now())),
-                    Err(_) => self.tracker.unreachable(Instant::now()),
+                    Err(_) => self.due.extend(self.tracker.unreachable(Instant::now())),
                 },
             }
         }
@@ -571,6 +639,7 @@ mod tests {
     use super::*;
     use crate::dns;
     use crate::dns::tests::{encode, response};
+    use crate::inventory::{group, tests::mdns};
     use std::net::{Ipv4Addr, SocketAddr};
 
     /// The address a device of the tests answers from.
@@ -610,6 +679,117 @@ mod tests {
             .iter()
             .map(|event| (event.kind, event.device.address.as_str()))
             .collect()
+    }
+
+    fn advertised(kind: &str, host: &str, txt: &[(&str, &str)]) -> NetworkDevice {
+        let mut announcement = mdns([192, 0, 2, 1], kind, "Kitchen", txt);
+        announcement.host = Some(host.into());
+        group(&[announcement])[0].device.clone()
+    }
+
+    #[test]
+    fn thread_then_cast_reports_one_return_with_the_advertised_product() {
+        let (mut tracker, start) = tracker(Vec::new(), &["cast:abc"]);
+        let thread = advertised("_meshcop._udp", "display", &[("vn", "Google")]);
+        let other = device(2, &["host:other"]);
+        let events = tracker.swept(vec![thread, other], start);
+        assert_eq!(
+            kinds(&events),
+            [(NetworkEventKind::DeviceAppeared, "192.0.2.2")]
+        );
+        tracker.heard(local(1), Signal::Announce, start + SETTLE);
+        assert_eq!(tracker.due(false), Some(start + SWEEP_SPACING));
+
+        let cast = advertised(
+            "_googlecast._tcp",
+            "display",
+            &[("id", "abc"), ("md", "Google Nest Hub Max")],
+        );
+        let events = tracker.swept(vec![cast.clone()], start + SWEEP_SPACING);
+        assert_eq!(
+            kinds(&events),
+            [(NetworkEventKind::DeviceReturned, "192.0.2.1")]
+        );
+        let found = &events[0].device;
+        assert_eq!(found.manufacturer.as_deref(), Some("Google"));
+        assert_eq!(found.model.as_deref(), Some("Google Nest Hub Max"));
+        let labels: Vec<_> = found
+            .services
+            .iter()
+            .filter_map(|s| s.label.as_deref())
+            .collect();
+        assert_eq!(labels, ["Google Cast", "Thread border router"]);
+        assert_eq!(tracker.asked, None);
+        assert_eq!(
+            tracker.swept(vec![cast], start + SWEEP_SPACING * 2),
+            Vec::new()
+        );
+    }
+
+    #[test]
+    fn a_thread_arrival_waits_at_most_one_sweep_even_on_failure() {
+        let thread = advertised("_meshcop._udp", "bridge", &[]);
+        for answers in [Some(vec![thread.clone()]), Some(Vec::new()), None] {
+            let (mut tracker, start) = tracker(Vec::new(), &[]);
+            assert_eq!(tracker.swept(vec![thread.clone()], start), Vec::new());
+            let next = start + SWEEP_SPACING;
+            let events = match answers {
+                Some(devices) => tracker.swept(devices, next),
+                None => tracker.unreachable(next),
+            };
+            assert_eq!(
+                kinds(&events),
+                [(NetworkEventKind::DeviceAppeared, "192.0.2.1")]
+            );
+            assert_eq!(events[0].device, thread);
+            assert_eq!(
+                tracker.swept(vec![thread.clone()], next + RETRY),
+                Vec::new()
+            );
+        }
+    }
+
+    #[test]
+    fn a_reused_address_does_not_give_a_thread_device_another_devices_model() {
+        let (mut tracker, start) = tracker(Vec::new(), &[]);
+        let thread = advertised("_trel._udp", "bridge", &[]);
+        let cast = advertised("_googlecast._tcp", "speaker", &[("md", "Smart speaker")]);
+        assert_eq!(tracker.swept(vec![thread.clone()], start), Vec::new());
+        tracker.heard(local(1), Signal::Goodbye, start + SETTLE);
+        let events = tracker.swept(vec![cast.clone()], start + SWEEP_SPACING);
+        assert_eq!(
+            events,
+            [
+                NetworkEvent {
+                    kind: NetworkEventKind::DeviceAppeared,
+                    device: thread.clone()
+                },
+                NetworkEvent {
+                    kind: NetworkEventKind::DeviceLeft,
+                    device: thread
+                },
+                NetworkEvent {
+                    kind: NetworkEventKind::DeviceAppeared,
+                    device: cast
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn thread_with_a_model_is_immediate_and_baseline_devices_stay_silent() {
+        let thread = advertised("_meshcop._udp", "bridge", &[("mn", "Smart display")]);
+        let (mut current, start) = tracker(Vec::new(), &[]);
+        assert_eq!(current.swept(vec![thread.clone()], start).len(), 1);
+        assert_eq!(current.asked, None);
+        let mut opening = Tracker::new(Vec::new(), BTreeSet::new(), GRACE, 8, start);
+        let partial = advertised("_meshcop._udp", "bridge", &[]);
+        assert_eq!(
+            opening.swept(vec![partial], start + SWEEP_SPACING),
+            Vec::new()
+        );
+        assert_eq!(opening.asked, None);
+        assert_eq!(opening.swept(vec![thread], start + BASELINE), Vec::new());
     }
 
     #[test]

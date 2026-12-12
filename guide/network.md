@@ -127,6 +127,14 @@ SSDP groups beside the system's own listeners, and asks nothing:
   three sweeps in a row, ten seconds apart, do not find it: one sweep misses a
   device that answers late.
 
+Some devices start their Thread service before their other services. The
+inventory reads the advertised vendor and model from the Thread
+[`_meshcop._udp` TXT record](https://github.com/openthread/openthread/blob/main/src/core/meshcop/border_agent_txt_data.cpp#L55-L56)
+when a product service gives no such information. A device advertising
+`_meshcop._udp` or `_trel._udp` without a model gets one more sweep, starting
+ten seconds later. The source reports one arrival with the combined details,
+even if the second sweep finds nothing. Other arrivals proceed as usual.
+
 | `kind` | `device` |
 | --- | --- |
 | `device_appeared` | A device that was not there when the source opened, and that no known identifier names |
