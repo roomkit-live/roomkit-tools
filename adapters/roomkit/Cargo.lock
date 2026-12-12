@@ -1220,6 +1220,7 @@ checksum = "379ed44bd4e16d3926160e2b3a78b79ca0952ef5c037f124f554842ba272ef92"
 dependencies = [
  "jiff-core 1.1.0",
  "jiff-static 1.1.0",
+ "jiff-tzdb",
  "log",
  "portable-atomic",
  "portable-atomic-util",
@@ -1269,6 +1270,12 @@ dependencies = [
  "quote",
  "syn 3.0.9",
 ]
+
+[[package]]
+name = "jiff-tzdb"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "12e71a1b68a875a44a33bb7a1dd84392cb77145a3367a552a3cfe6a4f5cf3afc"
 
 [[package]]
 name = "jni"
@@ -2378,6 +2385,7 @@ dependencies = [
  "roomkit-tools-pdf",
  "roomkit-tools-plans",
  "roomkit-tools-process",
+ "roomkit-tools-schedule",
  "roomkit-tools-search",
  "roomkit-tools-web",
  "serde",
@@ -2386,6 +2394,18 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+]
+
+[[package]]
+name = "roomkit-tools-schedule"
+version = "0.4.0"
+dependencies = [
+ "futures-core",
+ "jiff 1.1.0",
+ "roomkit-tools-core",
+ "schemars",
+ "serde",
+ "tokio",
 ]
 
 [[package]]

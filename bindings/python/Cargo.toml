@@ -21,6 +21,7 @@ roomkit-tools-computer-use = { version = "0.4.0", path = "../../crates/roomkit-t
 roomkit-tools-desktop = { version = "0.4.0", path = "../../crates/roomkit-tools-desktop" }
 roomkit-tools-memory = { version = "0.4.0", path = "../../crates/roomkit-tools-memory" }
 roomkit-tools-network = { version = "0.4.0", path = "../../crates/roomkit-tools-network" }
+roomkit-tools-schedule = { version = "0.4.0", path = "../../crates/roomkit-tools-schedule" }
 roomkit-tools-docs = { version = "0.4.0", path = "../../crates/roomkit-tools-docs", features = ["files"] }
 roomkit-tools-plans = { version = "0.4.0", path = "../../crates/roomkit-tools-plans" }
 roomkit-tools-ocr = { version = "0.4.0", path = "../../crates/roomkit-tools-ocr" }

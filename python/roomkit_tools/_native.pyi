@@ -1,4 +1,5 @@
 from collections.abc import Awaitable
+from pathlib import Path
 
 from .image import DecodedImage
 
@@ -8,6 +9,39 @@ def _shutdown() -> int: ...
 DEFAULT_INHERITED_ENV: list[str]
 
 def _check_command_env(options_json: str) -> None: ...
+class _Schedule:
+    def __init__(
+        self,
+        once: str | None,
+        interval_seconds: int | None,
+        cron: str | None,
+        timezone: str | None,
+        anchor: str | None,
+    ) -> None: ...
+    def next_after(self, after: str) -> str | None: ...
+
+class _EventStream:
+    @staticmethod
+    def schedule(schedule: _Schedule) -> _EventStream: ...
+    @staticmethod
+    def desktop(
+        applications: list[str], domains: list[str] | None, keyboard_activity: bool | None
+    ) -> _EventStream: ...
+    @staticmethod
+    def desktop_with_browser_keyboard_activity(
+        applications: list[str], domains: list[str], keyboard_activity: bool | None
+    ) -> _EventStream: ...
+    @staticmethod
+    def folder(
+        folder: str | Path, wait_for_stable: bool | None, poll_interval_ms: int | None
+    ) -> Awaitable[_EventStream]: ...
+    @staticmethod
+    def network(
+        options_json: str, known: list[str] | None, grace_period_ms: int | None
+    ) -> Awaitable[_EventStream]: ...
+    def next(self) -> Awaitable[str | None]: ...
+    def close(self) -> None: ...
+
 
 class _AgentContract:
     @staticmethod

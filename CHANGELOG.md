@@ -4,6 +4,11 @@ User-visible changes by release.
 
 ## Unreleased
 
+- Rust and Python hosts can preview a `Schedule` and subscribe to
+  `ScheduleEventSource` for one-time, interval and time zone aware
+  [cron events](guide/event-sources.md#schedules). Each `schedule_due` carries
+  its intended UTC timestamp. Hosts choose delivery through `reported_events`.
+
 - Network: `NetworkEventSource` reports the devices that appear on the local
   network, leave it and come back (`device_appeared`, `device_left`,
   `device_returned`). It opens with a sweep, whose devices produce no event,

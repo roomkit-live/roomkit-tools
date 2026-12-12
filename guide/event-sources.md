@@ -1,6 +1,6 @@
-# File, desktop and network event sources
+# File, desktop, network and schedule event sources
 
-A host can subscribe to changes while a conversation is active. The Rust
+A host can subscribe for the lifetime of an app or a conversation. The Rust
 sources implement `futures_core::Stream` and yield typed results. Python
 exposes the same sources as async iterators of dictionaries. Each instance
 belongs to its consumer. No source stores a history or starts a background
@@ -112,6 +112,48 @@ Switching from Chrome to a terminal outside the allowlist produces
 `foreground_changed` with a null application, clearing the shared Chrome
 context. A shared terminal has its bundle ID in `application` and a null
 `domain`.
+
+## Schedules
+
+Use `Schedule` to validate a rule and preview an occurrence. Open a fresh
+`ScheduleEventSource` for each subscription. A schedule needs no conversation,
+model, external service or Python dependency.
+
+```python
+from roomkit_tools import Schedule, ScheduleEventSource, reported_events
+
+once = Schedule(once="2027-01-12T14:00:00-05:00")
+half_hourly = Schedule(interval_seconds=1800, anchor="2026-01-01T00:00:00Z")
+weekdays = Schedule(cron="0 8 * * 1-5", timezone="America/Toronto")
+assert weekdays.next_after("2026-03-06T13:00:00Z") == "2026-03-09T12:00:00Z"
+
+provider = reported_events("morning", lambda: ScheduleEventSource(weekdays))
+```
+
+A stream yields observations such as
+`{"kind":"schedule_due","scheduled_at":"2026-03-09T12:00:00Z"}`.
+Pair the intended UTC instant with a stable rule ID when keeping track of
+deliveries. The host decides whether to notify someone, save a report in
+a room or run a task. It also decides how to handle quiet hours.
+
+- Supply exactly one of `once`, `interval_seconds` or `cron`. Timestamps
+  require an explicit UTC offset or `Z`. A one-time stream ends after its
+  occurrence. A past one-time stream ends immediately.
+- An interval starts one period after its anchor. The default anchor is
+  the time the schedule was created. Persist an explicit anchor to keep the
+  same cadence across restarts. Intervals count elapsed seconds across clock changes.
+- Cron accepts five numeric fields in order, minute, hour, day of month,
+  month and weekday. Use `*`, lists, inclusive ranges and steps such as
+  `*/15`. Both 0 and 7 mean Sunday. When both day fields are restricted,
+  either can match. A day field starting with `*` requires both to match.
+  The time zone defaults to UTC. A missing local minute is skipped and a
+  repeated minute occurs only at its earlier instant.
+- `next_after` is exclusive and returns `None` at the end. Opening arms
+  only future occurrences. If the machine sleeps, the armed occurrence can
+  arrive late. Subsequent missed ticks are skipped. The timer rechecks wall
+  time at least once per minute while polling. Closing releases the timer.
+
+Rust exposes the same types in [roomkit-tools-schedule](../crates/roomkit-tools-schedule/README.md).
 
 ## Delivery to a conversation
 

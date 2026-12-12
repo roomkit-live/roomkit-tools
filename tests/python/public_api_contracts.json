@@ -1465,6 +1465,17 @@
     "truncated"
    ]
   },
+  "ScheduleEvent": {
+   "fields": [
+    "kind",
+    "scheduled_at"
+   ]
+  },
+  "ScheduleEventKind": {
+   "values": [
+    "schedule_due"
+   ]
+  },
   "ScreenCaptureInput": {
    "fields": [
     "target"

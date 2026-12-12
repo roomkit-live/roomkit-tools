@@ -76,6 +76,10 @@ their own, without RoomKit or a model.
 | Delegation | `delegate_task`, `task_status`, `cancel_task`, `agent_followup`, `agent_send` | [Agents](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/agents.md) |
 | Questions to the person | `ask_user` | [Agents](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/agents.md#asking-the-person) |
 
+Hosts can also subscribe to [file, desktop, network and schedule events](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/event-sources.md).
+A schedule can report an absolute time, a repeating interval or a cron rule
+in a chosen time zone.
+
 Every tool is available in Python and in RoomKit Python. The optional RoomKit
 Rust adapter covers the file, code, command, process, web, desktop, network,
 image, PDF, OCR, plan and documentation tools, and `ask_user`; agent

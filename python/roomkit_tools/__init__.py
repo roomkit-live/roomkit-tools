@@ -153,6 +153,7 @@ from .roomkit import (
     reported_events,
     roomkit_owner,
 )
+from .schedule import Schedule, ScheduleEventSource
 from .search import WebSearchTool
 from .web import WebFetchTool
 from .workspace import Workspace
@@ -210,6 +211,8 @@ __all__ = [
     "NetworkDevices",
     "NetworkDevicesTool",
     "NetworkEventSource",
+    "Schedule",
+    "ScheduleEventSource",
     "DEFAULT_INHERITED_ENV",
     "DocsBackend",
     "Memory",

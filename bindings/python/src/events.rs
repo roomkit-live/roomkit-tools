@@ -7,16 +7,43 @@ use roomkit_tools_desktop::events::DesktopContextSource;
 use roomkit_tools_fs::events::FolderEventSource;
 use roomkit_tools_network::NetworkLimits;
 use roomkit_tools_network::events::NetworkEventSource;
+use roomkit_tools_schedule::{Schedule, ScheduleEventSource};
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 
 use crate::{InvalidInputError, ToolError, tool_error};
+
+#[pyclass(name = "_Schedule", frozen, module = "roomkit_tools._native")]
+#[derive(Debug)]
+pub(super) struct PythonSchedule(Schedule);
+
+#[pymethods]
+impl PythonSchedule {
+    #[new]
+    #[pyo3(signature = (once=None, interval_seconds=None, cron=None, timezone=None, anchor=None))]
+    fn new(
+        once: Option<&str>,
+        interval_seconds: Option<u64>,
+        cron: Option<&str>,
+        timezone: Option<&str>,
+        anchor: Option<&str>,
+    ) -> PyResult<Self> {
+        Schedule::new(once, interval_seconds, cron, timezone, anchor)
+            .map(Self)
+            .map_err(|e| tool_error(&e))
+    }
+
+    fn next_after(&self, after: &str) -> PyResult<Option<String>> {
+        self.0.next_after(after).map_err(|e| tool_error(&e))
+    }
+}
 
 #[derive(Debug)]
 enum Source {
     Folder(FolderEventSource),
     Desktop(DesktopContextSource),
     Network(NetworkEventSource),
+    Schedule(ScheduleEventSource),
 }
 
 async fn next<S, E>(stream: &mut S) -> PyResult<Option<String>>
@@ -115,6 +142,13 @@ impl EventStream {
         })
     }
 
+    #[staticmethod]
+    fn schedule(schedule: &PythonSchedule) -> Self {
+        Self::of(Source::Schedule(ScheduleEventSource::new(
+            schedule.0.clone(),
+        )))
+    }
+
     fn close(&self) -> PyResult<()> {
         crate::fork::ensure_unforked()?;
         self.stop.cancel();
@@ -140,6 +174,7 @@ impl EventStream {
                     Source::Folder(s) => next(s).await,
                     Source::Desktop(s) => next(s).await,
                     Source::Network(s) => next(s).await,
+                    Source::Schedule(s) => next(s).await,
                 } } => event?,
             };
             if event.is_some() {

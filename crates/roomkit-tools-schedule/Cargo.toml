@@ -1,0 +1,27 @@
+[package]
+name = "roomkit-tools-schedule"
+description = "Pull-driven one-time, interval and calendar events for agent hosts"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["agent", "schedule", "cron", "events"]
+categories = ["asynchronous", "date-and-time"]
+
+[dependencies]
+roomkit-tools-core.workspace = true
+futures-core.workspace = true
+jiff.workspace = true
+schemars.workspace = true
+serde.workspace = true
+tokio = { workspace = true, features = ["time"] }
+
+[dev-dependencies]
+futures-util.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["macros", "rt"] }
+
+[lints]
+workspace = true

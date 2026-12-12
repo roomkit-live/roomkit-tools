@@ -120,6 +120,8 @@
     "ReadTool",
     "RunTests",
     "RustoOcr",
+    "Schedule",
+    "ScheduleEventSource",
     "ScreenCapture",
     "ScreenCaptureTool",
     "SelectedText",
@@ -424,6 +426,10 @@
     "AgentConfig",
     "AgentRequest",
     "RoomKitAgentBackend"
+  ],
+  "roomkit_tools.schedule": [
+    "Schedule",
+    "ScheduleEventSource"
   ],
   "roomkit_tools.search": [
     "ExaSearch",

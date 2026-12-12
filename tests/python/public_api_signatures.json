@@ -704,6 +704,14 @@
     "identity": ["def"],
     "recognize": ["async def", "image"]
   },
+  "roomkit_tools.Schedule": {
+    "__init__": ["def", "*", "once=None", "interval_seconds=None", "cron=None", "timezone=None", "anchor=None"],
+    "next_after": ["def", "after"]
+  },
+  "roomkit_tools.ScheduleEventSource": {
+    "__init__": ["def", "schedule"],
+    "close": ["def"]
+  },
   "roomkit_tools.ScreenCapture": {
     "__init__": ["def", "tool"],
     "definition": ["property"],

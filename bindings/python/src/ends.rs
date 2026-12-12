@@ -76,6 +76,7 @@ pub(super) fn contract_types_json() -> PyResult<String> {
         "JobEnd": schemars::schema_for!(roomkit_tools_process::JobEnd),
         "FolderEvent": schemars::schema_for!(roomkit_tools_fs::events::FolderEvent),
         "DesktopContextEvent": schemars::schema_for!(roomkit_tools_desktop::events::DesktopContextEvent),
+        "ScheduleEvent": schemars::schema_for!(roomkit_tools_schedule::ScheduleEvent),
         "NetworkEvent": schemars::schema_for!(roomkit_tools_network::events::NetworkEvent),
     });
     serde_json::to_string(&types)

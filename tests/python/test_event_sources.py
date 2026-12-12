@@ -9,11 +9,41 @@ from roomkit_tools import (
     DesktopContextSource,
     FolderEventSource,
     InvalidInputError,
+    Schedule,
+    ScheduleEventSource,
     UnsupportedResourceError,
 )
 
 
 class EventSourceTests(unittest.IsolatedAsyncioTestCase):
+    def test_schedule_previews_and_refusals(self):
+        rule = Schedule(cron="0 8 * * 1-5", timezone="America/Toronto")
+        self.assertEqual(rule.next_after("2026-03-06T13:00:00Z"), "2026-03-09T12:00:00Z")
+        interval = Schedule(interval_seconds=1800, anchor="2026-03-06T13:05:00Z")
+        self.assertEqual(interval.next_after("2026-03-06T13:35:00Z"), "2026-03-06T14:05:00Z")
+        for options in [
+            {},
+            {"once": "2026-03-06T13:00:00"},
+            {"interval_seconds": 0},
+            {"interval_seconds": -1},
+            {"interval_seconds": True},
+            {"cron": "0 8 * * *", "interval_seconds": 1},
+            {"cron": "* * * * *", "timezone": "Fiction/City"},
+        ]:
+            with self.subTest(options=options), self.assertRaises(InvalidInputError):
+                Schedule(**options)
+
+    async def test_schedule_close_during_a_pending_read_and_past_once(self):
+        source = ScheduleEventSource(Schedule(interval_seconds=3600))
+        pending = asyncio.create_task(anext(source, None))
+        await asyncio.sleep(0)
+        source.close()
+        self.assertIsNone(await asyncio.wait_for(pending, 1))
+        self.assertIsNone(await anext(source, None))
+        once = Schedule(once="2000-01-01T12:00:00Z")
+        self.assertIsNone(once.next_after("2000-01-01T12:00:00Z"))
+        self.assertIsNone(await anext(ScheduleEventSource(once), None))
+
     async def test_folder_baseline_create_modify_and_stop(self):
         with tempfile.TemporaryDirectory() as root:
             directory = Path(root)

@@ -404,6 +404,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<computer::PythonCuaDriver>()?;
     module.add_class::<desktop::PythonLocalDesktop>()?;
     module.add_class::<network::PythonLocalNetwork>()?;
+    module.add_class::<events::PythonSchedule>()?;
     module.add_class::<events::EventStream>()?;
     module.add_class::<agents::PythonAgentContract>()?;
     module.add_class::<docs::PythonDocsContract>()?;

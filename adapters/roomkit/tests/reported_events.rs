@@ -145,6 +145,33 @@ async fn a_file_report_carries_its_metadata_and_detach_releases_the_stream()
     Ok(())
 }
 
+#[tokio::test]
+async fn schedule_preserves_the_due_instant_in_the_room() -> Result<(), Box<dyn std::error::Error>>
+{
+    use roomkit_tools_schedule::{ScheduleEvent, ScheduleEventKind};
+
+    let room = Conversation::new().await?;
+    let source = reported_events(
+        "weekday",
+        || async {
+            Ok(stream::iter([Ok(ScheduleEvent {
+                kind: ScheduleEventKind::ScheduleDue,
+                scheduled_at: "2026-03-09T12:00:00Z".into(),
+            })]))
+        },
+        None,
+    );
+    room.attach(source).await?;
+    let reports = room.reports(1).await?;
+    assert_eq!(reports[0].metadata["report"]["kind"], "schedule_due");
+    assert_eq!(
+        reports[0].metadata["observation"]["scheduled_at"],
+        "2026-03-09T12:00:00Z"
+    );
+    room.kit.close().await?;
+    Ok(())
+}
+
 #[cfg(feature = "network")]
 #[tokio::test]
 async fn a_network_change_is_reported_with_its_device() -> Result<(), Box<dyn std::error::Error>> {

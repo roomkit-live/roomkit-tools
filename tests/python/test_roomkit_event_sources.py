@@ -3,11 +3,12 @@
 import asyncio
 import json
 import unittest
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 
 from roomkit import models
 from roomkit.sources import SourceStatus
-from roomkit_tools import reported_events
+from roomkit_tools import Schedule, ScheduleEventSource, reported_events
 
 _TERMINAL = {"kind": "keyboard_activity", "application": "com.apple.Terminal", "domain": None}
 _CHROME = {"kind": "foreground_changed", "application": "com.google.Chrome", "domain": "google.com"}
@@ -30,6 +31,22 @@ class _Stream:
 
 @unittest.skipUnless(hasattr(models, "EventReport"), "requires RoomKit's event-report protocol")
 class ReportedEventsTests(unittest.IsolatedAsyncioTestCase):
+    async def test_schedule_reports_once_then_ends_and_reopening_does_not_replay(self):
+        due = datetime.now(UTC) + timedelta(milliseconds=350)
+        schedule = Schedule(once=due.isoformat())
+        source = reported_events("reminder", lambda: ScheduleEventSource(schedule))
+        emit = AsyncMock()
+        await asyncio.wait_for(source.start(emit), 3)
+        self.assertEqual(source.status, SourceStatus.STOPPED)
+        await asyncio.wait_for(source.start(emit), 1)
+        emit.assert_awaited_once()
+        message = emit.await_args.args[0]
+        self.assertEqual(message.report.source, "reminder")
+        self.assertEqual(message.report.kind, "schedule_due")
+        self.assertEqual(
+            datetime.fromisoformat(message.metadata["observation"]["scheduled_at"]), due
+        )
+
     async def test_default_reports_preserve_only_the_observation(self):
         stream = _Stream(_TERMINAL, _CHROME)
         source = reported_events("computer", lambda: stream)

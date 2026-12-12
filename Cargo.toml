@@ -14,6 +14,7 @@ repository = "https://github.com/roomkit-live/roomkit-tools"
 roomkit-tools-computer-use = { version = "0.4.0", path = "crates/roomkit-tools-computer-use" }
 roomkit-tools-desktop = { version = "0.4.0", path = "crates/roomkit-tools-desktop" }
 roomkit-tools-network = { version = "0.4.0", path = "crates/roomkit-tools-network" }
+roomkit-tools-schedule = { version = "0.4.0", path = "crates/roomkit-tools-schedule" }
 rmcp = { version = "3.12", default-features = false }
 roomkit-tools-docs = { version = "0.4.0", path = "crates/roomkit-tools-docs", default-features = false }
 roomkit-tools-plans = { version = "0.4.0", path = "crates/roomkit-tools-plans" }
@@ -46,6 +47,7 @@ roomkit-tools-search = { version = "0.4.0", path = "crates/roomkit-tools-search"
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+jiff = { version = "1.1", default-features = false, features = ["std", "tzdb-bundle-always"] }
 schemars = "1.2"
 globset = "0.4"
 ignore = "0.4.25"
