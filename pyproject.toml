@@ -39,6 +39,20 @@ module-name = "roomkit_tools._native"
 features = ["pyo3/extension-module"]
 exclude = ["docs/**", "AGENTS.md"]
 
+[tool.uv]
+# A local --with build bundles both the Rust extension and Python sources.
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "Cargo.toml" },
+    { file = "bindings/python/Cargo.toml" },
+    { file = "bindings/python/Cargo.lock" },
+    { file = "bindings/python/src/**/*.rs" },
+    { file = "crates/*/Cargo.toml" },
+    { file = "crates/*/src/**/*.rs" },
+    { file = "python/**/*.py" },
+    { file = "python/**/*.pyi" },
+]
+
 [tool.ruff]
 target-version = "py312"
 line-length = 100
