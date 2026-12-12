@@ -47,6 +47,13 @@ from .mutations import Copy, Edit, MakeDirectory, Move, Patch, Trash, Write
 from .network import NetworkCheck, NetworkDevices
 from .plans import PlanCreate, PlanDelete, PlanList, PlanRead, PlanUpdate
 from .run_tests import RunTests
+from .telephony import (
+    TelephonyBlindTransfer,
+    TelephonyCall,
+    TelephonyGetCallStatus,
+    TelephonyHangup,
+    TelephonySendDtmf,
+)
 from .web import WebFetch, WebSearch
 
 __all__ = [
@@ -106,6 +113,11 @@ __all__ = [
     "RunTests",
     "Shell",
     "TaskStatus",
+    "TelephonyBlindTransfer",
+    "TelephonyCall",
+    "TelephonyGetCallStatus",
+    "TelephonyHangup",
+    "TelephonySendDtmf",
     "Trash",
     "ViewImage",
     "WebFetch",

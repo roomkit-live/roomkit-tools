@@ -1,0 +1,24 @@
+[package]
+name = "roomkit-tools-telephony"
+description = "Outbound phone calls, DTMF and blind transfers through a host-owned telephony backend"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["agent", "llm", "telephony", "sip", "ai"]
+categories = ["development-tools", "asynchronous"]
+
+[dependencies]
+roomkit-tools-core.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio-util.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt", "time"] }
+
+[lints]
+workspace = true

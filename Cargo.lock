@@ -2549,6 +2549,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "roomkit-tools-telephony"
+version = "0.4.0"
+dependencies = [
+ "roomkit-tools-core",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
 name = "roomkit-tools-web"
 version = "0.4.0"
 dependencies = [

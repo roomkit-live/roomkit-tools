@@ -28,6 +28,7 @@ memory = ["dep:roomkit-tools-memory"]
 network = ["dep:roomkit-tools-network"]
 docs = ["dep:roomkit-tools-docs"]
 plans = ["dep:roomkit-tools-plans"]
+telephony = ["dep:roomkit-tools-telephony"]
 ocr = ["dep:roomkit-tools-ocr"]
 image = ["dep:roomkit-tools-image"]
 pdf = ["dep:roomkit-tools-pdf"]
@@ -39,6 +40,7 @@ roomkit-tools-memory = { version = "0.4.0", path = "../../crates/roomkit-tools-m
 roomkit-tools-network = { version = "0.4.0", path = "../../crates/roomkit-tools-network", optional = true }
 roomkit-tools-docs = { version = "0.4.0", path = "../../crates/roomkit-tools-docs", optional = true }
 roomkit-tools-plans = { version = "0.4.0", path = "../../crates/roomkit-tools-plans", optional = true }
+roomkit-tools-telephony = { version = "0.4.0", path = "../../crates/roomkit-tools-telephony", optional = true }
 roomkit-tools-ocr = { version = "0.4.0", path = "../../crates/roomkit-tools-ocr", optional = true }
 roomkit-tools-image = { version = "0.4.0", path = "../../crates/roomkit-tools-image", optional = true }
 roomkit-tools-pdf = { version = "0.4.0", path = "../../crates/roomkit-tools-pdf", optional = true }

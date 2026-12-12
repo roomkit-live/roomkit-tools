@@ -2387,6 +2387,7 @@ dependencies = [
  "roomkit-tools-process",
  "roomkit-tools-schedule",
  "roomkit-tools-search",
+ "roomkit-tools-telephony",
  "roomkit-tools-web",
  "serde",
  "serde_json",
@@ -2421,6 +2422,17 @@ dependencies = [
  "tokio",
  "tokio-util",
  "url",
+]
+
+[[package]]
+name = "roomkit-tools-telephony"
+version = "0.4.0"
+dependencies = [
+ "roomkit-tools-core",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio-util",
 ]
 
 [[package]]

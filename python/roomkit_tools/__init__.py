@@ -140,6 +140,11 @@ from .roomkit import (
     SelectedText,
     Shell,
     TaskStatus,
+    TelephonyBlindTransfer,
+    TelephonyCall,
+    TelephonyGetCallStatus,
+    TelephonyHangup,
+    TelephonySendDtmf,
     TimerCancel,
     TimerList,
     TimerStart,
@@ -155,6 +160,15 @@ from .roomkit import (
 )
 from .schedule import Schedule, ScheduleEventSource
 from .search import WebSearchTool
+from .telephony import (
+    TelephonyBackend,
+    TelephonyBlindTransferTool,
+    TelephonyCallTool,
+    TelephonyGetCallStatusTool,
+    TelephonyHangupTool,
+    TelephonyScope,
+    TelephonySendDtmfTool,
+)
 from .web import WebFetchTool
 from .workspace import Workspace
 
@@ -299,6 +313,18 @@ __all__ = [
     "ShellTool",
     "ToolError",
     "ToolIOError",
+    "TelephonyBackend",
+    "TelephonyBlindTransfer",
+    "TelephonyBlindTransferTool",
+    "TelephonyCall",
+    "TelephonyCallTool",
+    "TelephonyGetCallStatus",
+    "TelephonyGetCallStatusTool",
+    "TelephonyHangup",
+    "TelephonyHangupTool",
+    "TelephonyScope",
+    "TelephonySendDtmf",
+    "TelephonySendDtmfTool",
     "Trash",
     "TrashTool",
     "UnsupportedResourceError",

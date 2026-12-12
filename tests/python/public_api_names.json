@@ -130,6 +130,18 @@
     "ShellTool",
     "TaskStatus",
     "TaskStatusTool",
+    "TelephonyBackend",
+    "TelephonyBlindTransfer",
+    "TelephonyBlindTransferTool",
+    "TelephonyCall",
+    "TelephonyCallTool",
+    "TelephonyGetCallStatus",
+    "TelephonyGetCallStatusTool",
+    "TelephonyHangup",
+    "TelephonyHangupTool",
+    "TelephonyScope",
+    "TelephonySendDtmf",
+    "TelephonySendDtmfTool",
     "TimerCancel",
     "TimerCancelTool",
     "TimerList",
@@ -314,6 +326,11 @@
     "SelectedText",
     "Shell",
     "TaskStatus",
+    "TelephonyBlindTransfer",
+    "TelephonyCall",
+    "TelephonyGetCallStatus",
+    "TelephonyHangup",
+    "TelephonySendDtmf",
     "TimerCancel",
     "TimerList",
     "TimerStart",
@@ -418,6 +435,13 @@
   "roomkit_tools.roomkit.run_tests": [
     "RunTests"
   ],
+  "roomkit_tools.roomkit.telephony": [
+    "TelephonyBlindTransfer",
+    "TelephonyCall",
+    "TelephonyGetCallStatus",
+    "TelephonyHangup",
+    "TelephonySendDtmf"
+  ],
   "roomkit_tools.roomkit.web": [
     "WebFetch",
     "WebSearch"
@@ -437,6 +461,15 @@
     "OpenAISearch",
     "SearchBackend",
     "WebSearchTool"
+  ],
+  "roomkit_tools.telephony": [
+    "TelephonyBackend",
+    "TelephonyBlindTransferTool",
+    "TelephonyCallTool",
+    "TelephonyGetCallStatusTool",
+    "TelephonyHangupTool",
+    "TelephonyScope",
+    "TelephonySendDtmfTool"
   ],
   "roomkit_tools.web": [
     "WebFetchTool"

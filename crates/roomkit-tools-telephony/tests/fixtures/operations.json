@@ -1,0 +1,32 @@
+[
+  {
+    "name": "telephony_call",
+    "input": {"contact": "Marie", "goal": "Ask about Friday"},
+    "data": {"call_id": "line-1", "status": "accepted", "reply": null},
+    "text": "{\"call_id\":\"line-1\",\"status\":\"accepted\",\"reply\":null}"
+  },
+  {
+    "name": "telephony_get_call_status",
+    "input": {"call_id": "line-1"},
+    "data": {"call_id": "line-1", "status": "completed", "reply": "Vendredi à 15 h."},
+    "text": "{\"call_id\":\"line-1\",\"status\":\"completed\",\"reply\":\"Vendredi à 15 h.\"}"
+  },
+  {
+    "name": "telephony_hangup",
+    "input": {"call_id": "line-1"},
+    "data": {"call_id": "line-1", "status": "cancelled", "reply": null},
+    "text": "{\"call_id\":\"line-1\",\"status\":\"cancelled\",\"reply\":null}"
+  },
+  {
+    "name": "telephony_send_dtmf",
+    "input": {"call_id": "line-1", "digits": "00*#ABCD"},
+    "data": {"call_id": "line-1", "sent_count": 8},
+    "text": "Submitted 8 of 8 DTMF keys."
+  },
+  {
+    "name": "telephony_blind_transfer",
+    "input": {"call_id": "line-1", "phone_number": "+15145550123"},
+    "data": {"call_id": "line-1", "status": "transferring", "reply": null},
+    "text": "{\"call_id\":\"line-1\",\"status\":\"transferring\",\"reply\":null}"
+  }
+]

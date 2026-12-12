@@ -64,6 +64,7 @@ validation and do not replace deterministic tests.
 | `tests/fixtures/outline.json` | Source symbols, ranges, revisions, errors and bounds |
 | `crates/roomkit-tools-docs/tests/fixtures/documentation.json` | Documentation snapshots, search, provenance, pagination and complete Rust/Python envelopes |
 | `crates/roomkit-tools-plans/tests/fixtures/plans.json` | Plan CRUD envelopes, stable step IDs, revisions and list/delete state |
+| `crates/roomkit-tools-telephony/tests/fixtures/operations.json` | Phone operations, final replies, DTMF counts and pending transfers in Rust and Python |
 | `tests/fixtures/image.json` | Complete image payloads, metadata and refusals |
 | `tests/fixtures/roomkit_owner.json` | RoomKit owner keys, identical in the Rust adapter and in Python |
 | `tests/fixtures/roomkit_view_image.json` | `view_image` through RoomKit: the exact text and image parts and refusal words, identical in the Rust adapter and in Python |

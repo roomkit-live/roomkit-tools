@@ -151,6 +151,7 @@ roomkit_tools_pdf = ["roomkit_tools", "roomkit_tools.pdf"]
 roomkit_tools_docs = ["roomkit_tools", "roomkit_tools.docs"]
 roomkit_tools_plans = ["roomkit_tools", "roomkit_tools.plans"]
 roomkit_tools_agents = ["roomkit_tools", "roomkit_tools.agents"]
+roomkit_tools_telephony = ["roomkit_tools", "roomkit_tools.telephony"]
 roomkit_tools_roomkit = ["roomkit_tools.roomkit", "roomkit_tools"]
 
 # ---------------------------------------------------------------------------
@@ -256,6 +257,9 @@ covers = [
   "rust roomkit_tools_agents::AgentScope::validate (hidden)",
   "rust roomkit_tools_agents::decode (hidden)",
   "rust roomkit_tools_agents::render (hidden)",
+  "rust roomkit_tools_telephony::TelephonyContract (hidden)",
+  "rust roomkit_tools_telephony::TelephonyScope::validate (hidden)",
+  "rust roomkit_tools_telephony::decode (hidden)",
 ]
 
 [[hidden]]

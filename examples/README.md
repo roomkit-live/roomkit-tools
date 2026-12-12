@@ -77,6 +77,31 @@ multiline task as if it were one message. Use `--verbose` for full tool output.
 These are focused validation scenarios, not a general coding-agent benchmark.
 They can report an incomplete scenario when a live model skips a required step.
 
+## Telephony on loopback
+
+[`roomkit_sip_loopback.py`](roomkit_sip_loopback.py) exercises a delegated call
+between two local SIP endpoints. It checks two-way RTP, hangup and the report
+sent back to the requesting chat. Both models are scripted. No telephone
+service or microphone is used.
+
+[`telephony_controls.py`](telephony_controls.py) uses three local SIP endpoints.
+It checks DTMF reception at the peer, blind transfer to an answering or busy
+destination, status and hangup. Both examples use the
+[telephony tools](../guide/telephony.md) from the current checkout. Run from
+the repository root with Rust, uv and Python 3.12.
+
+```sh
+uv run --no-project --python 3.12 --refresh-package roomkit-tools --with . \
+  --with 'roomkit[sip]==0.122.0' --with 'aiortp==0.7.0' --with numpy \
+  python examples/roomkit_sip_loopback.py
+uv run --no-project --python 3.12 --refresh-package roomkit-tools --with . \
+  --with 'aiosipua[rtp]==0.7.1' --with 'aiortp==0.8.0' \
+  python examples/telephony_controls.py
+```
+
+See the [feasibility study (French)](../guide/outbound-calls.fr.md) for
+the proposed RoomKit Assistant integration.
+
 ## Web fetch and search
 
 ```sh

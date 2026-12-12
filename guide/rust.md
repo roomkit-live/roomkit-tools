@@ -68,6 +68,7 @@ Run `cargo doc --workspace --no-deps --open` for field-level API documentation.
 | `roomkit-tools-docs` | Documentation contracts, injected backend and optional `files` snapshot |
 | `roomkit-tools-plans` | Plan CRUD contracts, injected storage and bounded memory backend |
 | `roomkit-tools-agents` | Agent contracts and facades over an injected `AgentBackend` |
+| [`roomkit-tools-telephony`](telephony.md) | Phone tools over an injected `TelephonyBackend` |
 
 Search features `exa`, `ollama` and `openai` are off by default. Enable only the
 backends needed by the host. Agent facades own no scheduler: their backend owns
@@ -124,6 +125,7 @@ standalone owner, as Python's `owner=None`, apart from every named owner,
 | `pdf_read` | Implemented | Implemented with optional `pdf` feature |
 | Documentation | Implemented, file backend with `files` feature | Implemented with optional `docs` feature |
 | Plan CRUD | Implemented | Implemented with optional `plans` feature |
+| Outbound calls, DTMF and blind transfer | Contracts and injected backend interface | Five independent adapters with the `telephony` feature |
 | Agent tools | Contracts and injected backend interface | Native RoomKit execution backend not implemented |
 | `ask_user` | Contract and injected backend interface | `ask_user_handler(timeout)`, served by RoomKit's human input |
 

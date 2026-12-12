@@ -26,6 +26,7 @@ mod network;
 mod ocr;
 mod pdf;
 mod plans;
+mod telephony;
 
 pyo3::create_exception!(roomkit_tools, ToolError, PyException, "Base tool failure.");
 pyo3::create_exception!(
@@ -406,6 +407,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<network::PythonLocalNetwork>()?;
     module.add_class::<events::PythonSchedule>()?;
     module.add_class::<events::EventStream>()?;
+    module.add_class::<telephony::PythonTelephonyRequest>()?;
     module.add_class::<agents::PythonAgentContract>()?;
     module.add_class::<docs::PythonDocsContract>()?;
     module.add_class::<docs::PythonFileDocs>()?;

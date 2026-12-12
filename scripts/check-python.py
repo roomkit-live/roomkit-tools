@@ -71,6 +71,7 @@ CORE_TESTS = [
     ("test_read.py", None),
     ("test_ocr.py", None),
     ("test_pdf.py", None),
+    ("test_telephony.py", None),
     ("test_agents.py", None),
     ("test_plans.py", "ROOMKIT_PLAN_RESULTS"),
     ("test_shutdown.py", None),

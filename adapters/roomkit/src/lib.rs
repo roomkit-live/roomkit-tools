@@ -40,6 +40,13 @@ use roomkit_tools_desktop::{
 };
 #[cfg(feature = "network")]
 use roomkit_tools_network::{NetworkCheckTool, NetworkDevicesTool};
+#[cfg(feature = "telephony")]
+mod telephony;
+#[cfg(feature = "telephony")]
+pub use telephony::{
+    TelephonyBlindTransfer, TelephonyCall, TelephonyGetCallStatus, TelephonyHangup,
+    TelephonySendDtmf,
+};
 mod ask;
 mod bridge;
 #[cfg(feature = "plans")]

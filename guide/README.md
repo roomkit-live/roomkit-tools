@@ -29,6 +29,12 @@ distinguishes development builds from available previews.
 | [Documentation tools](documentation.md) | Configured catalogues, lexical search, source lines and immutable snapshots |
 | [Plans](plans.md) | Selectable CRUD, scoped storage, revisions and declared progress |
 | [Agent delegation](agents.md) | Static/dynamic profiles, messages, follow-ups, task state and delivery |
+| [Telephony](telephony.md) | Outbound calls, results, hangup, DTMF and blind transfer through a host backend |
+
+## Prototypes
+
+- [Outbound calls through a voice agent (French)](outbound-calls.fr.md) covers
+  the loopback SIP experiment and a proposed RoomKit Assistant integration.
 
 ## Maintainers
 

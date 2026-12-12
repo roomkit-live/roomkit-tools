@@ -265,6 +265,31 @@
    "input": "TaskStatusInput",
    "output": "TaskList"
   },
+  "telephony_blind_transfer": {
+   "class": "roomkit_tools.TelephonyBlindTransferTool",
+   "input": "TelephonyBlindTransferInput",
+   "output": "CallInfo"
+  },
+  "telephony_call": {
+   "class": "roomkit_tools.TelephonyCallTool",
+   "input": "TelephonyCallInput",
+   "output": "CallInfo"
+  },
+  "telephony_get_call_status": {
+   "class": "roomkit_tools.TelephonyGetCallStatusTool",
+   "input": "TelephonyGetCallStatusInput",
+   "output": "CallInfo"
+  },
+  "telephony_hangup": {
+   "class": "roomkit_tools.TelephonyHangupTool",
+   "input": "TelephonyHangupInput",
+   "output": "CallInfo"
+  },
+  "telephony_send_dtmf": {
+   "class": "roomkit_tools.TelephonySendDtmfTool",
+   "input": "TelephonySendDtmfInput",
+   "output": "DtmfReceipt"
+  },
   "timer_cancel": {
    "class": "roomkit_tools.TimerCancelTool",
    "input": "TimerCancelInput",
@@ -398,6 +423,33 @@
    "fields": [
     "level",
     "muted"
+   ]
+  },
+  "CallInfo": {
+   "fields": [
+    "call_id",
+    "reply",
+    "status"
+   ]
+  },
+  "CallState": {
+   "values": [
+    "accepted",
+    "dialing",
+    "ringing",
+    "answered",
+    "transferring",
+    "transfer_failed",
+    "transferred",
+    "ending",
+    "completed",
+    "busy",
+    "no_answer",
+    "no_reply",
+    "rejected",
+    "cancelled",
+    "failed",
+    "unknown"
    ]
   },
   "CameraCaptureInput": {
@@ -778,6 +830,12 @@
     "omitted_bytes",
     "text",
     "truncated"
+   ]
+  },
+  "DtmfReceipt": {
+   "fields": [
+    "call_id",
+    "sent_count"
    ]
   },
   "EditInput": {
@@ -1655,6 +1713,36 @@
   "TaskStatusInput": {
    "fields": [
     "task_id"
+   ]
+  },
+  "TelephonyBlindTransferInput": {
+   "fields": [
+    "call_id",
+    "contact",
+    "phone_number"
+   ]
+  },
+  "TelephonyCallInput": {
+   "fields": [
+    "contact",
+    "goal",
+    "phone_number"
+   ]
+  },
+  "TelephonyGetCallStatusInput": {
+   "fields": [
+    "call_id"
+   ]
+  },
+  "TelephonyHangupInput": {
+   "fields": [
+    "call_id"
+   ]
+  },
+  "TelephonySendDtmfInput": {
+   "fields": [
+    "call_id",
+    "digits"
    ]
   },
   "TimerCancelInput": {

@@ -14,7 +14,8 @@ Most tools have a short RoomKit class (`Read`, `Grep`, `ViewImage`) and a
 standalone tool (`ReadTool`, `GrepTool`, `ViewImageTool`). The RoomKit class
 takes the built tool, as the Rust adapter does: `Read(tool)`.
 Process tools share a `ProcessSession`; output tools share an `OutputStore`.
-Agent tools use an injected backend and are described in [their own guide](agents.md).
+[Agent delegation](agents.md) and [telephony](telephony.md) use backends
+supplied by the host.
 
 ## Minimal standalone call
 

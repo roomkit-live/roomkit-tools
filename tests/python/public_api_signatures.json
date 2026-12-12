@@ -760,6 +760,66 @@
     "call": ["async def", "arguments", "*", "scope"],
     "definition": ["classmethod"]
   },
+  "roomkit_tools.TelephonyBackend": {
+    "blind_transfer": ["async def", "scope", "*", "call_id", "contact", "phone_number"],
+    "dial": ["async def", "scope", "*", "contact", "phone_number", "goal"],
+    "get_call_status": ["async def", "scope", "*", "call_id"],
+    "hangup": ["async def", "scope", "*", "call_id"],
+    "send_dtmf": ["async def", "scope", "*", "call_id", "digits"]
+  },
+  "roomkit_tools.TelephonyBlindTransfer": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
+  "roomkit_tools.TelephonyBlindTransferTool": {
+    "__init__": ["def", "backend"],
+    "call": ["async def", "arguments", "*", "scope"],
+    "definition": ["classmethod"]
+  },
+  "roomkit_tools.TelephonyCall": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
+  "roomkit_tools.TelephonyCallTool": {
+    "__init__": ["def", "backend"],
+    "call": ["async def", "arguments", "*", "scope"],
+    "definition": ["classmethod"]
+  },
+  "roomkit_tools.TelephonyGetCallStatus": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
+  "roomkit_tools.TelephonyGetCallStatusTool": {
+    "__init__": ["def", "backend"],
+    "call": ["async def", "arguments", "*", "scope"],
+    "definition": ["classmethod"]
+  },
+  "roomkit_tools.TelephonyHangup": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
+  "roomkit_tools.TelephonyHangupTool": {
+    "__init__": ["def", "backend"],
+    "call": ["async def", "arguments", "*", "scope"],
+    "definition": ["classmethod"]
+  },
+  "roomkit_tools.TelephonyScope": {
+    "__init__": ["def", "room_id", "caller_id", "request_id"]
+  },
+  "roomkit_tools.TelephonySendDtmf": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
+  "roomkit_tools.TelephonySendDtmfTool": {
+    "__init__": ["def", "backend"],
+    "call": ["async def", "arguments", "*", "scope"],
+    "definition": ["classmethod"]
+  },
   "roomkit_tools.TimerCancel": {
     "__init__": ["def", "tool"],
     "definition": ["property"],

@@ -74,6 +74,7 @@ their own, without RoomKit or a model.
 | Memory | `memory` | [Markdown store and custom backends](crates/roomkit-tools-memory/README.md) |
 | Planning | `plan_create`, `plan_read`, `plan_list`, `plan_update`, `plan_delete` | [Plans](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/plans.md) |
 | Delegation | `delegate_task`, `task_status`, `cancel_task`, `agent_followup`, `agent_send` | [Agents](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/agents.md) |
+| Telephony | `telephony_call`, `telephony_get_call_status`, `telephony_hangup`, `telephony_send_dtmf`, `telephony_blind_transfer` | [Telephony](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/telephony.md) |
 | Questions to the person | `ask_user` | [Agents](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/agents.md#asking-the-person) |
 
 Hosts can also subscribe to [file, desktop, network and schedule events](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/event-sources.md).

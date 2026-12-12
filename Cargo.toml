@@ -18,6 +18,7 @@ roomkit-tools-schedule = { version = "0.4.0", path = "crates/roomkit-tools-sched
 rmcp = { version = "3.12", default-features = false }
 roomkit-tools-docs = { version = "0.4.0", path = "crates/roomkit-tools-docs", default-features = false }
 roomkit-tools-plans = { version = "0.4.0", path = "crates/roomkit-tools-plans" }
+roomkit-tools-telephony = { version = "0.4.0", path = "crates/roomkit-tools-telephony" }
 roomkit-tools-agents = { version = "0.4.0", path = "crates/roomkit-tools-agents" }
 roomkit-tools-core = { version = "0.4.0", path = "crates/roomkit-tools-core" }
 roomkit-tools-code = { version = "0.4.0", path = "crates/roomkit-tools-code" }

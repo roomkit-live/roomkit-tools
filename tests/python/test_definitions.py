@@ -66,6 +66,13 @@ from roomkit_tools.plans import (
     PlanUpdateTool,
 )
 from roomkit_tools.search import WebSearchTool
+from roomkit_tools.telephony import (
+    TelephonyBlindTransferTool,
+    TelephonyCallTool,
+    TelephonyGetCallStatusTool,
+    TelephonyHangupTool,
+    TelephonySendDtmfTool,
+)
 from roomkit_tools.web import WebFetchTool
 
 NUMBER_WIDTHS = {
@@ -137,6 +144,11 @@ def definitions() -> list[dict]:
         SelectedTextTool,
         ShellTool,
         TaskStatusTool,
+        TelephonyBlindTransferTool,
+        TelephonyCallTool,
+        TelephonyGetCallStatusTool,
+        TelephonyHangupTool,
+        TelephonySendDtmfTool,
         TimerCancelTool,
         TimerListTool,
         TimerStartTool,

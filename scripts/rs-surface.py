@@ -65,6 +65,7 @@ CRATES = (
     "roomkit_tools_docs",
     "roomkit_tools_plans",
     "roomkit_tools_agents",
+    "roomkit_tools_telephony",
 )
 
 # Workspace crates with no public item: every item is `#[doc(hidden)]`,
