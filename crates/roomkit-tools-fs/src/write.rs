@@ -112,7 +112,7 @@ impl WriteTool {
     /// Calculate the proposed replacement without creating any files or parents.
     ///
     /// # Errors
-    /// Rejects invalid writes or a source outside the comparison bounds.
+    /// Rejects invalid writes and reports I/O errors or cancellation.
     pub async fn preview(
         &self,
         input: WriteInput,

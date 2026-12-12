@@ -9,7 +9,8 @@ use tokio_util::sync::CancellationToken;
 pub struct MutationPreview {
     /// Revision of the original file, or none for a new file.
     pub expected_revision: Option<String>,
-    /// Bounded unified diff for review, empty when there are no differences.
+    /// Bounded unified diff or an omission notice for large inputs. Empty
+    /// when the comparison ran and there are no differences.
     pub text: String,
     /// Whether some of the changes did not fit in the diff.
     pub clipped: bool,
@@ -27,17 +28,26 @@ pub(crate) fn render(
         old: if before.is_some() { path } else { "/dev/null" },
         new: path,
     };
-    let diff = diff::preview(
+    // The mutation already passed its own limits. Comparison limits alone
+    // must not make a valid edit of a large source file impossible to review.
+    let (text, clipped) = match diff::preview(
         original,
         after,
         &labels,
         limits,
         limits.max_output_bytes,
         cancel,
-    )?;
+    ) {
+        Ok(diff) => (diff.text, diff.clipped),
+        Err(ToolError::LimitExceeded(_)) => (
+            "File exceeds the comparison limit. Review the exact arguments.".into(),
+            true,
+        ),
+        Err(error) => return Err(error),
+    };
     Ok(MutationPreview {
         expected_revision: before.map(|s| revision::of(&s.bytes)),
-        text: diff.text,
-        clipped: diff.clipped,
+        text,
+        clipped,
     })
 }

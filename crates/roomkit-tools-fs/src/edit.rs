@@ -121,7 +121,7 @@ impl EditTool {
     /// Calculate the proposed changes without committing them.
     ///
     /// # Errors
-    /// Rejects invalid edits or a source outside the comparison bounds.
+    /// Rejects invalid edits and reports I/O errors or cancellation.
     pub async fn preview(
         &self,
         input: EditInput,

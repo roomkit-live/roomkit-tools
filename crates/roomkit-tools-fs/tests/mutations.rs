@@ -648,3 +648,21 @@ async fn preview_uses_real_edit_rules_and_pins_the_source_without_writing() {
     assert!(review.text.contains("+new") && review.expected_revision.is_none());
     assert!(!root.path().join("new").exists());
 }
+
+#[tokio::test]
+async fn a_large_source_keeps_the_revision_when_a_comparison_would_exceed_its_line_limit() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("long");
+    let original = format!("{}end", "line\n".repeat(20_000));
+    std::fs::write(&file, &original).unwrap();
+    let edit = EditTool::new(root.path()).await.unwrap();
+    let cancel = CancellationToken::new();
+    let mut input = EditInput::new("long", "end", "done");
+    let review = edit.preview(input.clone(), &cancel).await.unwrap();
+    assert!(review.clipped && review.text.contains("comparison limit"));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), original);
+    assert!(review.expected_revision.is_some());
+    input.expected_revision = review.expected_revision;
+    std::fs::write(&file, "different end").unwrap();
+    assert!(edit.edit(input, &cancel).await.is_err());
+}
