@@ -118,6 +118,24 @@ impl EditTool {
         )
     }
 
+    /// Calculate the proposed changes without committing them.
+    ///
+    /// # Errors
+    /// Rejects invalid edits or a source outside the comparison bounds.
+    pub async fn preview(
+        &self,
+        input: EditInput,
+        cancel: &CancellationToken,
+    ) -> Result<crate::MutationPreview, ToolError> {
+        let maximum = self.limits.max_file_bytes;
+        self.workspace
+            .run(cancel, move |root, cancel| {
+                let job = prepare(root, &input, maximum, cancel)?;
+                crate::preview::render(&job.relative, Some(&job.before), &job.after, cancel)
+            })
+            .await
+    }
+
     /// Prepare and commit an exact edit, checking cancellation before commit.
     ///
     /// In a file whose line endings are all CRLF, LF endings in the texts
@@ -145,13 +163,20 @@ impl EditTool {
     }
 }
 
-/// Check, match and commit one edit under the workspace lock; blocking.
-fn apply(
+struct Prepared {
+    path: std::path::PathBuf,
+    relative: String,
+    before: mutation::Snapshot,
+    after: String,
+    replacements: usize,
+}
+
+fn prepare(
     root: &Root,
     input: &EditInput,
     maximum: usize,
     cancel: &CancellationToken,
-) -> Result<Output<EditResult>, ToolError> {
+) -> Result<Prepared, ToolError> {
     check_arguments(input, maximum)?;
     let path = mutation::destination(root, &input.path)?;
     let relative = root.relative(&path)?;
@@ -162,24 +187,43 @@ fn apply(
     let old_text = line_endings::in_file_endings(crlf, &input.old_text);
     let new_text = line_endings::in_file_endings(crlf, &input.new_text);
     let count = occurrences(source, &old_text, input.replace_all)?;
-    let size = edited_size(source.len(), old_text.len(), new_text.len(), count, maximum)?;
+    edited_size(source.len(), old_text.len(), new_text.len(), count, maximum)?;
     mutation::check_cancel(cancel)?;
-    let changed = old_text != new_text;
-    let revision = if changed {
-        let after = source.replace(old_text.as_ref(), &new_text);
-        let revision = revision::of(after.as_bytes());
+    let after = source.replace(old_text.as_ref(), &new_text);
+    Ok(Prepared {
+        path,
+        relative,
+        before,
+        after,
+        replacements: count,
+    })
+}
+
+/// Check, match and commit one edit under the workspace lock; blocking.
+fn apply(
+    root: &Root,
+    input: &EditInput,
+    maximum: usize,
+    cancel: &CancellationToken,
+) -> Result<Output<EditResult>, ToolError> {
+    let Prepared {
+        path,
+        relative,
+        before,
+        after,
+        replacements,
+    } = prepare(root, input, maximum, cancel)?;
+    let changed = before.bytes != after.as_bytes();
+    if changed {
         mutation::commit(&path, Some(&before), after.as_bytes(), maximum, cancel)?;
-        revision
-    } else {
-        revision::of(&before.bytes)
-    };
+    }
     Ok(render(EditResult {
         path: relative,
-        replacements: count,
+        replacements,
         changed,
         bytes_before: before.bytes.len(),
-        bytes_after: size,
-        revision,
+        bytes_after: after.len(),
+        revision: revision::of(after.as_bytes()),
     }))
 }
 

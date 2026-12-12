@@ -597,3 +597,27 @@ async fn moves_sharing_a_workspace_serialize() {
     invalid(if a.is_ok() { &b } else { &a }, "the second move");
     assert_eq!(names(&base.join("Documents")).len(), 1);
 }
+
+#[tokio::test]
+async fn a_readable_source_is_never_a_writable_destination()
+-> Result<(), Box<dyn std::error::Error>> {
+    let (_root, base) = downloads();
+    let writable = Workspace::new(base.join("Documents")).await?;
+    let extra = base.join("Downloads");
+    let readable = writable.scoped(&[(extra.clone(), extra.clone())], &[]);
+    let copy = CopyTool::from_workspace(writable).with_source_workspace(&readable);
+    let cancel = CancellationToken::new();
+    copy.copy(
+        CopyInput::new(extra.join("report.pdf").display().to_string(), "here"),
+        &cancel,
+    )
+    .await?;
+    assert_eq!(
+        std::fs::read_to_string(base.join("Documents/here"))?,
+        "%PDF-1.7 report"
+    );
+    let bad = CopyInput::new("here", extra.join("new").display().to_string());
+    assert!(copy.copy(bad, &cancel).await.is_err());
+    assert!(!extra.join("new").exists());
+    Ok(())
+}

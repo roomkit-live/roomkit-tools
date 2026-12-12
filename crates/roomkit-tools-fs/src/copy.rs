@@ -74,6 +74,7 @@ pub struct CopyResult {
 #[derive(Clone, Debug)]
 pub struct CopyTool {
     workspace: Workspace,
+    source: Root,
     limits: CopyLimits,
 }
 
@@ -89,9 +90,18 @@ impl CopyTool {
     /// Share serialization with other tools using clones of this workspace.
     pub fn from_workspace(workspace: Workspace) -> Self {
         Self {
+            source: workspace.root().clone(),
             workspace,
             limits: CopyLimits::default(),
         }
+    }
+
+    /// Resolve and traverse the source in a separate read scope. Destinations
+    /// always use the original workspace, which also owns the mutation lock.
+    #[must_use]
+    pub fn with_source_workspace(mut self, readable: &Workspace) -> Self {
+        self.source = readable.root().clone();
+        self
     }
 
     /// Set the positive host-owned bounds.
@@ -130,9 +140,10 @@ impl CopyTool {
         cancel: &CancellationToken,
     ) -> Result<Output<CopyResult>, ToolError> {
         let bounds = Bounds::new(self.limits.max_entries, self.limits.max_total_bytes)?;
+        let source = self.source.clone();
         self.workspace
             .run(cancel, move |root, cancel| {
-                apply(root, &input, bounds, cancel)
+                apply(root, &source, &input, bounds, cancel)
             })
             .await
     }
@@ -141,24 +152,25 @@ impl CopyTool {
 /// Check and copy one entry under the workspace lock; blocking.
 fn apply(
     root: &Root,
+    source: &Root,
     input: &CopyInput,
     bounds: Bounds,
     cancel: &CancellationToken,
 ) -> Result<Output<CopyResult>, ToolError> {
-    let entry = entries::existing(root, &input.source, COPIED)?;
+    let entry = entries::existing(source, &input.source, COPIED)?;
     let target = entries::new_path(root, &input.destination)?;
     if entries::occupied(&target.path)? {
         return Err(entries::refuse_occupied(&target.relative));
     }
     entries::refuse_inside(&entry, &target.path, COPIED)?;
-    entries::survey(root, &entry, bounds, cancel)?;
+    entries::survey(source, &entry, bounds, cancel)?;
     mutation::check_cancel(cancel)?;
     let created_directories = mutation::create_parents(root, &target.parents, cancel)?;
     let parent = target
         .path
         .parent()
         .ok_or_else(|| ToolError::InvalidInput("destination must have a parent".into()))?;
-    let copied = entries::stage_copy(root, &entry, parent, bounds, cancel)?;
+    let copied = entries::stage_copy(source, &entry, parent, bounds, cancel)?;
     entries::commit_copy(copied.staged, &target.path, &target.relative)?;
     Ok(render(CopyResult {
         source: entry.relative,
