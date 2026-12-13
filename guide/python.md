@@ -80,7 +80,9 @@ editors and shell commands are not coordinated by the workspace.
 Errors inherit from `ToolError`: `InvalidInputError`, `AccessRefusedError`,
 `LimitExceededError`, `UnsupportedResourceError`, `ToolIOError` and
 `ForkedProcessError` (see [processes that fork](#processes-that-fork)). I/O messages
-omit OS diagnostics and host paths. Cancellation remains `asyncio.CancelledError`.
+omit OS diagnostics and host paths. For local diagnostics, `ToolIOError.errno`
+holds the numeric OS error code when available and `None` otherwise.
+Cancellation remains `asyncio.CancelledError`.
 Async construction keeps root resolution off the Python event loop. Each native
 tool call has its own cancellation scope; native wrappers can be reused across
 event loops. A result that arrives after its event loop was closed is discarded

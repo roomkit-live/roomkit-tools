@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import errno
 import hashlib
 import importlib.resources
 import importlib.util
@@ -172,6 +173,9 @@ class ReadTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ToolIOError) as caught:
             await self.tool.read("source.txt/private-child.txt")
         self.assertEqual(str(caught.exception), "Unable to resolve the path")
+        if os.name == "posix":
+            self.assertEqual(caught.exception.errno, errno.ENOTDIR)
+        self.assertIsNone(ToolIOError("no native error").errno)
         with self.assertRaises(InvalidInputError):
             await ReadTool.create(self.source)
         with self.assertRaises(ToolIOError):

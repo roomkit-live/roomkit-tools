@@ -77,7 +77,15 @@ fn tool_error(error: &roomkit_tools_core::ToolError) -> PyErr {
             UnsupportedResourceError::new_err(message)
         }
         roomkit_tools_core::ToolError::Cancelled => CancelledError::new_err(message),
-        roomkit_tools_core::ToolError::Io { .. } => ToolIOError::new_err(message),
+        roomkit_tools_core::ToolError::Io { source, .. } => {
+            // Hosts can distinguish a denied operation from an unreachable
+            // network without putting OS text or paths into model-facing errors.
+            let exception = ToolIOError::new_err(message);
+            if let Some(code) = source.raw_os_error() {
+                let _ = Python::try_attach(|py| exception.value(py).setattr("errno", code));
+            }
+            exception
+        }
         _ => ToolError::new_err(message),
     }
 }
@@ -457,7 +465,9 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
         "UnsupportedResourceError",
         py.get_type::<UnsupportedResourceError>(),
     )?;
-    module.add("ToolIOError", py.get_type::<ToolIOError>())?;
+    let io_error = py.get_type::<ToolIOError>();
+    io_error.setattr("errno", py.None())?;
+    module.add("ToolIOError", io_error)?;
     module.add("ForkedProcessError", py.get_type::<ForkedProcessError>())?;
     Ok(())
 }

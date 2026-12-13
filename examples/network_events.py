@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import errno
 import json
 
 from roomkit_tools import NetworkEventSource, ToolError
@@ -39,7 +40,9 @@ def main() -> None:
     except KeyboardInterrupt:
         pass
     except ToolError as error:
-        parser.exit(1, f"{error}\n")
+        code = getattr(error, "errno", None)
+        detail = f" ({errno.errorcode.get(code, 'unknown')}, errno={code})" if code else ""
+        parser.exit(1, f"{error}{detail}\n")
 
 
 if __name__ == "__main__":
