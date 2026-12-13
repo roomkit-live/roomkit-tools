@@ -225,6 +225,14 @@ covers = [
   "python roomkit_tools.roomkit_agents.RoomKitAgentBackend (unmatched)",
 ]
 
+[[missing]]
+approved = 2026-12-13
+decision = "Outbound calls V1, 2026-12-13: integrate the shared tools with RoomKit Python first"
+reason = "RoomKit Python owns the voice and SIP sessions. Both languages expose the same five tools and backend contract."
+covers = [
+  "python roomkit_tools.roomkit_telephony.RoomKitTelephonyBackend (unmatched)",
+]
+
 # ---------------------------------------------------------------------------
 # HIDDEN: the public items #[doc(hidden)] hides from the documentation, which
 # rustdoc shows on no page; each is listed with its decision. An item only

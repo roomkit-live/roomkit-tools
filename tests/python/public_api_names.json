@@ -453,6 +453,9 @@
     "AgentRequest",
     "RoomKitAgentBackend"
   ],
+  "roomkit_tools.roomkit_telephony": [
+    "RoomKitTelephonyBackend"
+  ],
   "roomkit_tools.schedule": [
     "Schedule",
     "ScheduleEventSource"

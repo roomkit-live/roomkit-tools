@@ -962,6 +962,15 @@
   "roomkit_tools.roomkit_owner": {
     "__call__": ["def", "room_id", "channel_id"]
   },
+  "roomkit_tools.roomkit_telephony.RoomKitTelephonyBackend": {
+    "__init__": ["def", "*", "room_id", "create_line", "authorize", "create_voice_agent", "on_result", "ring_timeout=30", "max_duration=300", "transfers=False"],
+    "blind_transfer": ["async def", "scope", "*", "call_id", "contact", "phone_number"],
+    "close": ["async def"],
+    "dial": ["async def", "scope", "*", "contact", "phone_number", "goal"],
+    "get_call_status": ["async def", "scope", "*", "call_id"],
+    "hangup": ["async def", "scope", "*", "call_id"],
+    "send_dtmf": ["async def", "scope", "*", "call_id", "digits"]
+  },
   "roomkit_tools.search.ExaSearch": {
     "__bases__": ["bases", "roomkit_tools.search.SearchBackend"],
     "__init__": ["def", "*", "api_key=None", "endpoint=None", "allowed_origins=None", "private_origins=None", "max_response_bytes=524288"],

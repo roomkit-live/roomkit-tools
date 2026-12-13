@@ -34,7 +34,7 @@ distinguishes development builds from available previews.
 ## Prototypes
 
 - [Outbound calls through a voice agent (French)](outbound-calls.fr.md) covers
-  the loopback SIP experiment and a proposed RoomKit Assistant integration.
+  loopback SIP tests and setup for the local RoomKit Assistant integration.
 
 ## Maintainers
 

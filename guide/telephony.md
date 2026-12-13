@@ -71,6 +71,45 @@ In Rust, share an `Arc<dyn TelephonyBackend>` and use the corresponding
 Enable the `telephony` feature of `roomkit-tools-roomkit` for adapters such as
 `TelephonyCall::new(TelephonyCallTool::new(backend))`.
 
+## Use RoomKit SIP in Python
+
+Import `RoomKitTelephonyBackend` from `roomkit_tools.roomkit_telephony`.
+Pass it to the same five tools. The host provides four callbacks.
+See the [running example](../examples/telephony_controls.py).
+
+```python
+from roomkit_tools.roomkit_telephony import RoomKitTelephonyBackend
+
+async with RoomKitTelephonyBackend(
+    room_id=room_id,
+    authorize=authorize,
+    create_line=create_line,
+    create_voice_agent=create_voice_agent,
+    on_result=on_result,
+    transfers=True,
+) as backend:
+    call = TelephonyCallTool(backend)
+    # Keep the backend open for the entire originating conversation.
+```
+
+- `await authorize(scope, action, contact, phone_number, goal)` returns the approved
+  SIP URI or raises `AccessRefusedError`. Actions are `dial` and `transfer`.
+- `await create_line()` returns a fresh `SIPVoiceBackend` and a dictionary of
+  `dial` options such as `proxy_addr`, `from_uri` and `auth`. The backend
+  rejects incoming invitations and closes the line after each call.
+- `create_voice_agent(scope, call_id, goal, line)` is an async context manager.
+  Prepare the providers on entry, before the INVITE. Yield an async function
+  accepting the answered `VoiceSession` and returning a short reply or `None`.
+  Release providers on exit. Give the agent its own room and scoped controls.
+- `await on_result(scope, info)` delivers the final call state to the owner.
+  A failed delivery leaves the state readable in the original session.
+
+The backend permits one concurrent call and retains up to 64 calls and 1024
+operation identifiers per session. Defaults are 30 seconds to answer and
+300 seconds of conversation. Closing the backend cancels work and clears its
+registry. Transfers are opt-in and require a RoomKit SIP backend with
+`blind_transfer`. The full example currently uses the local RoomKit checkout.
+
 ## Implement the backend
 
 - Authorize every operation against the trusted room and caller. Treat
@@ -118,8 +157,7 @@ final result cannot be established. Attended transfer is outside this API.
 
 The [two SIP examples](../examples/README.md#telephony-on-loopback) use
 loopback sockets and a locally built package. One exercises a delegated
-RoomKit call and report delivery. The other uses `aiosipua` and `aiortp`
-directly for RTP keys and SIP REFER. It verifies reception of `00*#` at the
-peer, including the repeated key, and checks successful and busy transfers.
-These are limited example backends. See the
-[French design note](outbound-calls.fr.md) for a possible Assistant integration.
+RoomKit call and report delivery. The other runs the shared Python backend
+against two SIP peers, verifies receipt of `00*#` including the repeated key
+and checks successful and busy transfers. The [French guide](outbound-calls.fr.md)
+also covers the Assistant setup and its local integration tests.

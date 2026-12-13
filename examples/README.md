@@ -88,19 +88,20 @@ service or microphone is used.
 It checks DTMF reception at the peer, blind transfer to an answering or busy
 destination, status and hangup. Both examples use the
 [telephony tools](../guide/telephony.md) from the current checkout. Run from
-the repository root with Rust, uv and Python 3.12.
+the repository root with Rust, uv and Python 3.12. The second command needs
+a sibling `../roomkit` checkout with `SIPVoiceBackend.blind_transfer`.
 
 ```sh
 uv run --no-project --python 3.12 --refresh-package roomkit-tools --with . \
   --with 'roomkit[sip]==0.122.0' --with 'aiortp==0.7.0' --with numpy \
   python examples/roomkit_sip_loopback.py
 uv run --no-project --python 3.12 --refresh-package roomkit-tools --with . \
-  --with 'aiosipua[rtp]==0.7.1' --with 'aiortp==0.8.0' \
-  python examples/telephony_controls.py
+  --with-editable '../roomkit[sip]' --with 'aiosipua[rtp]==0.7.1' \
+  --with 'aiortp==0.8.0' --with numpy python examples/telephony_controls.py
 ```
 
 See the [feasibility study (French)](../guide/outbound-calls.fr.md) for
-the proposed RoomKit Assistant integration.
+the local RoomKit Assistant integration.
 
 ## Web fetch and search
 

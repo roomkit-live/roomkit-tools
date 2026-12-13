@@ -12,6 +12,8 @@ User-visible changes by release.
 - Add five [telephony tools](guide/telephony.md) for Rust and Python with
   RoomKit adapters. Hosts can delegate a call, read its outcome, hang up,
   send DTMF keys and request a blind transfer through their own backend.
+  The optional Python `RoomKitTelephonyBackend` manages SIP calls using
+  the host's line, approvals, voice agent and result delivery.
 
 - Rust and Python hosts can preview a `Schedule` and subscribe to
   `ScheduleEventSource` for one-time, interval and time zone aware
