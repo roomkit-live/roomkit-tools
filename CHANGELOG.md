@@ -4,6 +4,11 @@ User-visible changes by release.
 
 ## Unreleased
 
+- Rust and Python hosts can [preview edits and writes](guide/filesystem.md#creating-and-editing-files)
+  and use the reviewed revision to reject intervening changes. A separate
+  [source workspace for copies](guide/filesystem.md#moving-copying-making-directories-and-the-trash)
+  lets hosts grant read access without expanding write permissions.
+
 - Add five [telephony tools](guide/telephony.md) for Rust and Python with
   RoomKit adapters. Hosts can delegate a call, read its outcome, hang up,
   send DTMF keys and request a blind transfer through their own backend.

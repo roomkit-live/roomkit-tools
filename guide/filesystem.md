@@ -187,6 +187,24 @@ updated = await edit.edit(
 )
 ```
 
+To review a proposed change before applying it, call `edit.preview(...)` or
+`write.preview(...)` with the same arguments as the mutation. Each returns a
+`MutationPreview` and leaves files and parent directories untouched.
+
+```python
+change = ("notes.txt", "ready", "approved")
+review = await edit.preview(*change)
+print(review.text)
+# After approval of the same change, pass the reviewed revision back.
+await edit.edit(*change, expected_revision=review.expected_revision)
+```
+
+`text` is a unified diff, empty for identical contents. When `clipped` is true,
+the diff is incomplete or replaced by a notice. Review the full arguments
+before approval. The original revision is available even for a clipped diff.
+For a new file, `expected_revision` is `None`. Keep `overwrite=False` when
+applying the write so a file created during review is protected.
+
 `write(path, content, overwrite=False, expected_revision=None)` writes complete
 UTF-8 content. Replacing an existing file requires `overwrite=True`, including
 when a matching revision is supplied. `edit(path, old_text, new_text,
@@ -276,6 +294,23 @@ the workspace, a directory holding a root or an excluded directory (it would
 carry it along), a symbolic link as the source (name what it points to), and a
 directory into itself or one of its descendants. On a filesystem that ignores
 case, a move whose destination differs from the source only in case renames it.
+
+By default `CopyTool` uses the same workspace for both paths. A host can
+grant read access to another directory for copies into the project.
+
+```python
+from roomkit_tools import CopyTool, Workspace
+
+project = Workspace("./workspace")
+downloads = Workspace("./Downloads")
+copy = await CopyTool.create(project, source_workspace=downloads)
+await copy.copy("report.pdf", "Documents/report.pdf")
+```
+
+Here `source` resolves under `./Downloads`, and `destination` resolves under
+`./workspace`. The project keeps its mutation lock and write permissions.
+To read from both roots, pass a workspace extended with `scoped()` as
+`source_workspace`. Only the host sets this option when building the tool.
 
 Within one filesystem, a move is a rename, atomic. On Linux and Apple systems,
 where the filesystem supports it, the rename itself refuses a destination

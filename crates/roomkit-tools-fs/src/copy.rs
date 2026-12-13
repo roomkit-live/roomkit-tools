@@ -99,8 +99,8 @@ impl CopyTool {
     /// Resolve and traverse the source in a separate read scope. Destinations
     /// always use the original workspace, which also owns the mutation lock.
     #[must_use]
-    pub fn with_source_workspace(mut self, readable: &Workspace) -> Self {
-        self.source = readable.root().clone();
+    pub fn with_source_workspace(mut self, source_workspace: &Workspace) -> Self {
+        self.source = source_workspace.root().clone();
         self
     }
 

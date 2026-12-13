@@ -82,7 +82,9 @@ impl PythonWorkspace {
 
 // `configure` applies the host options to the tool built on the workspace.
 macro_rules! mutation_binding {
-    ($binding:ident, $name:literal, $tool:ty, $options:ty, $input:ty, $operation:ident, $configure:expr) => {
+    ($binding:ident, $name:literal, $tool:ty, $options:ty, $input:ty, $operation:ident, $configure:expr
+        $(, review = $preview:ident)? $(, source = $source:ident)?
+    ) => {
         #[pyclass(name = $name, frozen, module = "roomkit_tools._native")]
         #[derive(Clone, Debug)]
         pub(super) struct $binding {
@@ -92,13 +94,16 @@ macro_rules! mutation_binding {
         #[pymethods]
         impl $binding {
             #[staticmethod]
+            #[pyo3(signature = (workspace, options_json, cancellation $(, $source = None)?))]
             fn create<'py>(
                 py: Python<'py>,
                 workspace: &PythonWorkspace,
                 options_json: String,
                 cancellation: &Cancellation,
+                $($source: Option<&PythonWorkspace>,)?
             ) -> PyResult<Bound<'py, PyAny>> {
                 let workspace = workspace.clone();
+                $(let $source = $source.cloned();)?
                 let token = cancellation.token.clone();
                 let guard = token.clone().drop_guard();
                 crate::runtime::future_into_py(py, async move {
@@ -118,6 +123,14 @@ macro_rules! mutation_binding {
                     ) -> Result<$tool, roomkit_tools_core::ToolError> = $configure;
                     let tool = configure(<$tool>::from_workspace(workspace), options)
                         .map_err(|error| tool_error(&error))?;
+                    $(
+                        let tool = if let Some(source) = $source {
+                            let readable = source.resolve().await.map_err(|error| tool_error(&error))?;
+                            tool.with_source_workspace(&readable)
+                        } else {
+                            tool
+                        };
+                    )?
                     if token.is_cancelled() {
                         return Err(tool_error(&roomkit_tools_core::ToolError::Cancelled));
                     }
@@ -154,6 +167,28 @@ macro_rules! mutation_binding {
                         .map_err(|_| ToolError::new_err("Unable to serialize the tool result"))
                 })
             }
+
+            $(
+                fn $preview<'py>(
+                    &self,
+                    py: Python<'py>,
+                    arguments_json: String,
+                    cancellation: &Cancellation,
+                ) -> PyResult<Bound<'py, PyAny>> {
+                    let tool = self.tool.clone();
+                    let token = cancellation.token.clone();
+                    let guard = token.clone().drop_guard();
+                    crate::runtime::future_into_py(py, async move {
+                        let _guard = guard;
+                        let input: $input = serde_json::from_str(&arguments_json)
+                            .map_err(|error| InvalidInputError::new_err(error.to_string()))?;
+                        let result = tool.$preview(input, &token)
+                            .await
+                            .map_err(|error| tool_error(&error))?;
+                        Ok((result.expected_revision, result.text, result.clipped))
+                    })
+                }
+            )?
         }
     };
 }
@@ -165,7 +200,8 @@ mutation_binding!(
     WriteOptions,
     WriteInput,
     write,
-    |tool, options| tool.with_limits(options.limits())
+    |tool, options| tool.with_limits(options.limits()),
+    review = preview
 );
 mutation_binding!(
     PythonEditTool,
@@ -174,7 +210,8 @@ mutation_binding!(
     EditOptions,
     EditInput,
     edit,
-    |tool, options| tool.with_limits(options.limits())
+    |tool, options| tool.with_limits(options.limits()),
+    review = preview
 );
 mutation_binding!(
     PythonPatchTool,
@@ -201,7 +238,8 @@ mutation_binding!(
     CopyOptions,
     CopyInput,
     copy,
-    |tool, options| tool.with_limits(options.limits())
+    |tool, options| tool.with_limits(options.limits()),
+    source = source_workspace
 );
 mutation_binding!(
     PythonMakeDirectoryTool,
