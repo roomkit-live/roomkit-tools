@@ -208,7 +208,7 @@
     "__native__": ["native", "native"],
     "call": ["async def", "arguments"],
     "copy": ["async def", "source", "destination"],
-    "create": ["async classmethod", "root", "*", "max_entries=None", "max_total_bytes=None"],
+    "create": ["async classmethod", "root", "*", "source_workspace=None", "max_entries=None", "max_total_bytes=None"],
     "definition": ["classmethod"]
   },
   "roomkit_tools.CuaDriver": {
@@ -318,7 +318,8 @@
     "call": ["async def", "arguments"],
     "create": ["async classmethod", "root", "*", "max_file_bytes=None"],
     "definition": ["classmethod"],
-    "edit": ["async def", "path", "old_text", "new_text", "*", "replace_all=False", "expected_revision=None"]
+    "edit": ["async def", "path", "old_text", "new_text", "*", "replace_all=False", "expected_revision=None"],
+    "preview": ["async def", "path", "old_text", "new_text", "*", "replace_all=False", "expected_revision=None"]
   },
   "roomkit_tools.FileDocs": {
     "__init__": ["def", "root", "*", "version=None", "max_documents=None", "max_document_bytes=None", "max_total_bytes=None", "max_entries=None", "max_depth=None", "max_total_lines=None", "max_read_bytes=None"],
@@ -480,6 +481,9 @@
     "create": ["async classmethod", "root", "*", "max_entries=None", "max_total_bytes=None"],
     "definition": ["classmethod"],
     "move": ["async def", "source", "destination"]
+  },
+  "roomkit_tools.MutationPreview": {
+    "__init__": ["def", "expected_revision", "text", "clipped"]
   },
   "roomkit_tools.NetworkBackend": {
     "check": ["async def", "arguments"],
@@ -927,6 +931,7 @@
     "call": ["async def", "arguments"],
     "create": ["async classmethod", "root", "*", "max_file_bytes=None"],
     "definition": ["classmethod"],
+    "preview": ["async def", "path", "content", "*", "overwrite=False", "expected_revision=None"],
     "write": ["async def", "path", "content", "*", "overwrite=False", "expected_revision=None"]
   },
   "roomkit_tools.ask_user_handler": {

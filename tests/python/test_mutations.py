@@ -24,6 +24,7 @@ from roomkit_tools import (
     MakeDirectoryTool,
     Move,
     MoveTool,
+    MutationPreview,
     ReadTool,
     ToolIOError,
     Trash,
@@ -89,6 +90,68 @@ class MutationTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(AccessRefusedError):
                 await write.write(private / "new", "denied")
             self.assertFalse((private / "new").exists())
+
+    async def test_write_preview_checks_the_target_without_creating_parents(self) -> None:
+        path = Path("new/file.txt")
+        proposed = await self.write.preview(path, "new\n")
+        self.assertIsInstance(proposed, MutationPreview)
+        self.assertIsNone(proposed.expected_revision)
+        self.assertIn("+new", proposed.text)
+        self.assertFalse(proposed.clipped)
+        self.assertFalse((self.root / "new").exists())
+
+        await self.write.write(path, "first")
+        with self.assertRaises(AccessRefusedError):
+            await self.write.preview(path, "new")
+        unchanged = await self.write.preview(path, "first", overwrite=True)
+        self.assertEqual(unchanged, MutationPreview(revision(b"first"), "", False))
+        changed = await self.write.preview(path, "second", overwrite=True)
+        self.assertIn("-first", changed.text)
+        self.assertIn("+second", changed.text)
+        self.assertEqual(changed.expected_revision, revision(b"first"))
+        self.assertEqual((self.root / path).read_bytes(), b"first")
+        with self.assertRaises(AccessRefusedError):
+            await self.write.preview(
+                path, "new", overwrite=True, expected_revision=revision(b"old")
+            )
+
+    async def test_edit_preview_uses_the_file_endings_and_protects_against_stale_edits(
+        self,
+    ) -> None:
+        original = b"a\r\nb\r\na\r\nb\r\n"
+        path = self.root / "note"
+        path.write_bytes(original)
+        with self.assertRaises(InvalidInputError):
+            await self.edit.preview(path, "a\nb", "other")
+        proposed = await self.edit.preview(path, "a\nb", "other", replace_all=True)
+        self.assertEqual(proposed.expected_revision, revision(original))
+        self.assertFalse(proposed.clipped)
+        self.assertEqual(proposed.text.count("+other"), 2)
+        self.assertEqual(path.read_bytes(), original)
+        path.write_bytes(original + b"extra\r\n")
+        for operation in (self.edit.preview, self.edit.edit):
+            with self.assertRaises(AccessRefusedError):
+                await operation(
+                    path,
+                    "a\nb",
+                    "other",
+                    replace_all=True,
+                    expected_revision=proposed.expected_revision,
+                )
+        self.assertEqual(path.read_bytes(), original + b"extra\r\n")
+
+    async def test_clipped_preview_retains_revision_and_respects_file_limits(self) -> None:
+        original = b"line\n" * 20_000 + b"end"
+        path = self.root / "long"
+        path.write_bytes(original)
+        proposed = await self.edit.preview(path, "end", "done")
+        self.assertTrue(proposed.clipped)
+        self.assertIn("comparison limit", proposed.text)
+        self.assertEqual(proposed.expected_revision, revision(original))
+        small = await EditTool.create(self.workspace, max_file_bytes=10)
+        with self.assertRaises(LimitExceededError):
+            await small.preview(path, "end", "done")
+        self.assertEqual(path.read_bytes(), original)
 
     async def test_create_edit_remove_and_read_with_revisions(self) -> None:
         first = "Order 43 - Alex: 2 items at 10:00\n"
@@ -310,6 +373,8 @@ class MutationTests(unittest.IsolatedAsyncioTestCase):
                 await native.create(self.workspace._native, "{}", cancelled)
             tool = await native.create(self.workspace._native, "{}", _native._Cancellation())
             with self.assertRaises(asyncio.CancelledError):
+                await tool.preview(json.dumps(arguments), cancelled)
+            with self.assertRaises(asyncio.CancelledError):
                 await tool.call(json.dumps(arguments), cancelled)
         self.assertFalse((self.root / "file.txt").exists())
         await self.write.write("file.txt", "retry")
@@ -487,6 +552,47 @@ class EntryTests(unittest.IsolatedAsyncioTestCase):
                     await make.make_directory(path)
             self.assertEqual((private / "key").read_text(), "secret")
             self.assertFalse((self.root.parent / "outside").exists())
+
+    async def test_copy_source_scope_never_expands_destination_permissions(self) -> None:
+        downloads = self.root / "Downloads"
+        source = downloads / "report.pdf"
+        private = downloads / "private"
+        private.mkdir()
+        (private / "key").write_bytes(b"secret")
+        documents = self.root / "Documents"
+        documents.mkdir()
+        writable = Workspace(documents)
+        readable = writable.scoped([(str(downloads), str(downloads))], [str(private)])
+        default = await CopyTool.create(writable)
+        with self.assertRaises(AccessRefusedError):
+            await default.copy(source, "report.pdf")
+        with self.assertRaises(InvalidInputError):
+            await default.call(
+                {
+                    "source": str(source),
+                    "destination": "report.pdf",
+                    "source_workspace": str(downloads),
+                }
+            )
+        copy = await CopyTool.create(writable, source_workspace=readable)
+        await copy.copy(source, "report.pdf")
+        self.assertEqual((documents / "report.pdf").read_bytes(), source.read_bytes())
+        with self.assertRaises(AccessRefusedError):
+            await copy.copy("report.pdf", downloads / "export.pdf")
+        with self.assertRaises(AccessRefusedError):
+            await copy.copy(private / "key", "key")
+        self.assertFalse((downloads / "export.pdf").exists())
+        self.assertFalse((documents / "key").exists())
+
+    async def test_copy_uses_the_source_root_for_relative_input_and_keeps_limits(self) -> None:
+        source = Workspace(self.root / "Downloads")
+        small = await CopyTool.create(self.workspace, source_workspace=source, max_total_bytes=1)
+        with self.assertRaises(LimitExceededError):
+            await small.copy("report.pdf", "small.pdf")
+        self.assertFalse((self.root / "small.pdf").exists())
+        copy = await CopyTool.create(self.workspace, source_workspace=source)
+        await copy.copy("report.pdf", "saved.pdf")
+        self.assertEqual((self.root / "saved.pdf").read_bytes(), b"%PDF-1.7 report")
 
     async def test_limits_validation_and_a_copy_past_its_bound(self) -> None:
         album = self.root / "album"

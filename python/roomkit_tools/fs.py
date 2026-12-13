@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+from dataclasses import dataclass
 from typing import Any, ClassVar, Self
 
 from . import _native
@@ -354,13 +355,18 @@ class _MutationTool:
         return await cls._create(root, {"max_file_bytes": max_file_bytes})
 
     @classmethod
-    async def _create(cls, root: str | os.PathLike[str], options: dict[str, int | None]) -> Self:
+    async def _create(
+        cls,
+        root: str | os.PathLike[str],
+        options: dict[str, int | None],
+        **scopes: _native._Workspace | None,
+    ) -> Self:
         workspace = root if isinstance(root, Workspace) else Workspace(root)
         options = {name: value for name, value in options.items() if value is not None}
         cancel = _native._Cancellation()
         try:
             native = await cls._native_type.create(
-                workspace._native, json.dumps(options, allow_nan=False), cancel
+                workspace._native, json.dumps(options, allow_nan=False), cancel, **scopes
             )
         finally:
             cancel.cancel()
@@ -386,6 +392,32 @@ class _MutationTool:
         return json.loads(result)
 
 
+@dataclass(frozen=True, slots=True)
+class MutationPreview:
+    """A proposed change to a file, calculated under the workspace lock.
+
+    Pass expected_revision back when applying the change. If it is None,
+    keep overwrite=False so a file created since review is protected.
+    text holds a unified diff, an empty string for identical contents, or
+    an omission notice. Check clipped before relying on the diff alone.
+    """
+
+    expected_revision: str | None
+    text: str
+    clipped: bool
+
+
+async def _preview(
+    tool: _native._WriteTool | _native._EditTool, arguments: dict[str, Any]
+) -> MutationPreview:
+    cancel = _native._Cancellation()
+    try:
+        result = await tool.preview(json.dumps(arguments, allow_nan=False), cancel)
+    finally:
+        cancel.cancel()
+    return MutationPreview(*result)
+
+
 class WriteTool(_MutationTool):
     """Create or explicitly overwrite bounded UTF-8 text beneath a root.
 
@@ -394,7 +426,35 @@ class WriteTool(_MutationTool):
     Replacement requires overwrite=True even with expected_revision.
     """
 
+    _native: _native._WriteTool
     _native_type = _native._WriteTool
+
+    @staticmethod
+    def _arguments(
+        path: str | os.PathLike[str],
+        content: str,
+        overwrite: bool,
+        expected_revision: str | None,
+    ) -> dict[str, Any]:
+        return {
+            "path": os.fspath(path),
+            "content": content,
+            "overwrite": overwrite,
+            "expected_revision": expected_revision,
+        }
+
+    async def preview(
+        self,
+        path: str | os.PathLike[str],
+        content: str,
+        *,
+        overwrite: bool = False,
+        expected_revision: str | None = None,
+    ) -> MutationPreview:
+        """Preview a write without creating any files or directories."""
+        return await _preview(
+            self._native, self._arguments(path, content, overwrite, expected_revision)
+        )
 
     async def write(
         self,
@@ -409,14 +469,7 @@ class WriteTool(_MutationTool):
         expected_revision is optional; when supplied the destination must
         already exist and match the revision returned by read/write/edit.
         """
-        return await self.call(
-            {
-                "path": os.fspath(path),
-                "content": content,
-                "overwrite": overwrite,
-                "expected_revision": expected_revision,
-            }
-        )
+        return await self.call(self._arguments(path, content, overwrite, expected_revision))
 
 
 class EditTool(_MutationTool):
@@ -427,7 +480,38 @@ class EditTool(_MutationTool):
     result must fit max_file_bytes. Matching uses original whitespace/endings.
     """
 
+    _native: _native._EditTool
     _native_type = _native._EditTool
+
+    @staticmethod
+    def _arguments(
+        path: str | os.PathLike[str],
+        old_text: str,
+        new_text: str,
+        replace_all: bool,
+        expected_revision: str | None,
+    ) -> dict[str, Any]:
+        return {
+            "path": os.fspath(path),
+            "old_text": old_text,
+            "new_text": new_text,
+            "replace_all": replace_all,
+            "expected_revision": expected_revision,
+        }
+
+    async def preview(
+        self,
+        path: str | os.PathLike[str],
+        old_text: str,
+        new_text: str,
+        *,
+        replace_all: bool = False,
+        expected_revision: str | None = None,
+    ) -> MutationPreview:
+        """Preview the exact replacements without changing the file."""
+        return await _preview(
+            self._native, self._arguments(path, old_text, new_text, replace_all, expected_revision)
+        )
 
     async def edit(
         self,
@@ -440,13 +524,7 @@ class EditTool(_MutationTool):
     ) -> dict[str, Any]:
         """Edit a file and return replacement count, byte counts and new revision."""
         return await self.call(
-            {
-                "path": os.fspath(path),
-                "old_text": old_text,
-                "new_text": new_text,
-                "replace_all": replace_all,
-                "expected_revision": expected_revision,
-            }
+            self._arguments(path, old_text, new_text, replace_all, expected_revision)
         )
 
 
@@ -631,16 +709,24 @@ class CopyTool(_MutationTool):
         cls,
         root: str | os.PathLike[str],
         *,
+        source_workspace: Workspace | None = None,
         max_entries: int | None = None,
         max_total_bytes: int | None = None,
     ) -> Self:
         """Share a Workspace with the other mutation tools; omitted bounds use Rust defaults.
 
+        By default root governs both paths. Set source_workspace to resolve
+        sources separately. Destinations and the mutation lock stay with root.
+
         Defaults: 10,000 files and directories, the copied directory
         included, and 1 GiB of file bytes. Both must be positive.
         """
+        if source_workspace is not None and not isinstance(source_workspace, Workspace):
+            raise TypeError("source_workspace must be a Workspace")
         return await cls._create(
-            root, {"max_entries": max_entries, "max_total_bytes": max_total_bytes}
+            root,
+            {"max_entries": max_entries, "max_total_bytes": max_total_bytes},
+            source_workspace=None if source_workspace is None else source_workspace._native,
         )
 
     async def copy(

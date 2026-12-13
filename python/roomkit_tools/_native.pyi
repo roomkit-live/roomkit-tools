@@ -156,6 +156,9 @@ class _WriteTool:
     @staticmethod
     def definition_json() -> str: ...
     def call(self, arguments_json: str, cancellation: _Cancellation) -> Awaitable[str]: ...
+    def preview(
+        self, arguments_json: str, cancellation: _Cancellation
+    ) -> Awaitable[tuple[str | None, str, bool]]: ...
 
 class _EditTool:
     @staticmethod
@@ -165,6 +168,9 @@ class _EditTool:
     @staticmethod
     def definition_json() -> str: ...
     def call(self, arguments_json: str, cancellation: _Cancellation) -> Awaitable[str]: ...
+    def preview(
+        self, arguments_json: str, cancellation: _Cancellation
+    ) -> Awaitable[tuple[str | None, str, bool]]: ...
 
 class _ReadTool:
     def scoped(self, roots: list[tuple[str, str]], excluded: list[str]) -> _ReadTool: ...
@@ -227,7 +233,10 @@ class _MoveTool:
 class _CopyTool:
     @staticmethod
     def create(
-        workspace: _Workspace, options_json: str, cancellation: _Cancellation
+        workspace: _Workspace,
+        options_json: str,
+        cancellation: _Cancellation,
+        source_workspace: _Workspace | None = None,
     ) -> Awaitable[_CopyTool]: ...
     @staticmethod
     def definition_json() -> str: ...
