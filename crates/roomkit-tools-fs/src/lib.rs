@@ -31,6 +31,7 @@ mod mutation;
 mod patch;
 mod patch_prepare;
 mod paths;
+mod preview;
 mod read;
 mod revision;
 mod trash;
@@ -52,6 +53,7 @@ pub use patch::{
     PatchResult, PatchTool,
 };
 pub use paths::{PathEntry, PathKind, PathPage};
+pub use preview::MutationPreview;
 pub use read::{ReadInput, ReadLimits, ReadLine, ReadPage, ReadTool};
 pub use trash::{TrashInput, TrashResult, TrashTool};
 pub use write::{WriteInput, WriteLimits, WriteResult, WriteTool};

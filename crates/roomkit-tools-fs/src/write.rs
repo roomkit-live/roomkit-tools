@@ -109,6 +109,24 @@ impl WriteTool {
         )
     }
 
+    /// Calculate the proposed replacement without creating any files or parents.
+    ///
+    /// # Errors
+    /// Rejects invalid writes and reports I/O errors or cancellation.
+    pub async fn preview(
+        &self,
+        input: WriteInput,
+        cancel: &CancellationToken,
+    ) -> Result<crate::MutationPreview, ToolError> {
+        let maximum = self.limits.max_file_bytes;
+        self.workspace
+            .run(cancel, move |root, cancel| {
+                let job = prepare(root, &input, maximum)?;
+                crate::preview::render(&job.relative, job.before.as_ref(), &input.content, cancel)
+            })
+            .await
+    }
+
     /// Commit a file, with cancellation checked before the atomic commit.
     ///
     /// Dropping the future requests cancellation; an already-started commit
@@ -126,19 +144,12 @@ impl WriteTool {
         let maximum = self.limits.max_file_bytes;
         self.workspace
             .run(cancel, move |root, cancel| {
-                mutation::bounded_text(&input.content, maximum)?;
-                let (path, parents) = mutation::write_destination(root, &input.path)?;
-                let relative = root.relative(&path)?;
-                let before = mutation::snapshot(&path, maximum)?;
-                revision::check(
-                    input.expected_revision.as_deref(),
-                    before.as_ref().map(|snapshot| snapshot.bytes.as_slice()),
-                )?;
-                if before.is_some() && !input.overwrite {
-                    return Err(ToolError::AccessRefused(
-                        "destination already exists; overwrite must be true".into(),
-                    ));
-                }
+                let Prepared {
+                    path,
+                    parents,
+                    relative,
+                    before,
+                } = prepare(root, &input, maximum)?;
                 let changed = before
                     .as_ref()
                     .is_none_or(|before| before.bytes != input.content.as_bytes());
@@ -175,4 +186,37 @@ impl WriteTool {
             })
             .await
     }
+}
+
+struct Prepared {
+    path: std::path::PathBuf,
+    parents: Vec<std::path::PathBuf>,
+    relative: String,
+    before: Option<mutation::Snapshot>,
+}
+
+fn prepare(
+    root: &crate::paths::Root,
+    input: &WriteInput,
+    maximum: usize,
+) -> Result<Prepared, ToolError> {
+    mutation::bounded_text(&input.content, maximum)?;
+    let (path, parents) = mutation::write_destination(root, &input.path)?;
+    let relative = root.relative(&path)?;
+    let before = mutation::snapshot(&path, maximum)?;
+    revision::check(
+        input.expected_revision.as_deref(),
+        before.as_ref().map(|snapshot| snapshot.bytes.as_slice()),
+    )?;
+    if before.is_some() && !input.overwrite {
+        return Err(ToolError::AccessRefused(
+            "destination already exists; overwrite must be true".into(),
+        ));
+    }
+    Ok(Prepared {
+        path,
+        parents,
+        relative,
+        before,
+    })
 }

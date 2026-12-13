@@ -624,3 +624,45 @@ async fn a_missing_file_to_edit_is_named_as_written() {
         "{result:?}"
     );
 }
+
+#[tokio::test]
+async fn preview_uses_real_edit_rules_and_pins_the_source_without_writing() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("note");
+    std::fs::write(&file, "a\r\nb\r\n").unwrap();
+    let ws = Workspace::new(root.path()).await.unwrap();
+    let edit = EditTool::from_workspace(ws.clone());
+    let cancel = CancellationToken::new();
+    let mut change = EditInput::new("note", "a\nb", "other");
+    let review = edit.preview(change.clone(), &cancel).await.unwrap();
+    assert!(review.text.contains("-a") && review.text.contains("+other"));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "a\r\nb\r\n");
+    change.expected_revision = review.expected_revision;
+    std::fs::write(&file, "a\r\nb\r\nextra\r\n").unwrap();
+    assert!(edit.edit(change, &cancel).await.is_err());
+    let write = WriteTool::from_workspace(ws);
+    let review = write
+        .preview(WriteInput::new("new/file", "new"), &cancel)
+        .await
+        .unwrap();
+    assert!(review.text.contains("+new") && review.expected_revision.is_none());
+    assert!(!root.path().join("new").exists());
+}
+
+#[tokio::test]
+async fn a_large_source_keeps_the_revision_when_a_comparison_would_exceed_its_line_limit() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("long");
+    let original = format!("{}end", "line\n".repeat(20_000));
+    std::fs::write(&file, &original).unwrap();
+    let edit = EditTool::new(root.path()).await.unwrap();
+    let cancel = CancellationToken::new();
+    let mut input = EditInput::new("long", "end", "done");
+    let review = edit.preview(input.clone(), &cancel).await.unwrap();
+    assert!(review.clipped && review.text.contains("comparison limit"));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), original);
+    assert!(review.expected_revision.is_some());
+    input.expected_revision = review.expected_revision;
+    std::fs::write(&file, "different end").unwrap();
+    assert!(edit.edit(input, &cancel).await.is_err());
+}

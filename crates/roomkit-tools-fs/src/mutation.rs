@@ -52,6 +52,10 @@ impl Workspace {
         next
     }
 
+    pub(crate) fn root(&self) -> &Root {
+        &self.root
+    }
+
     pub(crate) async fn run<T, F>(
         &self,
         cancel: &CancellationToken,
