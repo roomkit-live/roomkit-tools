@@ -1,8 +1,9 @@
 # Déléguer un appel sortant à un agent vocal
 
 La première version locale relie les cinq [outils Rust et Python](telephony.md)
-à RoomKit Assistant. L’agent téléphonique reprend la voix de la conversation
-et reçoit une mission dans une salle distincte. Les [exemples](../examples/README.md#telephony-on-loopback)
+à RoomKit Assistant. L’agent utilise la voix de la conversation ou celle d’un
+profil et reçoit sa mission dans une salle distincte.
+Les [exemples](../examples/README.md#telephony-on-loopback)
 et les tests d’Assistant utilisent uniquement des correspondants locaux.
 
 > « Appelle Marie et demande-lui ses disponibilités pour vendredi. »
@@ -48,14 +49,16 @@ Pour un essai local, utiliser un PBX de test sans route externe.
    Ce réglage ne modifie ni le proxy de destination ni le compte Digest.
 6. **Maximum call duration** règle le temps maximal après décrochage,
    de 15 à 3 600 secondes. La valeur initiale est de 120 secondes.
-7. **Phone agent instructions** permet de personnaliser la présentation et
-   les demandes de rappel pour tous les appels de cette ligne. Ce texte
+7. Sous **Phone agent**, garder **Conversation** ou choisir **New…** pour
+   créer un profil en copiant l’agent sélectionné. **Phone agent instructions**
+   personnalise la présentation et les consignes de rappel du profil. Ce texte
    facultatif est limité à 2 000 caractères. Il est communiqué au modèle
    téléphonique. Éviter d’y inscrire des données confidentielles.
 8. Ajouter `Marie = 101` dans **Contacts**, une entrée par ligne. Les numéros
    internationaux commençant par `+` sont aussi acceptés directement.
 9. Commencer une conversation personnelle, poser la demande ci-dessus et
-   vérifier le numéro affiché. Fermer la fenêtre de confirmation ou attendre
+   vérifier le numéro affiché. Si plusieurs profils sont disponibles, choisir
+   celui de cet appel. Fermer la fenêtre de confirmation ou attendre
    45 secondes annule la demande. Un transfert exige sa propre confirmation.
 
 Exemple d’instructions à adapter à la personne représentée et à son activité
@@ -232,13 +235,19 @@ cibles, la ligne SIP, la construction vocale et la remise du résultat.
 
 ### Quelle voix utilise l’appel ?
 
-Les appels reprennent les choix de **Conversation** dans une session
+Par défaut, les appels reprennent les choix de **Conversation** dans une session
 indépendante. Le modèle ne peut choisir ni le trunk ni une autre voix.
 
 | Mode vocal choisi dans Conversation | Ce que la nouvelle session SIP reprend |
 | --- | --- |
 | Realtime | Le fournisseur, le modèle et la voix via `build_realtime_provider`, avec les options du fournisseur. |
 | Voice Channel | Les mêmes choix de transcription, de modèle de conversation et de synthèse vocale, y compris la voix et la langue. |
+
+Un profil nommé peut conserver cette configuration ou choisir son propre
+modèle et sa voix dans les catalogues GPT-Live, OpenAI Realtime, Gemini Live
+et Grok. Il réutilise les clés déjà configurées. La sélection des réglages
+s’applique aux nouvelles conversations. Le choix fait dans la fenêtre de
+confirmation ne vaut que pour cet appel.
 
 Dans le chat, Assistant relit le mode vocal enregistré, même si le texte
 utilise un modèle différent. `phone_voice.py` construit les fournisseurs
@@ -250,8 +259,12 @@ de mémoire pendant un appel.
 Après confirmation, Assistant ouvre GPT-Live en parallèle de la numérotation
 SIP. La mission et les instructions sont donc envoyées au fournisseur dès
 cette étape. Les secondes de sonnerie peuvent être facturées même sans
-décrochage. La ligne et le modèle échangent l’audio seulement à partir du
-décrochage. Si la personne répond immédiatement, RoomKit conserve le début
+décrochage. Par défaut, Assistant demande aussi la présentation pendant la
+sonnerie. RoomKit conserve l’audio en mémoire jusqu’au décrochage et le
+jette en cas d’échec ou d’annulation. Décocher **Prepare the GPT-Live
+greeting while ringing** dans **Advanced settings** conserve la connexion
+anticipée et retarde la demande de présentation jusqu’au décrochage.
+Si la personne répond immédiatement, RoomKit conserve le début
 de sa réponse dans un tampon pendant la connexion du modèle.
 
 Sur cette ligne, le tampon de réception s’adapte aux variations de délai.
@@ -262,6 +275,7 @@ les arrivées irrégulières des blocs du modèle.
 Pour vérifier un essai, chercher ces champs dans les journaux.
 
 - `preconnected=True` indique que GPT-Live était prêt avant le décrochage.
+- `greeting_buffered=True` indique qu’une première trame vocale était déjà prête.
 - `answer_to_ready_ms` mesure le délai entre le décrochage et la disponibilité
   du canal vocal, y compris la mise en place de la ligne.
 - `answer_to_audio_ms` va jusqu’à la première trame active émise en RTP,
@@ -284,13 +298,22 @@ et envoyer les dernières trames audio avant de raccrocher. La limite de durée
 de l’appel reste prioritaire.
 
 Si le correspondant raccroche en premier, l’application attend que le canal
-achève de traiter les dernières transcriptions reçues. Le rapport privilégie
-la citation validée. À défaut, il contient les propos récents du correspondant,
-dans l’ordre, limités aux 16 dernières répliques et à 4 096 octets UTF-8.
+achève de traiter les dernières transcriptions reçues. Une réponse citée seule
+doit reprendre la dernière réplique complète du correspondant. Si la citation
+est partielle, absente ou suivie d’une correction, le rapport conserve les
+propos récents dans l’ordre, jusqu’à 16 répliques et 4 096 octets UTF-8.
 Cette partie du rapport peut être conservée dans l’historique du fil demandeur.
 L’agent principal résume les éléments utiles et signale les informations
 manquantes. Un appel décroché sans propos exploitables (`no_reply`) se
 distingue d’un appel sans décrochage (`no_answer`).
+
+Le rapport et les consultations ultérieures de l’état de l’appel précisent
+la mission, le profil utilisé, la durée après décrochage, l’origine de la
+fin de l’appel et le nombre de répliques. Le champ `availability` contient
+jusqu’à quatre citations sur les disponibilités. `callback_request` reprend
+une demande de rappel. Chaque citation fournie par l’agent doit correspondre
+à une réplique finale complète du destinataire. Un champ vide indique que
+l’information reste à confirmer. Une demande de rappel ne déclenche aucun appel.
 
 `phone_tools.py` remet le résultat sous forme d’événement `REPORT` de
 source `phone` et de type `call_ended`. En Realtime, le rapport vise
@@ -320,5 +343,5 @@ La disponibilité du transfert dépend de la prise en charge de REFER et NOTIFY.
 
 Restent à vérifier sur une ligne de test autorisée le routage derrière un
 routeur, la qualité de la voix, le délai du premier mot, la messagerie et
-la fidélité des transcriptions avec un modèle réel. Les profils d’agent
-nommés et le transfert assisté sont reportés.
+la fidélité des transcriptions avec un modèle réel. Le transfert assisté
+reste prévu pour une étape ultérieure.
