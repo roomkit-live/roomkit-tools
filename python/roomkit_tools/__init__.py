@@ -19,6 +19,7 @@ from .agents import (
     DelegateTaskTool,
     TaskStatusTool,
 )
+from .checklist import ChecklistTool
 from .code import CodeOutlineTool
 from .computer import (
     ComputerActTool,
@@ -116,6 +117,7 @@ from .roomkit import (
     Grep,
     List,
     MakeDirectory,
+    ManageChecklist,
     MediaControl,
     Memory,
     Move,
@@ -335,6 +337,8 @@ __all__ = [
     "Workspace",
     "Write",
     "WriteTool",
+    "ChecklistTool",
+    "ManageChecklist",
     "WeatherTool",
     "GetWeather",
     "WebFetch",

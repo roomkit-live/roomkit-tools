@@ -37,6 +37,7 @@ roomkit-tools-core = { version = "0.4.0", path = "../../crates/roomkit-tools-cor
 roomkit-tools-fs = { version = "0.4.0", path = "../../crates/roomkit-tools-fs" }
 # Foreground shell execution and process-group cleanup remain in Rust.
 roomkit-tools-process = { version = "0.4.0", path = "../../crates/roomkit-tools-process" }
+roomkit-tools-checklist = { version = "0.4.0", path = "../../crates/roomkit-tools-checklist" }
 roomkit-tools-weather = { version = "0.4.0", path = "../../crates/roomkit-tools-weather" }
 roomkit-tools-web = { version = "0.4.0", path = "../../crates/roomkit-tools-web" }
 # Stable CPython ABI, with a separate Tokio/asyncio bridge for awaitable I/O.

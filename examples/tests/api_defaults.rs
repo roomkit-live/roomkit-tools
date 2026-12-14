@@ -229,6 +229,12 @@ fn processes() -> Vec<(String, Value)> {
 fn network() -> Vec<(String, Value)> {
     vec![
         dump!(
+            roomkit_tools_checklist::ManageChecklistInput::new("status"),
+            action,
+            title,
+            labels
+        ),
+        dump!(
             roomkit_tools_weather::GetWeatherInput::default(),
             location,
             day_offset,

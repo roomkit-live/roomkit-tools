@@ -40,6 +40,7 @@ sealwax-raster = "0.13"
 sealwax-annots = "0.13"
 roomkit-tools-fs = { version = "0.4.0", path = "crates/roomkit-tools-fs" }
 roomkit-tools-process = { version = "0.4.0", path = "crates/roomkit-tools-process" }
+roomkit-tools-checklist = { version = "0.4.0", path = "crates/roomkit-tools-checklist" }
 roomkit-tools-weather = { version = "0.4.0", path = "crates/roomkit-tools-weather" }
 roomkit-tools-web = { version = "0.4.0", path = "crates/roomkit-tools-web" }
 # Bounded HTML to Markdown and text conversion: github.com/sboily/htmlmark.

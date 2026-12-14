@@ -15,6 +15,7 @@ from roomkit_tools.agents import (
     DelegateTaskTool,
     TaskStatusTool,
 )
+from roomkit_tools.checklist import ChecklistTool
 from roomkit_tools.code import CodeOutlineTool
 from roomkit_tools.computer import (
     ComputerActTool,
@@ -155,6 +156,7 @@ def definitions() -> list[dict]:
         TimerStartTool,
         TrashTool,
         ViewImageTool,
+        ChecklistTool,
         WeatherTool,
         WebFetchTool,
         WebSearchTool,

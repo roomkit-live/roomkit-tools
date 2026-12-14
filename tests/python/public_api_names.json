@@ -22,6 +22,7 @@
     "CameraListTool",
     "CancelTask",
     "CancelTaskTool",
+    "ChecklistTool",
     "ClipboardPaste",
     "ClipboardPasteTool",
     "ClipboardRead",
@@ -75,6 +76,7 @@
     "LocalNetwork",
     "MakeDirectory",
     "MakeDirectoryTool",
+    "ManageChecklist",
     "MediaControl",
     "MediaControlTool",
     "Memory",
@@ -179,6 +181,9 @@
     "CancelTaskTool",
     "DelegateTaskTool",
     "TaskStatusTool"
+  ],
+  "roomkit_tools.checklist": [
+    "ChecklistTool"
   ],
   "roomkit_tools.code": [
     "CodeOutlineTool"
@@ -305,6 +310,7 @@
     "Grep",
     "List",
     "MakeDirectory",
+    "ManageChecklist",
     "MediaControl",
     "Memory",
     "Move",
@@ -356,6 +362,9 @@
     "DelegateTask",
     "TaskStatus",
     "ask_user_handler"
+  ],
+  "roomkit_tools.roomkit.checklist": [
+    "ManageChecklist"
   ],
   "roomkit_tools.roomkit.commands": [
     "OutputForget",

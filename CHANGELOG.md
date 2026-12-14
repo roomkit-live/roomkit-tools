@@ -4,6 +4,9 @@ User-visible changes by release.
 
 ## Unreleased
 
+- Add [`manage_checklist`](guide/checklist.md) for Rust, Python and RoomKit.
+  Hosts can restore and save a list using their own storage.
+
 - Add [`get_weather`](guide/weather.md) for Rust, Python and RoomKit.
   Select Open-Meteo or OpenWeatherMap with a backend object. The tool shares
   one lookup across requests for different forecast dates.

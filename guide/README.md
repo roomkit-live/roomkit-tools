@@ -19,6 +19,7 @@ distinguishes development builds from available previews.
 | [Filesystem](filesystem.md) | Reading, discovery, revisions, writes, exact edits, structured patches, moves, copies, directories and the trash |
 | [Source outlines](code.md) | Rust, Python and TypeScript symbols, signatures, ranges and parsing limits |
 | [Processes and archives](processes.md) | Shell, persistent stdin/stdout, deadlines, logs and cleanup |
+| [Checklists](checklist.md) | Shopping and packing lists with host-managed storage |
 | [Weather](weather.md) | Current conditions and local forecasts from Open-Meteo or OpenWeatherMap |
 | [Web](web.md) | Fetching, origin policy, search providers, citations and budgets |
 | [Event sources](event-sources.md) | File changes, allowlisted desktop context and the devices that come and go on the local network, for a host session |

@@ -49,6 +49,7 @@ CRATES = (
     "roomkit_tools_core",
     "roomkit_tools_fs",
     "roomkit_tools_process",
+    "roomkit_tools_checklist",
     "roomkit_tools_weather",
     "roomkit_tools_web",
     "roomkit_tools_search",

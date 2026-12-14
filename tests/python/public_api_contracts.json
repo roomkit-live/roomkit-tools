@@ -145,6 +145,11 @@
    "input": "MakeDirectoryInput",
    "output": "MakeDirectoryResult"
   },
+  "manage_checklist": {
+   "class": "roomkit_tools.ChecklistTool",
+   "input": "ManageChecklistInput",
+   "output": "ChecklistResult"
+  },
   "media_control": {
    "class": "roomkit_tools.MediaControlTool",
    "input": "MediaControlInput",
@@ -506,6 +511,19 @@
     "text",
     "total_bytes",
     "truncated"
+   ]
+  },
+  "ChecklistItem": {
+   "fields": [
+    "checked",
+    "label"
+   ]
+  },
+  "ChecklistResult": {
+   "fields": [
+    "changed",
+    "items",
+    "title"
    ]
   },
   "ClipboardPasteInput": {
@@ -982,6 +1000,13 @@
     "created",
     "created_directories",
     "path"
+   ]
+  },
+  "ManageChecklistInput": {
+   "fields": [
+    "action",
+    "labels",
+    "title"
    ]
   },
   "MediaAction": {

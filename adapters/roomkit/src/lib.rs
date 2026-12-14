@@ -82,6 +82,7 @@ use std::sync::Arc;
 
 use roomkit::model::Metadata;
 use roomkit_ai::{AiTool, Tool, ToolFuture};
+use roomkit_tools_checklist::ChecklistTool;
 use roomkit_tools_code::CodeOutlineTool;
 use roomkit_tools_fs::{
     CopyTool, DiffTool, EditTool, GlobTool, GrepTool, ListTool, MakeDirectoryTool, MoveTool,
@@ -315,6 +316,11 @@ adapter!(
     /// The host and model must inspect these; a served call is not proof that
     /// every requested change was applied. Dropping a call cancels between effects.
     Patch, PatchTool, patch, "patch"
+);
+
+adapter!(
+    /// Manage the host's local shopping or packing list.
+    ManageChecklist, ChecklistTool, manage_checklist, "manage_checklist"
 );
 
 adapter!(

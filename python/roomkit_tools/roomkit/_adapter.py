@@ -17,7 +17,17 @@ from .._native import (
 # shell command may change files too, but marking it would restart the counts
 # at each command, and two commands alternating in a loop would go unnoticed.
 _CHANGES_STATE = frozenset(
-    {"write", "edit", "patch", "move", "copy", "make_directory", "trash", "computer_act"}
+    {
+        "manage_checklist",
+        "write",
+        "edit",
+        "patch",
+        "move",
+        "copy",
+        "make_directory",
+        "trash",
+        "computer_act",
+    }
 )
 
 

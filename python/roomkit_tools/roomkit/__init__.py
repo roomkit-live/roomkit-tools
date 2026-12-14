@@ -8,6 +8,7 @@ from .agents import (
     TaskStatus,
     ask_user_handler,
 )
+from .checklist import ManageChecklist
 from .commands import (
     OutputForget,
     OutputRead,
@@ -121,6 +122,7 @@ __all__ = [
     "TelephonySendDtmf",
     "Trash",
     "ViewImage",
+    "ManageChecklist",
     "GetWeather",
     "WebFetch",
     "WebSearch",

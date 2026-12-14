@@ -183,6 +183,7 @@ host_options!(
     max_context_lines
 );
 
+mod checklist;
 mod mutation;
 mod output;
 mod process;
@@ -435,6 +436,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<Cancellation>()?;
     module.add_class::<PythonCodeOutlineTool>()?;
     module.add_class::<PythonViewImageTool>()?;
+    module.add_class::<checklist::PythonChecklistTool>()?;
     module.add_class::<weather::PythonWeatherBackend>()?;
     module.add_class::<weather::PythonWeatherTool>()?;
     module.add_class::<web::PythonWebFetchTool>()?;

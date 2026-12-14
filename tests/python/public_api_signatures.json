@@ -115,6 +115,13 @@
     "call": ["async def", "arguments", "*", "scope"],
     "definition": ["classmethod"]
   },
+  "roomkit_tools.ChecklistTool": {
+    "__init__": ["def", "*", "initial=None"],
+    "call": ["async def", "arguments"],
+    "create": ["async classmethod", "*", "initial=None"],
+    "definition": ["staticmethod"],
+    "manage_checklist": ["async def", "action", "*", "title=None", "labels=None"]
+  },
   "roomkit_tools.ClipboardPaste": {
     "__init__": ["def", "tool"],
     "definition": ["property"],
@@ -439,6 +446,11 @@
     "create": ["async classmethod", "root"],
     "definition": ["classmethod"],
     "make_directory": ["async def", "path"]
+  },
+  "roomkit_tools.ManageChecklist": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
   },
   "roomkit_tools.MediaControl": {
     "__init__": ["def", "tool"],
