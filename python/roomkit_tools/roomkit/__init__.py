@@ -44,6 +44,7 @@ from .docs import DocsList, DocsRead, DocsSearch
 from .ends import notify_job_ends
 from .events import reported_events
 from .files import CodeOutline, Diff, Glob, Grep, List, Read
+from .home import GetHomeStatus
 from .images import Ocr, PdfRead, ViewImage
 from .maps import GetRoute
 from .memory import Memory
@@ -132,6 +133,7 @@ __all__ = [
     "ConvertTime",
     "GetCurrentTime",
     "GetDateInfo",
+    "GetHomeStatus",
     "ManageRecipe",
     "GetRoute",
     "GetWeather",

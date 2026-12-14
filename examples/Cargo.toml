@@ -20,6 +20,7 @@ roomkit-tools-checklist.workspace = true
 roomkit-tools-agenda.workspace = true
 roomkit-tools-clock.workspace = true
 roomkit-tools-recipe.workspace = true
+roomkit-tools-home.workspace = true
 roomkit-tools-maps.workspace = true
 roomkit-tools-weather.workspace = true
 roomkit-tools-web.workspace = true

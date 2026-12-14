@@ -90,6 +90,7 @@ use roomkit_tools_fs::{
     CopyTool, DiffTool, EditTool, GlobTool, GrepTool, ListTool, MakeDirectoryTool, MoveTool,
     PatchTool, ReadTool, TrashTool, WriteTool,
 };
+use roomkit_tools_home::HomeStatusTool;
 use roomkit_tools_maps::RouteTool;
 #[cfg(feature = "ocr")]
 use roomkit_tools_ocr::OcrTool;
@@ -348,6 +349,11 @@ adapter!(
 adapter!(
     /// Convert a civil time between time zones.
     ConvertTime, ConvertTimeTool, convert_time, "convert_time"
+);
+
+adapter!(
+    /// Read current smart home device states.
+    GetHomeStatus, HomeStatusTool, get_home_status, "get_home_status"
 );
 
 adapter!(

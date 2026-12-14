@@ -260,6 +260,13 @@ fn assistant() -> Vec<(String, Value)> {
             steps,
             step
         ),
+        dump!(
+            roomkit_tools_home::GetHomeStatusInput::default(),
+            room,
+            device,
+            category,
+            only_on
+        ),
         dump!(roomkit_tools_agenda::GetAgendaInput::default(), date),
         dump!(roomkit_tools_agenda::GetRemindersInput::default(), date),
     ]

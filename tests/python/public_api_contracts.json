@@ -140,6 +140,11 @@
    "input": "GetDateInfoInput",
    "output": "DateInfoResult"
   },
+  "get_home_status": {
+   "class": "roomkit_tools.HomeStatusTool",
+   "input": "GetHomeStatusInput",
+   "output": "HomeStatusResult"
+  },
   "get_reminders": {
    "class": "roomkit_tools.RemindersTool",
    "input": "GetRemindersInput",
@@ -830,6 +835,14 @@
     "keyboard_activity"
    ]
   },
+  "DeviceState": {
+   "fields": [
+    "detail",
+    "label",
+    "room",
+    "state"
+   ]
+  },
   "DiffHunk": {
    "fields": [
     "lines",
@@ -1013,6 +1026,14 @@
     "timezone"
    ]
   },
+  "GetHomeStatusInput": {
+   "fields": [
+    "category",
+    "device",
+    "only_on",
+    "room"
+   ]
+  },
   "GetRemindersInput": {
    "fields": [
     "date"
@@ -1073,6 +1094,13 @@
     "skipped_entries",
     "skipped_files",
     "skipped_lines",
+    "truncated"
+   ]
+  },
+  "HomeStatusResult": {
+   "fields": [
+    "devices",
+    "provider",
     "truncated"
    ]
   },

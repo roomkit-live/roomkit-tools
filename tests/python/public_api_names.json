@@ -70,6 +70,7 @@
     "GetAgenda",
     "GetCurrentTime",
     "GetDateInfo",
+    "GetHomeStatus",
     "GetReminders",
     "GetRoute",
     "GetWeather",
@@ -77,6 +78,7 @@
     "GlobTool",
     "Grep",
     "GrepTool",
+    "HomeStatusTool",
     "InvalidInputError",
     "LimitExceededError",
     "List",
@@ -267,6 +269,13 @@
     "TrashTool",
     "WriteTool"
   ],
+  "roomkit_tools.home": [
+    "HomeBackend",
+    "HomeSnapshot",
+    "HomeStatusTool",
+    "HubitatMcpBackend",
+    "HubitatReader"
+  ],
   "roomkit_tools.image": [
     "DecodedImage",
     "ViewImageTool"
@@ -349,6 +358,7 @@
     "GetAgenda",
     "GetCurrentTime",
     "GetDateInfo",
+    "GetHomeStatus",
     "GetReminders",
     "GetRoute",
     "GetWeather",
@@ -473,6 +483,9 @@
     "Grep",
     "List",
     "Read"
+  ],
+  "roomkit_tools.roomkit.home": [
+    "GetHomeStatus"
   ],
   "roomkit_tools.roomkit.images": [
     "Ocr",

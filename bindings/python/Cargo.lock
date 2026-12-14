@@ -2453,6 +2453,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "roomkit-tools-home"
+version = "0.4.0"
+dependencies = [
+ "roomkit-tools-core",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
 name = "roomkit-tools-http"
 version = "0.4.0"
 dependencies = [
@@ -2629,6 +2641,7 @@ dependencies = [
  "roomkit-tools-desktop",
  "roomkit-tools-docs",
  "roomkit-tools-fs",
+ "roomkit-tools-home",
  "roomkit-tools-image",
  "roomkit-tools-maps",
  "roomkit-tools-memory",

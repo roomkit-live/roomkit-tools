@@ -4,6 +4,8 @@ User-visible changes by release.
 
 ## Unreleased
 
+- Add [`get_home_status`](guide/home.md) for Rust, Python and RoomKit.
+  Read device states from Hubitat MCP or another host-selected backend.
 - Add [`manage_recipe`](guide/recipe.md) for Rust, Python and RoomKit.
   Navigate steps and ingredients with a host-selected storage backend.
 - Add [clock tools](guide/clock.md) for Rust, Python and RoomKit.

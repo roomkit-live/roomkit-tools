@@ -53,6 +53,7 @@ CRATES = (
     "roomkit_tools_agenda",
     "roomkit_tools_clock",
     "roomkit_tools_recipe",
+    "roomkit_tools_home",
     "roomkit_tools_maps",
     "roomkit_tools_weather",
     "roomkit_tools_web",

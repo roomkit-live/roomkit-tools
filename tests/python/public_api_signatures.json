@@ -395,6 +395,11 @@
     "definition": ["property"],
     "handler": ["async def", "name", "arguments"]
   },
+  "roomkit_tools.GetHomeStatus": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
   "roomkit_tools.GetReminders": {
     "__init__": ["def", "tool"],
     "definition": ["property"],
@@ -437,6 +442,13 @@
     "definition": ["classmethod"],
     "grep": ["async def", "pattern", "*", "path='.'", "include=None", "include_ignored=False", "literal=False", "ignore_case=False", "context_before=0", "context_after=0", "offset=1", "limit=None"],
     "scoped": ["def", "roots", "excluded"]
+  },
+  "roomkit_tools.HomeStatusTool": {
+    "__init__": ["def", "*", "backend"],
+    "call": ["async def", "arguments"],
+    "create": ["async classmethod", "*", "backend"],
+    "definition": ["staticmethod"],
+    "get_home_status": ["async def", "room=None", "device=None", "category=None", "only_on=None"]
   },
   "roomkit_tools.InvalidInputError": {
     "__bases__": ["bases", "roomkit_tools.ToolError"]
@@ -1073,6 +1085,21 @@
     "__init__": ["def"],
     "timezone": ["def"],
     "unix_timestamp": ["def"]
+  },
+  "roomkit_tools.home.HomeBackend": {
+    "name": ["def"],
+    "read": ["async def", "room=None", "device=None", "category=None", "only_on=None"]
+  },
+  "roomkit_tools.home.HomeSnapshot": {
+    "__init__": ["def", "devices", "truncated"]
+  },
+  "roomkit_tools.home.HubitatMcpBackend": {
+    "__init__": ["def", "reader"],
+    "name": ["def"],
+    "read": ["async def", "room=None", "device=None", "category=None", "only_on=None"]
+  },
+  "roomkit_tools.home.HubitatReader": {
+    "live_context": ["async def", "arguments"]
   },
   "roomkit_tools.maps.GraphHopper": {
     "__bases__": ["bases", "roomkit_tools.maps.RouteBackend"],

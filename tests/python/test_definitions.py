@@ -56,6 +56,7 @@ from roomkit_tools.fs import (
     TrashTool,
     WriteTool,
 )
+from roomkit_tools.home import HomeStatusTool
 from roomkit_tools.image import ViewImageTool
 from roomkit_tools.maps import RouteTool
 from roomkit_tools.memory import MemoryTool
@@ -166,6 +167,7 @@ def definitions() -> list[dict]:
         ConvertTimeTool,
         CurrentTimeTool,
         DateInfoTool,
+        HomeStatusTool,
         RecipeTool,
         RouteTool,
         WeatherTool,

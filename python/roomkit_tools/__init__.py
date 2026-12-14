@@ -67,6 +67,7 @@ from .fs import (
     TrashTool,
     WriteTool,
 )
+from .home import HomeStatusTool
 from .image import DecodedImage, ViewImageTool
 from .maps import RouteTool
 from .memory import FileMemory, MemoryBackend, MemoryTool
@@ -120,6 +121,7 @@ from .roomkit import (
     GetAgenda,
     GetCurrentTime,
     GetDateInfo,
+    GetHomeStatus,
     GetReminders,
     GetRoute,
     GetWeather,
@@ -360,6 +362,8 @@ __all__ = [
     "GetCurrentTime",
     "DateInfoTool",
     "GetDateInfo",
+    "HomeStatusTool",
+    "GetHomeStatus",
     "RecipeTool",
     "ManageRecipe",
     "RouteTool",
