@@ -66,6 +66,7 @@ from .fs import (
     WriteTool,
 )
 from .image import DecodedImage, ViewImageTool
+from .maps import RouteTool
 from .memory import FileMemory, MemoryBackend, MemoryTool
 from .network import (
     LocalNetwork,
@@ -112,6 +113,7 @@ from .roomkit import (
     DocsRead,
     DocsSearch,
     Edit,
+    GetRoute,
     GetWeather,
     Glob,
     Grep,
@@ -339,7 +341,9 @@ __all__ = [
     "WriteTool",
     "ChecklistTool",
     "ManageChecklist",
+    "RouteTool",
     "WeatherTool",
+    "GetRoute",
     "GetWeather",
     "WebFetch",
     "WebSearch",

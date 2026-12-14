@@ -4,6 +4,9 @@ User-visible changes by release.
 
 ## Unreleased
 
+- Add [`get_route`](guide/maps.md) for Rust, Python and RoomKit.
+  Choose OSRM or GraphHopper for driving, walking and cycling estimates.
+
 - Add [`manage_checklist`](guide/checklist.md) for Rust, Python and RoomKit.
   Hosts can restore and save a list using their own storage.
 

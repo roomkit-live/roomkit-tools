@@ -84,6 +84,7 @@ CORE_TESTS = [
     ("test_shell_background.py", None),
     ("test_output.py", None),
     ("test_checklist.py", None),
+    ("test_maps.py", None),
     ("test_weather.py", None),
     ("test_web.py", "ROOMKIT_WEB_RESULTS"),
     ("test_search.py", "ROOMKIT_SEARCH_RESULTS"),

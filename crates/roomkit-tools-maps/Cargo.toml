@@ -1,0 +1,24 @@
+[package]
+name = "roomkit-tools-maps"
+description = "Travel time and distance estimates using OSRM or GraphHopper"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["maps", "routing", "agent"]
+categories = ["web-programming::http-client", "asynchronous"]
+
+[dependencies]
+roomkit-tools-http.workspace = true
+roomkit-tools-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true
+reqwest.workspace = true
+tokio = { workspace = true, features = ["time", "rt", "macros", "sync"] }
+tokio-util.workspace = true
+
+[lints]
+workspace = true

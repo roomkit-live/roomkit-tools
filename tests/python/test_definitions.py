@@ -55,6 +55,7 @@ from roomkit_tools.fs import (
     WriteTool,
 )
 from roomkit_tools.image import ViewImageTool
+from roomkit_tools.maps import RouteTool
 from roomkit_tools.memory import MemoryTool
 from roomkit_tools.network import NetworkCheckTool, NetworkDevicesTool
 from roomkit_tools.ocr import OcrTool
@@ -157,6 +158,7 @@ def definitions() -> list[dict]:
         TrashTool,
         ViewImageTool,
         ChecklistTool,
+        RouteTool,
         WeatherTool,
         WebFetchTool,
         WebSearchTool,

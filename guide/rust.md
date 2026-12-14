@@ -63,6 +63,7 @@ Run `cargo doc --workspace --no-deps --open` for field-level API documentation.
 | `roomkit-tools-image` | Local image decoding and bounded PNG previews |
 | `roomkit-tools-http` | Internal: the DNS-pinned transport, origin policy and body limits the web and search crates share |
 | [`roomkit-tools-checklist`](checklist.md) | One local checklist per host-selected scope |
+| [`roomkit-tools-maps`](maps.md) | Driving, walking and cycling estimates |
 | [`roomkit-tools-weather`](weather.md) | Host-selected weather backend and cached local forecasts |
 | `roomkit-tools-web` | Fetching HTTP text and HTML conversion |
 | `roomkit-tools-search` | Search contracts and optional service backends |

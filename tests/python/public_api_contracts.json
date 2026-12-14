@@ -120,6 +120,11 @@
    "input": "EditInput",
    "output": "EditResult"
   },
+  "get_route": {
+   "class": "roomkit_tools.RouteTool",
+   "input": "GetRouteInput",
+   "output": "RouteResult"
+  },
   "get_weather": {
    "class": "roomkit_tools.WeatherTool",
    "input": "GetWeatherInput",
@@ -900,6 +905,13 @@
     "file_modified"
    ]
   },
+  "GetRouteInput": {
+   "fields": [
+    "destination",
+    "mode",
+    "origin"
+   ]
+  },
   "GetWeatherInput": {
    "fields": [
     "day_offset",
@@ -1558,6 +1570,17 @@
     "path",
     "revision",
     "truncated"
+   ]
+  },
+  "RouteResult": {
+   "fields": [
+    "attribution",
+    "destination",
+    "distance_meters",
+    "duration_seconds",
+    "mode",
+    "origin",
+    "provider"
    ]
   },
   "ScheduleEvent": {

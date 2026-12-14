@@ -347,6 +347,11 @@
   "roomkit_tools.ForkedProcessError": {
     "__bases__": ["bases", "roomkit_tools.ToolError"]
   },
+  "roomkit_tools.GetRoute": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
   "roomkit_tools.GetWeather": {
     "__init__": ["def", "tool"],
     "definition": ["property"],
@@ -715,6 +720,13 @@
     "read": ["async def", "path", "*", "offset=1", "limit=None"],
     "scoped": ["def", "roots", "excluded"]
   },
+  "roomkit_tools.RouteTool": {
+    "__init__": ["def", "*", "backend"],
+    "call": ["async def", "arguments"],
+    "create": ["async classmethod", "*", "backend"],
+    "definition": ["staticmethod"],
+    "get_route": ["async def", "origin", "destination", "*", "mode=None"]
+  },
   "roomkit_tools.RunTests": {
     "__init__": ["def", "tool"],
     "definition": ["property"],
@@ -960,6 +972,22 @@
   },
   "roomkit_tools.ask_user_handler": {
     "__call__": ["def", "timeout"]
+  },
+  "roomkit_tools.maps.GraphHopper": {
+    "__bases__": ["bases", "roomkit_tools.maps.RouteBackend"],
+    "__init__": ["def", "*", "api_key"],
+    "name": ["def"],
+    "route": ["async def", "origin", "destination", "mode"]
+  },
+  "roomkit_tools.maps.Osrm": {
+    "__bases__": ["bases", "roomkit_tools.maps.RouteBackend"],
+    "__init__": ["def"],
+    "name": ["def"],
+    "route": ["async def", "origin", "destination", "mode"]
+  },
+  "roomkit_tools.maps.RouteBackend": {
+    "name": ["def"],
+    "route": ["async def", "origin", "destination", "mode"]
   },
   "roomkit_tools.notify_job_ends": {
     "__call__": ["async def", "kit", "ends"]

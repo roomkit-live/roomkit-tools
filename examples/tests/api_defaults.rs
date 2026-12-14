@@ -235,6 +235,12 @@ fn network() -> Vec<(String, Value)> {
             labels
         ),
         dump!(
+            roomkit_tools_maps::GetRouteInput::new("a", "b"),
+            origin,
+            destination,
+            mode
+        ),
+        dump!(
             roomkit_tools_weather::GetWeatherInput::default(),
             location,
             day_offset,

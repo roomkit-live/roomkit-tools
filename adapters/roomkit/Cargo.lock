@@ -2290,6 +2290,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "roomkit-tools-maps"
+version = "0.4.0"
+dependencies = [
+ "reqwest",
+ "roomkit-tools-core",
+ "roomkit-tools-http",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
 name = "roomkit-tools-memory"
 version = "0.4.0"
 dependencies = [
@@ -2393,6 +2407,7 @@ dependencies = [
  "roomkit-tools-docs",
  "roomkit-tools-fs",
  "roomkit-tools-image",
+ "roomkit-tools-maps",
  "roomkit-tools-memory",
  "roomkit-tools-network",
  "roomkit-tools-ocr",

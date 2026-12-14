@@ -88,6 +88,7 @@ use roomkit_tools_fs::{
     CopyTool, DiffTool, EditTool, GlobTool, GrepTool, ListTool, MakeDirectoryTool, MoveTool,
     PatchTool, ReadTool, TrashTool, WriteTool,
 };
+use roomkit_tools_maps::RouteTool;
 #[cfg(feature = "ocr")]
 use roomkit_tools_ocr::OcrTool;
 #[cfg(feature = "pdf")]
@@ -321,6 +322,11 @@ adapter!(
 adapter!(
     /// Manage the host's local shopping or packing list.
     ManageChecklist, ChecklistTool, manage_checklist, "manage_checklist"
+);
+
+adapter!(
+    /// Route estimates with the host's selected service.
+    GetRoute, RouteTool, get_route, "get_route"
 );
 
 adapter!(

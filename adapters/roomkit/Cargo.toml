@@ -47,6 +47,7 @@ roomkit-tools-pdf = { version = "0.4.0", path = "../../crates/roomkit-tools-pdf"
 roomkit-tools-code = { version = "0.4.0", path = "../../crates/roomkit-tools-code" }
 roomkit-tools-search = { version = "0.4.0", path = "../../crates/roomkit-tools-search" }
 roomkit-tools-checklist = { version = "0.4.0", path = "../../crates/roomkit-tools-checklist" }
+roomkit-tools-maps = { version = "0.4.0", path = "../../crates/roomkit-tools-maps" }
 roomkit-tools-weather = { version = "0.4.0", path = "../../crates/roomkit-tools-weather" }
 roomkit-tools-web = { version = "0.4.0", path = "../../crates/roomkit-tools-web" }
 roomkit = { version = "0.3.0", git = "https://github.com/roomkit-live/roomkit-rs", rev = "2a58f6009bebea143b45ccd1486875e5cee7b1ef" }

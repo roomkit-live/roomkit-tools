@@ -62,6 +62,7 @@
     "FileMemory",
     "FolderEventSource",
     "ForkedProcessError",
+    "GetRoute",
     "GetWeather",
     "Glob",
     "GlobTool",
@@ -122,6 +123,7 @@
     "ProcessWrite",
     "Read",
     "ReadTool",
+    "RouteTool",
     "RunTests",
     "RustoOcr",
     "Schedule",
@@ -242,6 +244,12 @@
     "DecodedImage",
     "ViewImageTool"
   ],
+  "roomkit_tools.maps": [
+    "GraphHopper",
+    "Osrm",
+    "RouteBackend",
+    "RouteTool"
+  ],
   "roomkit_tools.memory": [
     "FileMemory",
     "MemoryBackend",
@@ -305,6 +313,7 @@
     "DocsRead",
     "DocsSearch",
     "Edit",
+    "GetRoute",
     "GetWeather",
     "Glob",
     "Grep",
@@ -422,6 +431,9 @@
     "Ocr",
     "PdfRead",
     "ViewImage"
+  ],
+  "roomkit_tools.roomkit.maps": [
+    "GetRoute"
   ],
   "roomkit_tools.roomkit.memory": [
     "Memory"

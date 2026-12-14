@@ -43,6 +43,7 @@ from .ends import notify_job_ends
 from .events import reported_events
 from .files import CodeOutline, Diff, Glob, Grep, List, Read
 from .images import Ocr, PdfRead, ViewImage
+from .maps import GetRoute
 from .memory import Memory
 from .mutations import Copy, Edit, MakeDirectory, Move, Patch, Trash, Write
 from .network import NetworkCheck, NetworkDevices
@@ -123,6 +124,7 @@ __all__ = [
     "Trash",
     "ViewImage",
     "ManageChecklist",
+    "GetRoute",
     "GetWeather",
     "WebFetch",
     "WebSearch",
