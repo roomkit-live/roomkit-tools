@@ -54,6 +54,7 @@ from .telephony import (
     TelephonyHangup,
     TelephonySendDtmf,
 )
+from .weather import GetWeather
 from .web import WebFetch, WebSearch
 
 __all__ = [
@@ -120,6 +121,7 @@ __all__ = [
     "TelephonySendDtmf",
     "Trash",
     "ViewImage",
+    "GetWeather",
     "WebFetch",
     "WebSearch",
     "Write",

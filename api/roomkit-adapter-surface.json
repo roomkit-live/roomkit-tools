@@ -1,8 +1,8 @@
 {
  "rustdoc": "1.99.1 (58cf8f9c3 2026-10-13)",
  "counts": {
-  "items": 65,
-  "methods": 61,
+  "items": 66,
+  "methods": 62,
   "associated_constants": 0,
   "trait_methods": 0,
   "fields": 0,
@@ -528,6 +528,34 @@
        {
         "name": "tool",
         "type": "EditTool"
+       }
+      ],
+      "returns": "Self",
+      "where": null
+     }
+    ],
+    "constants": [],
+    "impls": [
+     "Clone",
+     "Debug",
+     "Tool"
+    ],
+    "fields": []
+   },
+   {
+    "path": "roomkit_tools_roomkit::GetWeather",
+    "kind": "struct",
+    "decl": "pub struct GetWeather { }",
+    "non_exhaustive": false,
+    "methods": [
+     {
+      "name": "new",
+      "async": false,
+      "receiver": null,
+      "params": [
+       {
+        "name": "tool",
+        "type": "WeatherTool"
        }
       ],
       "returns": "Self",

@@ -340,6 +340,11 @@
   "roomkit_tools.ForkedProcessError": {
     "__bases__": ["bases", "roomkit_tools.ToolError"]
   },
+  "roomkit_tools.GetWeather": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
   "roomkit_tools.Glob": {
     "__init__": ["def", "tool"],
     "definition": ["property"],
@@ -891,6 +896,13 @@
     "scoped": ["def", "roots", "excluded"],
     "view": ["async def", "path", "*", "timeout_ms=None"]
   },
+  "roomkit_tools.WeatherTool": {
+    "__init__": ["def", "*", "backend", "default_location=None"],
+    "call": ["async def", "arguments"],
+    "create": ["async classmethod", "*", "backend", "default_location=None"],
+    "definition": ["staticmethod"],
+    "get_weather": ["async def", "location=None", "*", "day_offset=None", "language=None"]
+  },
   "roomkit_tools.WebFetch": {
     "__init__": ["def", "tool"],
     "definition": ["property"],
@@ -988,5 +1000,21 @@
   },
   "roomkit_tools.search.SearchBackend": {
     "capabilities": ["property"]
+  },
+  "roomkit_tools.weather.OpenMeteo": {
+    "__bases__": ["bases", "roomkit_tools.weather.WeatherBackend"],
+    "__init__": ["def"],
+    "name": ["def"],
+    "read": ["async def", "location", "language"]
+  },
+  "roomkit_tools.weather.OpenWeatherMap": {
+    "__bases__": ["bases", "roomkit_tools.weather.WeatherBackend"],
+    "__init__": ["def", "*", "api_key"],
+    "name": ["def"],
+    "read": ["async def", "location", "language"]
+  },
+  "roomkit_tools.weather.WeatherBackend": {
+    "name": ["def"],
+    "read": ["async def", "location", "language"]
   }
 }

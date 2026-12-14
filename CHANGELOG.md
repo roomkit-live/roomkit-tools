@@ -4,6 +4,10 @@ User-visible changes by release.
 
 ## Unreleased
 
+- Add [`get_weather`](guide/weather.md) for Rust, Python and RoomKit.
+  Select Open-Meteo or OpenWeatherMap with a backend object. The tool shares
+  one lookup across requests for different forecast dates.
+
 - Rust and Python hosts can [preview edits and writes](guide/filesystem.md#creating-and-editing-files)
   and use the reviewed revision to reject intervening changes. A separate
   [source workspace for copies](guide/filesystem.md#moving-copying-making-directories-and-the-trash)

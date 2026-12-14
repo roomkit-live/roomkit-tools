@@ -120,6 +120,11 @@
    "input": "EditInput",
    "output": "EditResult"
   },
+  "get_weather": {
+   "class": "roomkit_tools.WeatherTool",
+   "input": "GetWeatherInput",
+   "output": "WeatherResult"
+  },
   "glob": {
    "class": "roomkit_tools.GlobTool",
    "input": "GlobInput",
@@ -875,6 +880,13 @@
    "values": [
     "file_created",
     "file_modified"
+   ]
+  },
+  "GetWeatherInput": {
+   "fields": [
+    "day_offset",
+    "language",
+    "location"
    ]
   },
   "GlobInput": {
@@ -1822,6 +1834,41 @@
     "revision",
     "source_mime_type",
     "width"
+   ]
+  },
+  "WeatherDay": {
+   "fields": [
+    "condition",
+    "day",
+    "precipitation_mm",
+    "temperature_max_c",
+    "temperature_min_c"
+   ]
+  },
+  "WeatherHour": {
+   "fields": [
+    "condition",
+    "is_day",
+    "precipitation_probability",
+    "temperature_c",
+    "time"
+   ]
+  },
+  "WeatherResult": {
+   "fields": [
+    "apparent_temperature_c",
+    "condition",
+    "daily",
+    "hourly",
+    "humidity_percent",
+    "is_day",
+    "location",
+    "observed_at",
+    "precipitation_mm",
+    "provider",
+    "target_date",
+    "temperature_c",
+    "wind_kph"
    ]
   },
   "WebFetchInput": {

@@ -62,6 +62,7 @@ Run `cargo doc --workspace --no-deps --open` for field-level API documentation.
 | `roomkit-tools-code` | Tree-sitter outlines for Rust, Python and TypeScript |
 | `roomkit-tools-image` | Local image decoding and bounded PNG previews |
 | `roomkit-tools-http` | Internal: the DNS-pinned transport, origin policy and body limits the web and search crates share |
+| [`roomkit-tools-weather`](weather.md) | Host-selected weather backend and cached local forecasts |
 | `roomkit-tools-web` | Fetching HTTP text and HTML conversion |
 | `roomkit-tools-search` | Search contracts and optional service backends |
 | `roomkit-tools-memory` | Bounded project notes with pluggable storage and a Markdown backend |

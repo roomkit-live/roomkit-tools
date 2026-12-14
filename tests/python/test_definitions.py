@@ -73,6 +73,7 @@ from roomkit_tools.telephony import (
     TelephonyHangupTool,
     TelephonySendDtmfTool,
 )
+from roomkit_tools.weather import WeatherTool
 from roomkit_tools.web import WebFetchTool
 
 NUMBER_WIDTHS = {
@@ -154,6 +155,7 @@ def definitions() -> list[dict]:
         TimerStartTool,
         TrashTool,
         ViewImageTool,
+        WeatherTool,
         WebFetchTool,
         WebSearchTool,
         WriteTool,

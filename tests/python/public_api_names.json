@@ -61,6 +61,7 @@
     "FileMemory",
     "FolderEventSource",
     "ForkedProcessError",
+    "GetWeather",
     "Glob",
     "GlobTool",
     "Grep",
@@ -156,6 +157,7 @@
     "UnsupportedResourceError",
     "ViewImage",
     "ViewImageTool",
+    "WeatherTool",
     "WebFetch",
     "WebFetchTool",
     "WebSearch",
@@ -298,6 +300,7 @@
     "DocsRead",
     "DocsSearch",
     "Edit",
+    "GetWeather",
     "Glob",
     "Grep",
     "List",
@@ -444,6 +447,9 @@
     "TelephonyHangup",
     "TelephonySendDtmf"
   ],
+  "roomkit_tools.roomkit.weather": [
+    "GetWeather"
+  ],
   "roomkit_tools.roomkit.web": [
     "WebFetch",
     "WebSearch"
@@ -475,6 +481,12 @@
     "TelephonyHangupTool",
     "TelephonyScope",
     "TelephonySendDtmfTool"
+  ],
+  "roomkit_tools.weather": [
+    "OpenMeteo",
+    "OpenWeatherMap",
+    "WeatherBackend",
+    "WeatherTool"
   ],
   "roomkit_tools.web": [
     "WebFetchTool"

@@ -229,6 +229,12 @@ fn processes() -> Vec<(String, Value)> {
 fn network() -> Vec<(String, Value)> {
     vec![
         dump!(
+            roomkit_tools_weather::GetWeatherInput::default(),
+            location,
+            day_offset,
+            language
+        ),
+        dump!(
             roomkit_tools_web::WebFetchInput::new("a"),
             url,
             format,

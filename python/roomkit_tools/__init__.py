@@ -111,6 +111,7 @@ from .roomkit import (
     DocsRead,
     DocsSearch,
     Edit,
+    GetWeather,
     Glob,
     Grep,
     List,
@@ -170,6 +171,7 @@ from .telephony import (
     TelephonyScope,
     TelephonySendDtmfTool,
 )
+from .weather import WeatherTool
 from .web import WebFetchTool
 from .workspace import Workspace
 
@@ -333,6 +335,8 @@ __all__ = [
     "Workspace",
     "Write",
     "WriteTool",
+    "WeatherTool",
+    "GetWeather",
     "WebFetch",
     "WebSearch",
     "WebSearchTool",

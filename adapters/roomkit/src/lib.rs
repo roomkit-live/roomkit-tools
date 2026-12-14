@@ -92,6 +92,7 @@ use roomkit_tools_ocr::OcrTool;
 #[cfg(feature = "pdf")]
 use roomkit_tools_pdf::PdfReadTool;
 use roomkit_tools_search::WebSearchTool;
+use roomkit_tools_weather::WeatherTool;
 use roomkit_tools_web::WebFetchTool;
 
 use bridge::{ai_tool, anyone, serve, tool_error};
@@ -314,6 +315,11 @@ adapter!(
     /// The host and model must inspect these; a served call is not proof that
     /// every requested change was applied. Dropping a call cancels between effects.
     Patch, PatchTool, patch, "patch"
+);
+
+adapter!(
+    /// Current conditions and local forecasts with a host-selected provider.
+    GetWeather, WeatherTool, get_weather, "get_weather"
 );
 
 adapter!(
