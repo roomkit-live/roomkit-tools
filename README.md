@@ -65,6 +65,7 @@ their own, without RoomKit or a model.
 | Output archives | `output_read`, `output_forget` | [Processes](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/processes.md#optional-command-output-retention) |
 | Checklists | `manage_checklist` | [Checklists](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/checklist.md) |
 | Calendar and reminders | `get_agenda`, `get_reminders` | [Calendar and reminders](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/agenda.md) |
+| Recipes | `manage_recipe` | [Recipes](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/recipe.md) |
 | Clock | `get_current_time`, `get_date_info`, `convert_time` | [Clock](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/clock.md) |
 | Maps | `get_route` | [Maps](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/maps.md) |
 | Weather | `get_weather` | [Weather](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/weather.md) |

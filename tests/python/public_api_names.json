@@ -87,6 +87,7 @@
     "MakeDirectory",
     "MakeDirectoryTool",
     "ManageChecklist",
+    "ManageRecipe",
     "MediaControl",
     "MediaControlTool",
     "Memory",
@@ -132,6 +133,7 @@
     "ProcessWrite",
     "Read",
     "ReadTool",
+    "RecipeTool",
     "RemindersTool",
     "RouteTool",
     "RunTests",
@@ -314,6 +316,11 @@
     "ProcessSession",
     "ShellTool"
   ],
+  "roomkit_tools.recipe": [
+    "MemoryRecipeBackend",
+    "RecipeBackend",
+    "RecipeTool"
+  ],
   "roomkit_tools.roomkit": [
     "ActiveWindow",
     "AgentFollowup",
@@ -350,6 +357,7 @@
     "List",
     "MakeDirectory",
     "ManageChecklist",
+    "ManageRecipe",
     "MediaControl",
     "Memory",
     "Move",
@@ -496,6 +504,9 @@
     "PlanList",
     "PlanRead",
     "PlanUpdate"
+  ],
+  "roomkit_tools.roomkit.recipe": [
+    "ManageRecipe"
   ],
   "roomkit_tools.roomkit.run_tests": [
     "RunTests"

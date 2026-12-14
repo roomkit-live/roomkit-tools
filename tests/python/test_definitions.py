@@ -69,6 +69,7 @@ from roomkit_tools.plans import (
     PlanReadTool,
     PlanUpdateTool,
 )
+from roomkit_tools.recipe import RecipeTool
 from roomkit_tools.search import WebSearchTool
 from roomkit_tools.telephony import (
     TelephonyBlindTransferTool,
@@ -165,6 +166,7 @@ def definitions() -> list[dict]:
         ConvertTimeTool,
         CurrentTimeTool,
         DateInfoTool,
+        RecipeTool,
         RouteTool,
         WeatherTool,
         WebFetchTool,

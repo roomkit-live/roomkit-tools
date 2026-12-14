@@ -510,6 +510,11 @@
     "definition": ["property"],
     "handler": ["async def", "name", "arguments"]
   },
+  "roomkit_tools.ManageRecipe": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
   "roomkit_tools.MediaControl": {
     "__init__": ["def", "tool"],
     "definition": ["property"],
@@ -772,6 +777,13 @@
     "definition": ["staticmethod"],
     "read": ["async def", "path", "*", "offset=1", "limit=None"],
     "scoped": ["def", "roots", "excluded"]
+  },
+  "roomkit_tools.RecipeTool": {
+    "__init__": ["def", "*", "backend"],
+    "call": ["async def", "arguments"],
+    "create": ["async classmethod", "*", "backend"],
+    "definition": ["staticmethod"],
+    "manage_recipe": ["async def", "action", "*", "title=None", "servings=None", "ingredients=None", "steps=None", "step=None"]
   },
   "roomkit_tools.RemindersTool": {
     "__init__": ["def", "*", "backend"],
@@ -1080,6 +1092,15 @@
   },
   "roomkit_tools.notify_job_ends": {
     "__call__": ["async def", "kit", "ends"]
+  },
+  "roomkit_tools.recipe.MemoryRecipeBackend": {
+    "__init__": ["def"],
+    "load": ["def"],
+    "save": ["def", "recipe"]
+  },
+  "roomkit_tools.recipe.RecipeBackend": {
+    "load": ["def"],
+    "save": ["def", "recipe"]
   },
   "roomkit_tools.reported_events": {
     "__call__": ["def", "name", "open_events", "*", "to_message=None"]

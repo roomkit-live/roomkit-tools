@@ -226,7 +226,7 @@ fn processes() -> Vec<(String, Value)> {
     ]
 }
 
-fn network() -> Vec<(String, Value)> {
+fn assistant() -> Vec<(String, Value)> {
     vec![
         dump!(
             roomkit_tools_checklist::ManageChecklistInput::new("status"),
@@ -251,8 +251,22 @@ fn network() -> Vec<(String, Value)> {
             to_timezone,
             date
         ),
+        dump!(
+            roomkit_tools_recipe::ManageRecipeInput::new("status"),
+            action,
+            title,
+            servings,
+            ingredients,
+            steps,
+            step
+        ),
         dump!(roomkit_tools_agenda::GetAgendaInput::default(), date),
         dump!(roomkit_tools_agenda::GetRemindersInput::default(), date),
+    ]
+}
+
+fn network() -> Vec<(String, Value)> {
+    vec![
         dump!(
             roomkit_tools_maps::GetRouteInput::new("a", "b"),
             origin,
@@ -479,6 +493,7 @@ fn every_keyword_struct_dumps_its_defaults() {
         files(),
         discovery(),
         processes(),
+        assistant(),
         network(),
         media(),
         knowledge(),

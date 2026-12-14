@@ -91,6 +91,7 @@ from .plans import (
     PlanUpdateTool,
 )
 from .process import DEFAULT_INHERITED_ENV, ProcessSession, ShellTool
+from .recipe import RecipeTool
 from .roomkit import (
     ActiveWindow,
     AgentFollowup,
@@ -127,6 +128,7 @@ from .roomkit import (
     List,
     MakeDirectory,
     ManageChecklist,
+    ManageRecipe,
     MediaControl,
     Memory,
     Move,
@@ -358,6 +360,8 @@ __all__ = [
     "GetCurrentTime",
     "DateInfoTool",
     "GetDateInfo",
+    "RecipeTool",
+    "ManageRecipe",
     "RouteTool",
     "WeatherTool",
     "GetRoute",

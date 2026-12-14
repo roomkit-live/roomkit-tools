@@ -4,6 +4,8 @@ User-visible changes by release.
 
 ## Unreleased
 
+- Add [`manage_recipe`](guide/recipe.md) for Rust, Python and RoomKit.
+  Navigate steps and ingredients with a host-selected storage backend.
 - Add [clock tools](guide/clock.md) for Rust, Python and RoomKit.
   Compare time zones, inspect ISO calendar dates and convert local times offline.
 - Add [`get_agenda` and `get_reminders`](guide/agenda.md) for Rust, Python and RoomKit.

@@ -14,7 +14,8 @@ use tokio_util::sync::CancellationToken;
 /// counts start again from them, so a test rerun after an edit is no loop. A
 /// shell command may change files too, but marking it would restart the counts
 /// at each command, and two commands alternating in a loop would go unnoticed.
-const CHANGES_STATE: [&str; 9] = [
+const CHANGES_STATE: [&str; 10] = [
+    "manage_recipe",
     "manage_checklist",
     "write",
     "edit",

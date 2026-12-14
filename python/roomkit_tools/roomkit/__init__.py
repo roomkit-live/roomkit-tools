@@ -50,6 +50,7 @@ from .memory import Memory
 from .mutations import Copy, Edit, MakeDirectory, Move, Patch, Trash, Write
 from .network import NetworkCheck, NetworkDevices
 from .plans import PlanCreate, PlanDelete, PlanList, PlanRead, PlanUpdate
+from .recipe import ManageRecipe
 from .run_tests import RunTests
 from .telephony import (
     TelephonyBlindTransfer,
@@ -131,6 +132,7 @@ __all__ = [
     "ConvertTime",
     "GetCurrentTime",
     "GetDateInfo",
+    "ManageRecipe",
     "GetRoute",
     "GetWeather",
     "WebFetch",

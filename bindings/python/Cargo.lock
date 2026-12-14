@@ -2639,11 +2639,24 @@ dependencies = [
  "roomkit-tools-pdf",
  "roomkit-tools-plans",
  "roomkit-tools-process",
+ "roomkit-tools-recipe",
  "roomkit-tools-schedule",
  "roomkit-tools-search",
  "roomkit-tools-telephony",
  "roomkit-tools-weather",
  "roomkit-tools-web",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
+name = "roomkit-tools-recipe"
+version = "0.4.0"
+dependencies = [
+ "roomkit-tools-core",
  "schemars",
  "serde",
  "serde_json",

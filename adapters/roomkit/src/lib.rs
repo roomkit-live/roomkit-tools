@@ -95,6 +95,7 @@ use roomkit_tools_maps::RouteTool;
 use roomkit_tools_ocr::OcrTool;
 #[cfg(feature = "pdf")]
 use roomkit_tools_pdf::PdfReadTool;
+use roomkit_tools_recipe::RecipeTool;
 use roomkit_tools_search::WebSearchTool;
 use roomkit_tools_weather::WeatherTool;
 use roomkit_tools_web::WebFetchTool;
@@ -347,6 +348,11 @@ adapter!(
 adapter!(
     /// Convert a civil time between time zones.
     ConvertTime, ConvertTimeTool, convert_time, "convert_time"
+);
+
+adapter!(
+    /// Manage one recipe and its current instruction.
+    ManageRecipe, RecipeTool, manage_recipe, "manage_recipe"
 );
 
 adapter!(

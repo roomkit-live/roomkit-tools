@@ -180,6 +180,11 @@
    "input": "ManageChecklistInput",
    "output": "ChecklistResult"
   },
+  "manage_recipe": {
+   "class": "roomkit_tools.RecipeTool",
+   "input": "ManageRecipeInput",
+   "output": "RecipeResult"
+  },
   "media_control": {
    "class": "roomkit_tools.MediaControlTool",
    "input": "MediaControlInput",
@@ -1129,6 +1134,16 @@
     "title"
    ]
   },
+  "ManageRecipeInput": {
+   "fields": [
+    "action",
+    "ingredients",
+    "servings",
+    "step",
+    "steps",
+    "title"
+   ]
+  },
   "MediaAction": {
    "values": [
     "play_pause",
@@ -1678,6 +1693,16 @@
     "path",
     "revision",
     "truncated"
+   ]
+  },
+  "RecipeResult": {
+   "fields": [
+    "ingredients",
+    "servings",
+    "showing_ingredients",
+    "step",
+    "steps",
+    "title"
    ]
   },
   "ReminderItem": {
