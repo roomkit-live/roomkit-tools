@@ -1,5 +1,6 @@
 """Optional adapters for RoomKit Python's public Tool protocol."""
 
+from .agenda import GetAgenda, GetReminders
 from .agents import (
     AgentFollowup,
     AgentSend,
@@ -124,6 +125,8 @@ __all__ = [
     "Trash",
     "ViewImage",
     "ManageChecklist",
+    "GetAgenda",
+    "GetReminders",
     "GetRoute",
     "GetWeather",
     "WebFetch",

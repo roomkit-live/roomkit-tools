@@ -87,6 +87,7 @@ DISTRIBUTIONS = {
             "objc2-core-graphics-0.3.2": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
             "objc2-core-media-0.3.2": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
             "objc2-core-video-0.3.2": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
+            "objc2-event-kit-0.3.2": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
             "objc2-foundation-0.3.2": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
             "objc2-io-surface-0.3.2": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
             "block2-0.6.2": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),

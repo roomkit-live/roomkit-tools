@@ -234,6 +234,8 @@ fn network() -> Vec<(String, Value)> {
             title,
             labels
         ),
+        dump!(roomkit_tools_agenda::GetAgendaInput::default(), date),
+        dump!(roomkit_tools_agenda::GetRemindersInput::default(), date),
         dump!(
             roomkit_tools_maps::GetRouteInput::new("a", "b"),
             origin,

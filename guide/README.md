@@ -20,6 +20,7 @@ distinguishes development builds from available previews.
 | [Source outlines](code.md) | Rust, Python and TypeScript symbols, signatures, ranges and parsing limits |
 | [Processes and archives](processes.md) | Shell, persistent stdin/stdout, deadlines, logs and cleanup |
 | [Checklists](checklist.md) | Shopping and packing lists with host-managed storage |
+| [Calendar and reminders](agenda.md) | Read events and open reminders from independent providers |
 | [Maps](maps.md) | Travel estimates with Photon and OSRM or GraphHopper |
 | [Weather](weather.md) | Current conditions and local forecasts from Open-Meteo or OpenWeatherMap |
 | [Web](web.md) | Fetching, origin policy, search providers, citations and budgets |

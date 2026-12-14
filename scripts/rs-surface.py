@@ -50,6 +50,7 @@ CRATES = (
     "roomkit_tools_fs",
     "roomkit_tools_process",
     "roomkit_tools_checklist",
+    "roomkit_tools_agenda",
     "roomkit_tools_maps",
     "roomkit_tools_weather",
     "roomkit_tools_web",

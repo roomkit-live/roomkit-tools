@@ -3,6 +3,7 @@
     "AccessRefusedError",
     "ActiveWindow",
     "ActiveWindowTool",
+    "AgendaTool",
     "AgentBackend",
     "AgentFollowup",
     "AgentFollowupTool",
@@ -62,6 +63,8 @@
     "FileMemory",
     "FolderEventSource",
     "ForkedProcessError",
+    "GetAgenda",
+    "GetReminders",
     "GetRoute",
     "GetWeather",
     "Glob",
@@ -123,6 +126,7 @@
     "ProcessWrite",
     "Read",
     "ReadTool",
+    "RemindersTool",
     "RouteTool",
     "RunTests",
     "RustoOcr",
@@ -173,6 +177,14 @@
     "notify_job_ends",
     "reported_events",
     "roomkit_owner"
+  ],
+  "roomkit_tools.agenda": [
+    "AgendaTool",
+    "AppleCalendar",
+    "AppleReminders",
+    "CalendarBackend",
+    "ReminderBackend",
+    "RemindersTool"
   ],
   "roomkit_tools.agents": [
     "AgentBackend",
@@ -313,6 +325,8 @@
     "DocsRead",
     "DocsSearch",
     "Edit",
+    "GetAgenda",
+    "GetReminders",
     "GetRoute",
     "GetWeather",
     "Glob",
@@ -363,6 +377,10 @@
     "notify_job_ends",
     "reported_events",
     "roomkit_owner"
+  ],
+  "roomkit_tools.roomkit.agenda": [
+    "GetAgenda",
+    "GetReminders"
   ],
   "roomkit_tools.roomkit.agents": [
     "AgentFollowup",

@@ -120,6 +120,16 @@
    "input": "EditInput",
    "output": "EditResult"
   },
+  "get_agenda": {
+   "class": "roomkit_tools.AgendaTool",
+   "input": "GetAgendaInput",
+   "output": "AgendaResult"
+  },
+  "get_reminders": {
+   "class": "roomkit_tools.RemindersTool",
+   "input": "GetRemindersInput",
+   "output": "RemindersResult"
+  },
   "get_route": {
    "class": "roomkit_tools.RouteTool",
    "input": "GetRouteInput",
@@ -365,6 +375,14 @@
     "url"
    ]
   },
+  "AgendaResult": {
+   "fields": [
+    "date",
+    "events",
+    "provider",
+    "truncated"
+   ]
+  },
   "AgentFollowupInput": {
    "fields": [
     "agent_id",
@@ -438,6 +456,14 @@
    "fields": [
     "level",
     "muted"
+   ]
+  },
+  "CalendarEvent": {
+   "fields": [
+    "end",
+    "location",
+    "start",
+    "title"
    ]
   },
   "CallInfo": {
@@ -903,6 +929,16 @@
    "values": [
     "file_created",
     "file_modified"
+   ]
+  },
+  "GetAgendaInput": {
+   "fields": [
+    "date"
+   ]
+  },
+  "GetRemindersInput": {
+   "fields": [
+    "date"
    ]
   },
   "GetRouteInput": {
@@ -1569,6 +1605,20 @@
     "next_offset",
     "path",
     "revision",
+    "truncated"
+   ]
+  },
+  "ReminderItem": {
+   "fields": [
+    "due",
+    "title"
+   ]
+  },
+  "RemindersResult": {
+   "fields": [
+    "date",
+    "provider",
+    "reminders",
     "truncated"
    ]
   },

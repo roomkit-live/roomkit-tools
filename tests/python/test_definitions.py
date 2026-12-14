@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 from roomkit_tools import OutputStore, ProcessSession, ShellTool
+from roomkit_tools.agenda import AgendaTool, RemindersTool
 from roomkit_tools.agents import (
     AgentFollowupTool,
     AgentSendTool,
@@ -158,6 +159,8 @@ def definitions() -> list[dict]:
         TrashTool,
         ViewImageTool,
         ChecklistTool,
+        AgendaTool,
+        RemindersTool,
         RouteTool,
         WeatherTool,
         WebFetchTool,

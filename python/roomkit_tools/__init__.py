@@ -9,6 +9,7 @@ from ._native import (
     ToolIOError,
     UnsupportedResourceError,
 )
+from .agenda import AgendaTool, RemindersTool
 from .agents import (
     AgentBackend,
     AgentFollowupTool,
@@ -113,6 +114,8 @@ from .roomkit import (
     DocsRead,
     DocsSearch,
     Edit,
+    GetAgenda,
+    GetReminders,
     GetRoute,
     GetWeather,
     Glob,
@@ -341,6 +344,10 @@ __all__ = [
     "WriteTool",
     "ChecklistTool",
     "ManageChecklist",
+    "AgendaTool",
+    "GetAgenda",
+    "RemindersTool",
+    "GetReminders",
     "RouteTool",
     "WeatherTool",
     "GetRoute",

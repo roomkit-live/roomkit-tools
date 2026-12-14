@@ -1,0 +1,27 @@
+[package]
+name = "roomkit-tools-agenda"
+description = "Read a daily agenda and open reminders from host-selected providers"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+
+[dependencies]
+roomkit-tools-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true
+jiff = { workspace = true, features = ["tz-system"] }
+tokio = { workspace = true, features = ["time", "rt", "macros", "sync"] }
+tokio-util.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2.workspace = true
+objc2.workspace = true
+objc2-foundation = { workspace = true, features = ["NSDate", "NSCalendar", "NSPredicate", "NSTimeZone"] }
+objc2-event-kit = { version = "0.3.2", default-features = false, features = ["std", "EKObject", "EKCalendar", "EKCalendarItem", "EKReminder", "EKEvent", "EKEventStore", "EKTypes", "block2"] }
+
+[lints]
+workspace = true

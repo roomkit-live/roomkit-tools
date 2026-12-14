@@ -183,6 +183,7 @@ host_options!(
     max_context_lines
 );
 
+mod agenda;
 mod checklist;
 mod maps;
 mod mutation;
@@ -437,6 +438,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<Cancellation>()?;
     module.add_class::<PythonCodeOutlineTool>()?;
     module.add_class::<PythonViewImageTool>()?;
+    module.add_class::<agenda::PythonAgendaContract>()?;
     module.add_class::<checklist::PythonChecklistTool>()?;
     module.add_class::<maps::PythonRouteBackend>()?;
     module.add_class::<weather::PythonWeatherBackend>()?;

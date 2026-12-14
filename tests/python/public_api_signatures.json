@@ -13,6 +13,13 @@
     "definition": ["classmethod"],
     "is_available": ["def"]
   },
+  "roomkit_tools.AgendaTool": {
+    "__init__": ["def", "*", "backend"],
+    "call": ["async def", "arguments"],
+    "create": ["async classmethod", "*", "backend"],
+    "definition": ["staticmethod"],
+    "get_agenda": ["async def", "date=None"]
+  },
   "roomkit_tools.AgentBackend": {
     "ask": ["async def", "scope", "*", "questions"],
     "cancel": ["async def", "scope", "*", "task_id"],
@@ -346,6 +353,16 @@
   },
   "roomkit_tools.ForkedProcessError": {
     "__bases__": ["bases", "roomkit_tools.ToolError"]
+  },
+  "roomkit_tools.GetAgenda": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
+  "roomkit_tools.GetReminders": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
   },
   "roomkit_tools.GetRoute": {
     "__init__": ["def", "tool"],
@@ -720,6 +737,13 @@
     "read": ["async def", "path", "*", "offset=1", "limit=None"],
     "scoped": ["def", "roots", "excluded"]
   },
+  "roomkit_tools.RemindersTool": {
+    "__init__": ["def", "*", "backend"],
+    "call": ["async def", "arguments"],
+    "create": ["async classmethod", "*", "backend"],
+    "definition": ["staticmethod"],
+    "get_reminders": ["async def", "date=None"]
+  },
   "roomkit_tools.RouteTool": {
     "__init__": ["def", "*", "backend"],
     "call": ["async def", "arguments"],
@@ -969,6 +993,26 @@
     "definition": ["classmethod"],
     "preview": ["async def", "path", "content", "*", "overwrite=False", "expected_revision=None"],
     "write": ["async def", "path", "content", "*", "overwrite=False", "expected_revision=None"]
+  },
+  "roomkit_tools.agenda.AppleCalendar": {
+    "__init__": ["def"],
+    "events": ["async def", "date"],
+    "is_available": ["def"],
+    "name": ["def"]
+  },
+  "roomkit_tools.agenda.AppleReminders": {
+    "__init__": ["def"],
+    "is_available": ["def"],
+    "name": ["def"],
+    "reminders": ["async def", "date"]
+  },
+  "roomkit_tools.agenda.CalendarBackend": {
+    "events": ["async def", "date"],
+    "name": ["def"]
+  },
+  "roomkit_tools.agenda.ReminderBackend": {
+    "name": ["def"],
+    "reminders": ["async def", "date"]
   },
   "roomkit_tools.ask_user_handler": {
     "__call__": ["def", "timeout"]

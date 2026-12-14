@@ -82,6 +82,7 @@ use std::sync::Arc;
 
 use roomkit::model::Metadata;
 use roomkit_ai::{AiTool, Tool, ToolFuture};
+use roomkit_tools_agenda::{AgendaTool, RemindersTool};
 use roomkit_tools_checklist::ChecklistTool;
 use roomkit_tools_code::CodeOutlineTool;
 use roomkit_tools_fs::{
@@ -322,6 +323,16 @@ adapter!(
 adapter!(
     /// Manage the host's local shopping or packing list.
     ManageChecklist, ChecklistTool, manage_checklist, "manage_checklist"
+);
+
+adapter!(
+    /// Read one day from the selected calendar service.
+    GetAgenda, AgendaTool, get_agenda, "get_agenda"
+);
+
+adapter!(
+    /// List open reminders from the selected service.
+    GetReminders, RemindersTool, get_reminders, "get_reminders"
 );
 
 adapter!(
