@@ -17,6 +17,7 @@ from roomkit_tools.agents import (
     TaskStatusTool,
 )
 from roomkit_tools.checklist import ChecklistTool
+from roomkit_tools.clock import ConvertTimeTool, CurrentTimeTool, DateInfoTool
 from roomkit_tools.code import CodeOutlineTool
 from roomkit_tools.computer import (
     ComputerActTool,
@@ -161,6 +162,9 @@ def definitions() -> list[dict]:
         ChecklistTool,
         AgendaTool,
         RemindersTool,
+        ConvertTimeTool,
+        CurrentTimeTool,
+        DateInfoTool,
         RouteTool,
         WeatherTool,
         WebFetchTool,

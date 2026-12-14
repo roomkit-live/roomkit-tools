@@ -185,6 +185,7 @@ host_options!(
 
 mod agenda;
 mod checklist;
+mod clock;
 mod maps;
 mod mutation;
 mod output;
@@ -439,6 +440,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<PythonCodeOutlineTool>()?;
     module.add_class::<PythonViewImageTool>()?;
     module.add_class::<agenda::PythonAgendaContract>()?;
+    module.add_class::<clock::PythonClockContract>()?;
     module.add_class::<checklist::PythonChecklistTool>()?;
     module.add_class::<maps::PythonRouteBackend>()?;
     module.add_class::<weather::PythonWeatherBackend>()?;

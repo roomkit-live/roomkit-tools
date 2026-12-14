@@ -212,6 +212,18 @@
     "call": ["async def", "arguments"],
     "definition": ["classmethod"]
   },
+  "roomkit_tools.ConvertTime": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
+  "roomkit_tools.ConvertTimeTool": {
+    "__init__": ["def", "*", "backend"],
+    "call": ["async def", "arguments"],
+    "convert_time": ["async def", "time", "from_timezone", "to_timezone", "*", "date=None"],
+    "create": ["async classmethod", "*", "backend"],
+    "definition": ["classmethod"]
+  },
   "roomkit_tools.Copy": {
     "__init__": ["def", "tool"],
     "definition": ["property"],
@@ -234,6 +246,20 @@
     "inspect_window": ["async def", "arguments"],
     "is_available": ["def"],
     "list_windows": ["async def", "arguments"]
+  },
+  "roomkit_tools.CurrentTimeTool": {
+    "__init__": ["def", "*", "backend"],
+    "call": ["async def", "arguments"],
+    "create": ["async classmethod", "*", "backend"],
+    "definition": ["classmethod"],
+    "get_current_time": ["async def", "timezone=None", "*", "compare=None"]
+  },
+  "roomkit_tools.DateInfoTool": {
+    "__init__": ["def", "*", "backend"],
+    "call": ["async def", "arguments"],
+    "create": ["async classmethod", "*", "backend"],
+    "definition": ["classmethod"],
+    "get_date_info": ["async def", "date=None", "*", "timezone=None"]
   },
   "roomkit_tools.DecodedImage": {
     "__init__": ["def", "mime", "original_width", "original_height", "orientation_applied", "width", "height", "pixels"]
@@ -355,6 +381,16 @@
     "__bases__": ["bases", "roomkit_tools.ToolError"]
   },
   "roomkit_tools.GetAgenda": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
+  "roomkit_tools.GetCurrentTime": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
+  "roomkit_tools.GetDateInfo": {
     "__init__": ["def", "tool"],
     "definition": ["property"],
     "handler": ["async def", "name", "arguments"]
@@ -1016,6 +1052,15 @@
   },
   "roomkit_tools.ask_user_handler": {
     "__call__": ["def", "timeout"]
+  },
+  "roomkit_tools.clock.ClockBackend": {
+    "timezone": ["def"],
+    "unix_timestamp": ["def"]
+  },
+  "roomkit_tools.clock.SystemClock": {
+    "__init__": ["def"],
+    "timezone": ["def"],
+    "unix_timestamp": ["def"]
   },
   "roomkit_tools.maps.GraphHopper": {
     "__bases__": ["bases", "roomkit_tools.maps.RouteBackend"],

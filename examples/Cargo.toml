@@ -18,6 +18,7 @@ roomkit-tools-fs.workspace = true
 roomkit-tools-process.workspace = true
 roomkit-tools-checklist.workspace = true
 roomkit-tools-agenda.workspace = true
+roomkit-tools-clock.workspace = true
 roomkit-tools-maps.workspace = true
 roomkit-tools-weather.workspace = true
 roomkit-tools-web.workspace = true

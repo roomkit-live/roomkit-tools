@@ -234,6 +234,23 @@ fn network() -> Vec<(String, Value)> {
             title,
             labels
         ),
+        dump!(
+            roomkit_tools_clock::GetCurrentTimeInput::default(),
+            timezone,
+            compare
+        ),
+        dump!(
+            roomkit_tools_clock::GetDateInfoInput::default(),
+            date,
+            timezone
+        ),
+        dump!(
+            roomkit_tools_clock::ConvertTimeInput::new("14:00", "UTC", "Asia/Tokyo"),
+            time,
+            from_timezone,
+            to_timezone,
+            date
+        ),
         dump!(roomkit_tools_agenda::GetAgendaInput::default(), date),
         dump!(roomkit_tools_agenda::GetRemindersInput::default(), date),
         dump!(

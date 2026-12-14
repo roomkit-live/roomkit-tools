@@ -85,6 +85,11 @@
    "input": "ComputerListWindowsInput",
    "output": "ComputerListWindowsResult"
   },
+  "convert_time": {
+   "class": "roomkit_tools.ConvertTimeTool",
+   "input": "ConvertTimeInput",
+   "output": "ConversionResult"
+  },
   "copy": {
    "class": "roomkit_tools.CopyTool",
    "input": "CopyInput",
@@ -124,6 +129,16 @@
    "class": "roomkit_tools.AgendaTool",
    "input": "GetAgendaInput",
    "output": "AgendaResult"
+  },
+  "get_current_time": {
+   "class": "roomkit_tools.CurrentTimeTool",
+   "input": "GetCurrentTimeInput",
+   "output": "CurrentTimeResult"
+  },
+  "get_date_info": {
+   "class": "roomkit_tools.DateInfoTool",
+   "input": "GetDateInfoInput",
+   "output": "DateInfoResult"
   },
   "get_reminders": {
    "class": "roomkit_tools.RemindersTool",
@@ -587,6 +602,16 @@
     "chars"
    ]
   },
+  "ClockReading": {
+   "fields": [
+    "date",
+    "day_offset",
+    "location",
+    "time",
+    "timezone",
+    "utc_offset"
+   ]
+  },
   "CodeLanguage": {
    "values": [
     "rust",
@@ -720,6 +745,21 @@
     "window_id"
    ]
   },
+  "ConversionResult": {
+   "fields": [
+    "destination",
+    "source",
+    "utc"
+   ]
+  },
+  "ConvertTimeInput": {
+   "fields": [
+    "date",
+    "from_timezone",
+    "time",
+    "to_timezone"
+   ]
+  },
   "CopyInput": {
    "fields": [
     "destination",
@@ -735,6 +775,26 @@
     "files",
     "kind",
     "source"
+   ]
+  },
+  "CurrentTimeResult": {
+   "fields": [
+    "compare",
+    "primary",
+    "unix_timestamp",
+    "utc"
+   ]
+  },
+  "DateInfoResult": {
+   "fields": [
+    "date",
+    "day_of_week",
+    "is_weekend",
+    "location",
+    "quarter",
+    "timezone",
+    "week_number",
+    "week_year"
    ]
   },
   "DelegateTaskInput": {
@@ -934,6 +994,18 @@
   "GetAgendaInput": {
    "fields": [
     "date"
+   ]
+  },
+  "GetCurrentTimeInput": {
+   "fields": [
+    "compare",
+    "timezone"
+   ]
+  },
+  "GetDateInfoInput": {
+   "fields": [
+    "date",
+    "timezone"
    ]
   },
   "GetRemindersInput": {

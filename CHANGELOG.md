@@ -4,6 +4,8 @@ User-visible changes by release.
 
 ## Unreleased
 
+- Add [clock tools](guide/clock.md) for Rust, Python and RoomKit.
+  Compare time zones, inspect ISO calendar dates and convert local times offline.
 - Add [`get_agenda` and `get_reminders`](guide/agenda.md) for Rust, Python and RoomKit.
   Select calendar and reminder backends independently. The macOS providers read EventKit.
 - Add [`get_route`](guide/maps.md) for Rust, Python and RoomKit.

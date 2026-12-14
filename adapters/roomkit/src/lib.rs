@@ -84,6 +84,7 @@ use roomkit::model::Metadata;
 use roomkit_ai::{AiTool, Tool, ToolFuture};
 use roomkit_tools_agenda::{AgendaTool, RemindersTool};
 use roomkit_tools_checklist::ChecklistTool;
+use roomkit_tools_clock::{ConvertTimeTool, CurrentTimeTool, DateInfoTool};
 use roomkit_tools_code::CodeOutlineTool;
 use roomkit_tools_fs::{
     CopyTool, DiffTool, EditTool, GlobTool, GrepTool, ListTool, MakeDirectoryTool, MoveTool,
@@ -333,6 +334,19 @@ adapter!(
 adapter!(
     /// List open reminders from the selected service.
     GetReminders, RemindersTool, get_reminders, "get_reminders"
+);
+
+adapter!(
+    /// Read the current time in one or more places.
+    GetCurrentTime, CurrentTimeTool, get_current_time, "get_current_time"
+);
+adapter!(
+    /// Read the calendar facts for a date in a given time zone.
+    GetDateInfo, DateInfoTool, get_date_info, "get_date_info"
+);
+adapter!(
+    /// Convert a civil time between time zones.
+    ConvertTime, ConvertTimeTool, convert_time, "convert_time"
 );
 
 adapter!(

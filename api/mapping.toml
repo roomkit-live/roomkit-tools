@@ -138,6 +138,7 @@ roomkit_tools_fs = ["roomkit_tools", "roomkit_tools.fs", "roomkit_tools.workspac
 roomkit_tools_process = ["roomkit_tools.process", "roomkit_tools.output"]
 roomkit_tools_checklist = ["roomkit_tools", "roomkit_tools.checklist"]
 roomkit_tools_agenda = ["roomkit_tools", "roomkit_tools.agenda"]
+roomkit_tools_clock = ["roomkit_tools", "roomkit_tools.clock"]
 roomkit_tools_maps = ["roomkit_tools", "roomkit_tools.maps"]
 roomkit_tools_weather = ["roomkit_tools", "roomkit_tools.weather"]
 roomkit_tools_web = ["roomkit_tools", "roomkit_tools.web"]

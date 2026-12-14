@@ -39,10 +39,14 @@
     "ComputerInspectWindowTool",
     "ComputerListWindows",
     "ComputerListWindowsTool",
+    "ConvertTime",
+    "ConvertTimeTool",
     "Copy",
     "CopyTool",
     "CuaDriver",
+    "CurrentTimeTool",
     "DEFAULT_INHERITED_ENV",
+    "DateInfoTool",
     "DecodedImage",
     "DelegateTask",
     "DelegateTaskTool",
@@ -64,6 +68,8 @@
     "FolderEventSource",
     "ForkedProcessError",
     "GetAgenda",
+    "GetCurrentTime",
+    "GetDateInfo",
     "GetReminders",
     "GetRoute",
     "GetWeather",
@@ -199,6 +205,13 @@
   "roomkit_tools.checklist": [
     "ChecklistTool"
   ],
+  "roomkit_tools.clock": [
+    "ClockBackend",
+    "ConvertTimeTool",
+    "CurrentTimeTool",
+    "DateInfoTool",
+    "SystemClock"
+  ],
   "roomkit_tools.code": [
     "CodeOutlineTool"
   ],
@@ -318,6 +331,7 @@
     "ComputerAct",
     "ComputerInspectWindow",
     "ComputerListWindows",
+    "ConvertTime",
     "Copy",
     "DelegateTask",
     "Diff",
@@ -326,6 +340,8 @@
     "DocsSearch",
     "Edit",
     "GetAgenda",
+    "GetCurrentTime",
+    "GetDateInfo",
     "GetReminders",
     "GetRoute",
     "GetWeather",
@@ -392,6 +408,11 @@
   ],
   "roomkit_tools.roomkit.checklist": [
     "ManageChecklist"
+  ],
+  "roomkit_tools.roomkit.clock": [
+    "ConvertTime",
+    "GetCurrentTime",
+    "GetDateInfo"
   ],
   "roomkit_tools.roomkit.commands": [
     "OutputForget",

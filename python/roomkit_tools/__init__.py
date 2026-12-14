@@ -21,6 +21,7 @@ from .agents import (
     TaskStatusTool,
 )
 from .checklist import ChecklistTool
+from .clock import ConvertTimeTool, CurrentTimeTool, DateInfoTool
 from .code import CodeOutlineTool
 from .computer import (
     ComputerActTool,
@@ -107,6 +108,7 @@ from .roomkit import (
     ComputerAct,
     ComputerInspectWindow,
     ComputerListWindows,
+    ConvertTime,
     Copy,
     DelegateTask,
     Diff,
@@ -115,6 +117,8 @@ from .roomkit import (
     DocsSearch,
     Edit,
     GetAgenda,
+    GetCurrentTime,
+    GetDateInfo,
     GetReminders,
     GetRoute,
     GetWeather,
@@ -348,6 +352,12 @@ __all__ = [
     "GetAgenda",
     "RemindersTool",
     "GetReminders",
+    "ConvertTimeTool",
+    "ConvertTime",
+    "CurrentTimeTool",
+    "GetCurrentTime",
+    "DateInfoTool",
+    "GetDateInfo",
     "RouteTool",
     "WeatherTool",
     "GetRoute",

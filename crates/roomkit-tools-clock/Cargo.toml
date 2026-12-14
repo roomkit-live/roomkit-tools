@@ -1,0 +1,24 @@
+[package]
+name = "roomkit-tools-clock"
+description = "Offline world clocks, calendar dates and time zone conversions"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+
+[dependencies]
+roomkit-tools-core.workspace = true
+jiff = { workspace = true, features = ["tz-system"] }
+serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true
+tokio-util.workspace = true
+tokio = { workspace = true, features = ["rt"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt", "macros"] }
+
+[lints]
+workspace = true

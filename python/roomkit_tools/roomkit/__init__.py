@@ -10,6 +10,7 @@ from .agents import (
     ask_user_handler,
 )
 from .checklist import ManageChecklist
+from .clock import ConvertTime, GetCurrentTime, GetDateInfo
 from .commands import (
     OutputForget,
     OutputRead,
@@ -127,6 +128,9 @@ __all__ = [
     "ManageChecklist",
     "GetAgenda",
     "GetReminders",
+    "ConvertTime",
+    "GetCurrentTime",
+    "GetDateInfo",
     "GetRoute",
     "GetWeather",
     "WebFetch",
