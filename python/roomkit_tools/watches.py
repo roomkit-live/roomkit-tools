@@ -113,6 +113,23 @@ class WeatherWatch:
         return report.get(measure) if units.get(measure) == reading_unit else None
 
 
+class TwelveDataWatch:
+    """A single SYMBOL:EXCHANGE regular-session price in the requested currency."""
+
+    def __init__(self, *, api_key: str) -> None:
+        self._native = _native._TwelveDataWatch(api_key)
+
+    def name(self) -> str:
+        return self._native.name()
+
+    async def read(self, resource: str, measure: str, reading_unit: str) -> float | None:
+        token = _native._Cancellation()
+        try:
+            return await self._native.read(resource, measure, reading_unit, token)
+        finally:
+            token.cancel()
+
+
 class WatchTool:
     """Bind one observation source and a host-selected store. No implicit scheduler."""
 

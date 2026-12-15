@@ -2541,7 +2541,9 @@ name = "roomkit-tools-watches"
 version = "0.5.0"
 dependencies = [
  "jiff 1.1.0",
+ "reqwest",
  "roomkit-tools-core",
+ "roomkit-tools-http",
  "roomkit-tools-schedule",
  "roomkit-tools-weather",
  "roomkit-tools-web",

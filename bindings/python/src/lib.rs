@@ -449,6 +449,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<recipe::PythonRecipeContract>()?;
     module.add_class::<checklist::PythonChecklistTool>()?;
     module.add_class::<watches::PythonWatchContract>()?;
+    module.add_class::<watches::PythonTwelveDataWatch>()?;
     module.add_class::<maps::PythonRouteBackend>()?;
     module.add_class::<weather::PythonWeatherBackend>()?;
     module.add_class::<maps::PythonRouteTool>()?;

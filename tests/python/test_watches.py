@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import AsyncMock, Mock
 
 from roomkit_tools import InvalidInputError, ManageWatches, WatchTool
-from roomkit_tools.watches import MemoryWatchStore, WeatherWatch, WebWatch
+from roomkit_tools.watches import MemoryWatchStore, TwelveDataWatch, WeatherWatch, WebWatch
 
 CREATE = dict(
     action="create",
@@ -83,6 +83,41 @@ class Watches(unittest.IsolatedAsyncioTestCase):
         ]:
             with self.assertRaises(InvalidInputError):
                 await self.tool.call(CREATE | fields)
+
+    async def test_stock_price_is_bound_to_one_listing_and_currency(self):
+        with self.assertRaises(InvalidInputError):
+            TwelveDataWatch(api_key="")
+        source = TwelveDataWatch(api_key="host-key")
+        self.assertEqual(source.name(), "stock:twelve-data")
+        self.assertNotIn("host-key", repr(source))
+        tool = WatchTool(backend=source, store=self.store)
+        args = dict(CREATE, resource="ABC:NASDAQ", measure="price")
+        for fields in [
+            dict(resource="ABC"),
+            dict(resource="ABC:NASDAQ,XYZ"),
+            dict(resource="ABC:NASDAQ?field=key"),
+            dict(measure="volume"),
+            dict(threshold=-4.0),
+            dict(reading_unit="$"),
+            dict(api_key="model"),
+        ]:
+            with self.assertRaises(InvalidInputError):
+                await tool.call(args | fields)
+        with self.assertRaises(InvalidInputError):
+            await source.read("ABC", "price", "USD")
+        result = (await tool.call(args))["data"]
+        self.assertNotIn("host-key", str(result))
+        self.assertTrue(result["approval_required"])
+        self.assertFalse(self.store.entries())
+        tool.commit(result, "one")
+        self.backend.name.return_value = source.name()
+        self.backend.read.side_effect = [None, 25.50]
+        first = await self.tool.check(self.store.entries()[0])
+        self.assertEqual(first["problem"], "No recent session quote")
+        self.assertEqual(first["state"], "active")
+        matched = await self.tool.check(first)
+        self.assertEqual(matched["state"], "matched")
+        self.assertEqual(matched["value"], 25.50)
 
     async def test_weather_has_no_unit_fallback(self):
         backend = Mock()

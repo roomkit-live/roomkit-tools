@@ -4,12 +4,14 @@
 
 mod sources;
 mod state;
+mod stocks;
 mod store;
 mod types;
 
 pub use sources::{WatchBackend, WatchExtractor, WatchFuture, WeatherWatch, WebWatch};
 #[doc(hidden)]
 pub use state::{checkable, commit_watch, plan_watch, record_watch};
+pub use stocks::TwelveDataWatch;
 pub use store::{MemoryWatchStore, WatchStore};
 pub use types::{ManageWatchesInput, Watch, WatchReading, WatchResult, WatchRule};
 

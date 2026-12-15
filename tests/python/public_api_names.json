@@ -585,6 +585,7 @@
   ],
   "roomkit_tools.watches": [
     "MemoryWatchStore",
+    "TwelveDataWatch",
     "WatchBackend",
     "WatchExtractor",
     "WatchStore",

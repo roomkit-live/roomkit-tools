@@ -13,6 +13,12 @@ fn line(text: &str, limit: usize) -> bool {
 }
 
 fn validate(rule: &WatchRule, backend: &str) -> Result<(), ToolError> {
+    if backend == crate::stocks::NAME {
+        crate::stocks::listing(&rule.resource, &rule.measure, &rule.reading_unit)?;
+        if rule.threshold <= 0.0 {
+            return Err(invalid("Use a positive share price"));
+        }
+    }
     if rule.backend != backend
         || !line(backend, 96)
         || !line(&rule.resource, 2048)
@@ -285,6 +291,8 @@ pub fn record_watch(
     };
     let problem = if failed {
         "Check failed"
+    } else if value.is_none() && backend == crate::stocks::NAME {
+        "No recent session quote"
     } else if value.is_none() {
         "No verified reading"
     } else {

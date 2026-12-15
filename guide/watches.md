@@ -7,6 +7,40 @@ scope. All sources can share one store. Expose the desired instance through
 tool name routes new requests to an allowed source and subsequent requests
 by the saved ID. Credentials and network policy stay with the host.
 
+## Regular-session stock prices
+
+Select a quote source using the same backend argument as weather or web
+monitoring. Supply your own [Twelve Data](https://twelvedata.com/pricing)
+key on the host. The key never enters model arguments or watch snapshots.
+
+```python
+import os
+
+from roomkit_tools import WatchTool
+from roomkit_tools.watches import MemoryWatchStore, TwelveDataWatch
+
+quotes = TwelveDataWatch(api_key=os.environ["TWELVE_DATA_API_KEY"])
+stocks = WatchTool(backend=quotes, store=MemoryWatchStore())
+
+
+async def propose_stock_alert():
+    return await stocks.manage_watches(
+        "create", title="Apple share price", resource="AAPL:NASDAQ",
+        measure="price", reading_unit="USD", comparison="below",
+        threshold=200, every_minutes=15, duration_days=7,
+    )
+```
+
+Rust hosts construct `TwelveDataWatch::new(&key)?` and pass it to
+`WatchTool::new` with their store. Use a single `SYMBOL:EXCHANGE` listing,
+a positive threshold and the actual three-letter currency. The backend
+uses the regular-session quote, verifies all three identifiers and accepts
+only positive prices with a last quote time in the preceding 20 minutes.
+Closed markets, missing timestamps and stale prices yield no reading.
+An access refusal reaches the host so it can pause the schedule. Calls
+consume provider credits even outside trading hours. The data can be
+delayed and crossings between checks can be missed. No order is placed.
+
 ## A weather alert in Python
 
 ```python

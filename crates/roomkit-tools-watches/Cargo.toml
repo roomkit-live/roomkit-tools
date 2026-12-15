@@ -9,6 +9,8 @@ repository.workspace = true
 readme = "README.md"
 
 [dependencies]
+roomkit-tools-http.workspace = true
+reqwest.workspace = true
 roomkit-tools-core.workspace = true
 roomkit-tools-schedule.workspace = true
 roomkit-tools-weather.workspace = true

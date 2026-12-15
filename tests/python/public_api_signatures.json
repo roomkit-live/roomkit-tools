@@ -1226,6 +1226,11 @@
     "entries": ["def"],
     "replace": ["def", "before=None", "after=None"]
   },
+  "roomkit_tools.watches.TwelveDataWatch": {
+    "__init__": ["def", "*", "api_key"],
+    "name": ["def"],
+    "read": ["async def", "resource", "measure", "reading_unit"]
+  },
   "roomkit_tools.watches.WatchBackend": {
     "name": ["def"],
     "read": ["async def", "resource", "measure", "reading_unit"]
