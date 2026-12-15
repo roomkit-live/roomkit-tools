@@ -19,13 +19,12 @@ et les tests d’Assistant utilisent uniquement des correspondants locaux.
 
 ## Essayer dans Assistant
 
-Utiliser les trois dépôts voisins `roomkit-assistant`, `roomkit-tools` et
-`roomkit`. Les nouvelles fonctions SIP dépendent encore des sources locales.
+Utiliser RoomKit 0.123 ou une version plus récente.
 Depuis `roomkit-assistant`, avec son environnement de développement déjà
 installé, lancer les tests sans trunk, clé de modèle ou microphone.
 
 ```sh
-uv run --no-sync --with-editable '../roomkit[sip]' --with ../roomkit-tools \
+uv run --no-sync --with 'roomkit[sip]>=0.123' --with 'roomkit-tools==0.5.0' \
   --with 'aiortp[g722]>=0.8.0' python -m pytest -q tests/test_phone_tools.py
 ```
 
@@ -34,8 +33,8 @@ par `python -m roomkit_assistant`. Les étapes suivantes utilisent la ligne conf
 Pour un essai local, utiliser un PBX de test sans route externe.
 
 1. Choisir le mode vocal et la voix dans **Conversation**.
-2. Ouvrir **Settings → Integrations → Tools → Phone** et activer **Allow phone calls**.
-3. Indiquer le serveur SIP sans préfixe, le compte et le mot de passe éventuel.
+2. Ouvrir **Settings → Integrations → Communications** et activer **Allow phone calls** dans **Calls**.
+3. Dans **Accounts → SIP account**, indiquer le serveur SIP sans préfixe, le compte et le mot de passe éventuel.
    Assistant utilise le trousseau système. Si ce dernier est indisponible,
    le service de secrets peut enregistrer le mot de passe en clair dans QSettings.
 4. Ouvrir **Advanced settings** pour changer le port du proxy (UDP 5060)
@@ -82,7 +81,7 @@ dans un environnement isolé. La commande recompile les outils du dépôt.
 
 ```sh
 uv run --no-project --python 3.12 --refresh-package roomkit-tools --with . \
-  --with 'roomkit[sip]==0.122.0' --with 'aiortp==0.7.0' --with numpy \
+  --with 'roomkit[sip]==0.123.0' --with 'aiortp==0.8.0' --with numpy \
   python examples/roomkit_sip_loopback.py
 ```
 
@@ -100,13 +99,9 @@ rapport reçu par le modèle et son rattachement à la réponse du chat.
 | Aucun décrochage | Invitation reçue, délai de numérotation expiré | `no_answer` |
 | Décrochage puis raccrochage distant | Le correspondant entend l’agent et raccroche avant de répondre | `no_reply` |
 
-Ces quatre cas ont été vérifiés avec RoomKit 0.121.0 et 0.122.0,
-`aiosipua` 0.7.1 et `aiortp` 0.7.0. Dans l’environnement minimal testé,
-le calcul du niveau audio a nécessité NumPy. Assistant l’installe déjà via
-`roomkit[local-audio]`. Son projet demande RoomKit ≥ 0.122.0 et installe
-`roomkit-tools` directement. L’extra `roomkit-tools[roomkit]` impose
-actuellement RoomKit < 0.122. Conserver les dépendances séparées dans
-Assistant. L’extra facultatif `sip` d’Assistant repose sur `roomkit[sip]`.
+La simulation utilise NumPy pour le calcul du niveau sonore. Assistant
+l’installe déjà via `roomkit[local-audio]`. L’extra `roomkit-tools[roomkit]`
+demande RoomKit ≥ 0.123. Le transport SIP nécessite `roomkit[sip]`.
 
 Un test séparé avec un composeur simulé a vérifié les refus avant l’appel.
 Un contexte absent, un autre fil, un autre agent, une cible ou un objectif
@@ -121,7 +116,7 @@ les quatre touches de `00*#` dans l’ordre. Avec `aiosipua` 0.7.1 et
 `aiortp` 0.8.0, nous avons dû fournir à chaque touche un horodatage RTP
 distinct pour que le correspondant reconnaisse toute la séquence.
 
-La version locale de `SIPVoiceBackend` gère les horodatages des touches
+Depuis RoomKit 0.123, `SIPVoiceBackend` gère les horodatages des touches
 et expose `blind_transfer()` pour envoyer un REFER. Sur réception du
 REFER, le correspondant appelle lui-même le poste de destination. L’agent
 attend le résultat final signalé par NOTIFY. Un succès donne `transferred`.

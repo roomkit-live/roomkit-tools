@@ -158,7 +158,7 @@ Rust exposes the same types in [roomkit-tools-schedule](../crates/roomkit-tools-
 ## Delivery to a conversation
 
 `reported_events(name, open_events, *, to_message=None)` adapts a stream to
-RoomKit Python 0.121's source protocol. Pass a factory so each session or
+RoomKit's Python source protocol. Pass a factory so each session or
 restart opens its own stream. The host supplies `SourceDelivery` when it
 attaches the provider. For example, inside an async function with a kit, room
 and agent already set up, keep the source attached for the lifetime of the

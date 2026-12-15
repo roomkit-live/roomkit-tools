@@ -6,14 +6,10 @@ import inspect
 import json
 from typing import Any
 
-from roomkit import models
-from roomkit.models import InboundMessage, TextContent
+from roomkit.models import EventReport, InboundMessage, TextContent
 from roomkit.sources import BaseSourceProvider, EmitCallback, SourceStatus
 
 from .events import _Events, _OpenEvents, _ToMessage
-
-if not hasattr(models, "EventReport"):
-    raise ImportError("reported_events requires RoomKit Python 0.121 or later for event reports")
 
 
 class _ReportedEvents(BaseSourceProvider):
@@ -34,7 +30,7 @@ class _ReportedEvents(BaseSourceProvider):
             channel_id=self.name,
             sender_id=self.name,
             content=TextContent(body=json.dumps(event, ensure_ascii=True)),
-            report=models.EventReport(source=self.name, kind=event["kind"]),
+            report=EventReport(source=self.name, kind=event["kind"]),
             metadata={"observation": event},
         )
 

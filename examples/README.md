@@ -39,7 +39,7 @@ For examples exposing `--live`, install the vLLM provider extra and configure an
 OpenAI-compatible server with tool calling enabled:
 
 ```sh
-python -m pip install 'roomkit[vllm]>=0.120,<0.122'
+python -m pip install 'roomkit[vllm]>=0.123'
 export OPENAI_BASE_URL=http://localhost:8000/v1
 export OPENAI_MODEL=your-served-model
 # Set OPENAI_API_KEY in your environment if your server requires authentication.
@@ -65,7 +65,7 @@ tool call; examples inspect actual tool results.
 | `python examples/roomkit_plans.py` | Scoped plan CRUD through RoomKit; `--live` for interactive chat and `/plans` for actual host state |
 | `python examples/roomkit_outline.py` | Locate a method, read its range, edit with its revision and rerun tests |
 | `python examples/roomkit_output.py` | Retrieve an omitted diagnostic from an archived log without rerunning the command |
-| `python examples/roomkit_event_sources.py` | Attach a file event source and verify the report received by a mock agent (RoomKit Python 0.121) |
+| `python examples/roomkit_event_sources.py` | Attach a file event source and verify the report received by a mock agent |
 | `python examples/roomkit_job_ends.py` | The agent is told when its background process ends, and answers in a turn of its own |
 | `python examples/roomkit_shell_background.py` | A build outlives the shell's timeout and moves to the background; the agent is told when it ends and reads the rest |
 
@@ -88,15 +88,15 @@ service or microphone is used.
 It checks DTMF reception at the peer, blind transfer to an answering or busy
 destination, status and hangup. Both examples use the
 [telephony tools](../guide/telephony.md) from the current checkout. Run from
-the repository root with Rust, uv and Python 3.12. The second command needs
-a sibling `../roomkit` checkout with `SIPVoiceBackend.blind_transfer`.
+the repository root with Rust, uv and Python 3.12. Both use the published
+RoomKit SIP backend.
 
 ```sh
 uv run --no-project --python 3.12 --refresh-package roomkit-tools --with . \
-  --with 'roomkit[sip]==0.122.0' --with 'aiortp==0.7.0' --with numpy \
+  --with 'roomkit[sip]==0.123.0' --with 'aiortp==0.8.0' --with numpy \
   python examples/roomkit_sip_loopback.py
 uv run --no-project --python 3.12 --refresh-package roomkit-tools --with . \
-  --with-editable '../roomkit[sip]' --with 'aiosipua[rtp]==0.7.1' \
+  --with 'roomkit[sip]==0.123.0' --with 'aiosipua[rtp]==0.7.1' \
   --with 'aiortp==0.8.0' --with numpy python examples/telephony_controls.py
 ```
 

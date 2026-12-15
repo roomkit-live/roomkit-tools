@@ -4,6 +4,11 @@ User-visible changes by release.
 
 ## Unreleased
 
+## 0.5.0
+
+- The Python `roomkit` extra now requires `roomkit>=0.123`. The standalone
+  package still has no Python runtime dependencies.
+
 - Add light capabilities, color and white temperature to the [smart home tools](guide/home.md).
   Verify brightness, hue, saturation and white temperature against the selected devices.
 

@@ -108,7 +108,7 @@ The backend permits one concurrent call and retains up to 64 calls and 1024
 operation identifiers per session. Defaults are 30 seconds to answer and
 300 seconds of conversation. Closing the backend cancels work and clears its
 registry. Transfers are opt-in and require a RoomKit SIP backend with
-`blind_transfer`. The full example currently uses the local RoomKit checkout.
+`blind_transfer`. RoomKit 0.123 includes this method.
 
 ## Implement the backend
 

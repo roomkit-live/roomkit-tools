@@ -1,6 +1,6 @@
 """Ask a contact for availability through a pair of local RoomKit SIP endpoints.
 
-Run with roomkit-tools, roomkit[sip] 0.121 or 0.122 and numpy. The chat model,
+Run with roomkit-tools, roomkit[sip] 0.123 or later and numpy. The chat model,
 voice model and transcription are scripted. SIP, RTP and report delivery are
 real. No external number, trunk, audio device or API key is used.
 """

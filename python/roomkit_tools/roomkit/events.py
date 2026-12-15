@@ -24,7 +24,7 @@ type _ToMessage = Callable[
 def reported_events(
     name: str, open_events: _OpenEvents, *, to_message: _ToMessage | None = None
 ) -> SourceProvider:
-    """Return a provider for `kit.attach_source(..., delivery=...)` in RoomKit 0.121.
+    """Return a provider for `kit.attach_source(..., delivery=...)`.
 
     RoomKit opens a fresh stream on each start and restart. By default each
     observation becomes a normal-priority report, with its kind and JSON body.

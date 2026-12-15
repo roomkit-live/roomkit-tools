@@ -29,7 +29,6 @@ class _Stream:
         self.closed.set()
 
 
-@unittest.skipUnless(hasattr(models, "EventReport"), "requires RoomKit's event-report protocol")
 class ReportedEventsTests(unittest.IsolatedAsyncioTestCase):
     async def test_schedule_reports_once_then_ends_and_reopening_does_not_replay(self):
         due = datetime.now(UTC) + timedelta(milliseconds=350)
@@ -165,10 +164,3 @@ class ReportedEventsTests(unittest.IsolatedAsyncioTestCase):
             await source.start(emit)
         emit.assert_not_awaited()
         self.assertEqual(stream.closes, 1)
-
-
-@unittest.skipIf(hasattr(models, "EventReport"), "tests compatibility with older RoomKit")
-class OlderRoomKitTests(unittest.TestCase):
-    def test_only_creating_the_adapter_requires_event_report_support(self):
-        with self.assertRaisesRegex(ImportError, "RoomKit Python 0.121"):
-            reported_events("computer", _Stream)

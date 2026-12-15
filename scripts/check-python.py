@@ -121,6 +121,7 @@ ROOMKIT_EXAMPLES = [
     ("roomkit_agents.py", "--dynamic"),
     ("roomkit_agents.py", "--dynamic", "--parallel"),
     ("roomkit_output.py",),
+    ("roomkit_event_sources.py",),
     ("roomkit_job_ends.py",),
     ("roomkit_shell_background.py",),
     ("roomkit_web.py",),
@@ -128,7 +129,7 @@ ROOMKIT_EXAMPLES = [
     ("roomkit_search.py", "--service", "fixture-openai"),
 ]
 # vLLM uses a mock HTTP transport in the adapter tests.
-ROOMKIT_VERSIONS = ("0.120.0", "0.121.0")
+ROOMKIT_VERSION = "0.123.0"
 
 
 def run(*arguments: str, cwd: Path) -> None:
@@ -300,36 +301,33 @@ def install_and_test(
     if "ROOMKIT_OCR_REFERENCE" in references:
         ocr_env["ROOMKIT_OCR_MODELS"] = str(Path(os.environ["ROOMKIT_OCR_MODELS"]).resolve())
         ocr_env["ROOMKIT_OCR_REFERENCE"] = str(references["ROOMKIT_OCR_REFERENCE"])
-    for version in ROOMKIT_VERSIONS:
-        run(
-            "uv",
-            "pip",
-            "install",
-            "--python",
-            str(python),
-            f"{package}[roomkit]",
-            f"roomkit[vllm]=={version}",
-            cwd=work,
+    run(
+        "uv",
+        "pip",
+        "install",
+        "--python",
+        str(python),
+        f"{package}[roomkit]",
+        f"roomkit[vllm]=={ROOMKIT_VERSION}",
+        cwd=work,
+    )
+    run_tests(python, root, work, "test_roomkit*.py", ocr_env)
+    run_examples(python, root, work, ROOMKIT_EXAMPLES)
+    if models := ocr_env.get("ROOMKIT_OCR_MODELS"):
+        run_examples(
+            python,
+            root,
+            work,
+            [
+                (
+                    "roomkit_ocr.py",
+                    "--models",
+                    models,
+                    "--image",
+                    str(root / "tests/fixtures/ocr/page.png"),
+                )
+            ],
         )
-        run_tests(python, root, work, "test_roomkit*.py", ocr_env)
-        run_examples(python, root, work, ROOMKIT_EXAMPLES)
-        if version == "0.121.0":
-            run_examples(python, root, work, [("roomkit_event_sources.py",)])
-        if models := ocr_env.get("ROOMKIT_OCR_MODELS"):
-            run_examples(
-                python,
-                root,
-                work,
-                [
-                    (
-                        "roomkit_ocr.py",
-                        "--models",
-                        models,
-                        "--image",
-                        str(root / "tests/fixtures/ocr/page.png"),
-                    )
-                ],
-            )
 
 
 def main() -> None:

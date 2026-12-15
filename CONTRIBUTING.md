@@ -40,7 +40,7 @@ or using newer standard-library APIs. The optional Rust adapter is a separate
 workspace; its gates are deliberately independent of standalone CI.
 
 The Python artifact checks install the package without Python dependencies first,
-then exercise the adapter with RoomKit 0.120.0 and 0.121.0. The vLLM extra
+then exercise the adapter with RoomKit 0.123.0. The vLLM extra
 is used with a mock HTTP transport for image serialization tests, not a live
 server. CI exercises standard CPython 3.12 and 3.14.
 
