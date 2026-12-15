@@ -229,6 +229,19 @@ fn processes() -> Vec<(String, Value)> {
 fn assistant() -> Vec<(String, Value)> {
     vec![
         dump!(
+            roomkit_tools_watches::ManageWatchesInput::new("list"),
+            action,
+            watch_id,
+            title,
+            resource,
+            measure,
+            reading_unit,
+            comparison,
+            threshold,
+            every_minutes,
+            duration_days
+        ),
+        dump!(
             roomkit_tools_checklist::ManageChecklistInput::new("status"),
             action,
             title,

@@ -50,6 +50,7 @@ roomkit-tools-checklist = { version = "0.5.0", path = "../../crates/roomkit-tool
 roomkit-tools-agenda = { version = "0.5.0", path = "../../crates/roomkit-tools-agenda" }
 roomkit-tools-clock = { version = "0.5.0", path = "../../crates/roomkit-tools-clock" }
 roomkit-tools-recipe = { version = "0.5.0", path = "../../crates/roomkit-tools-recipe" }
+roomkit-tools-watches = { version = "0.5.0", path = "../../crates/roomkit-tools-watches" }
 roomkit-tools-home = { version = "0.5.0", path = "../../crates/roomkit-tools-home" }
 roomkit-tools-maps = { version = "0.5.0", path = "../../crates/roomkit-tools-maps" }
 roomkit-tools-weather = { version = "0.5.0", path = "../../crates/roomkit-tools-weather" }

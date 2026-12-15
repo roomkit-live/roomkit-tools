@@ -1,0 +1,27 @@
+[package]
+name = "roomkit-tools-watches"
+description = "Host-approved monitoring of numeric observations"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+
+[dependencies]
+roomkit-tools-core.workspace = true
+roomkit-tools-schedule.workspace = true
+roomkit-tools-weather.workspace = true
+roomkit-tools-web.workspace = true
+jiff.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true
+tokio = { workspace = true, features = ["macros", "time"] }
+tokio-util.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt", "macros"] }
+
+[lints]
+workspace = true

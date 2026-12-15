@@ -80,6 +80,7 @@ from roomkit_tools.telephony import (
     TelephonyHangupTool,
     TelephonySendDtmfTool,
 )
+from roomkit_tools.watches import WatchTool
 from roomkit_tools.weather import WeatherTool
 from roomkit_tools.web import WebFetchTool
 
@@ -163,6 +164,7 @@ def definitions() -> list[dict]:
         TrashTool,
         ViewImageTool,
         ChecklistTool,
+        WatchTool,
         AgendaTool,
         RemindersTool,
         ConvertTimeTool,

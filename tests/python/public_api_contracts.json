@@ -195,6 +195,11 @@
    "input": "ManageRecipeInput",
    "output": "RecipeResult"
   },
+  "manage_watches": {
+   "class": "roomkit_tools.WatchTool",
+   "input": "ManageWatchesInput",
+   "output": "WatchResult"
+  },
   "media_control": {
    "class": "roomkit_tools.MediaControlTool",
    "input": "MediaControlInput",
@@ -1211,6 +1216,20 @@
     "title"
    ]
   },
+  "ManageWatchesInput": {
+   "fields": [
+    "action",
+    "comparison",
+    "duration_days",
+    "every_minutes",
+    "measure",
+    "reading_unit",
+    "resource",
+    "threshold",
+    "title",
+    "watch_id"
+   ]
+  },
   "MediaAction": {
    "values": [
     "play_pause",
@@ -2096,6 +2115,47 @@
     "revision",
     "source_mime_type",
     "width"
+   ]
+  },
+  "Watch": {
+   "fields": [
+    "checked",
+    "due",
+    "history",
+    "problem",
+    "proposal",
+    "started",
+    "state",
+    "value",
+    "watch_id"
+   ]
+  },
+  "WatchReading": {
+   "fields": [
+    "checked",
+    "problem",
+    "value"
+   ]
+  },
+  "WatchResult": {
+   "fields": [
+    "action",
+    "approval_required",
+    "proposal",
+    "watches"
+   ]
+  },
+  "WatchRule": {
+   "fields": [
+    "backend",
+    "comparison",
+    "duration_days",
+    "every_minutes",
+    "measure",
+    "reading_unit",
+    "resource",
+    "threshold",
+    "title"
    ]
   },
   "WeatherDay": {

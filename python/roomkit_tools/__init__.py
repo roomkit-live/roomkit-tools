@@ -133,6 +133,7 @@ from .roomkit import (
     MakeDirectory,
     ManageChecklist,
     ManageRecipe,
+    ManageWatches,
     MediaControl,
     Memory,
     Move,
@@ -188,6 +189,7 @@ from .telephony import (
     TelephonyScope,
     TelephonySendDtmfTool,
 )
+from .watches import WatchTool
 from .weather import WeatherTool
 from .web import WebFetchTool
 from .workspace import Workspace
@@ -354,6 +356,8 @@ __all__ = [
     "WriteTool",
     "ChecklistTool",
     "ManageChecklist",
+    "WatchTool",
+    "ManageWatches",
     "AgendaTool",
     "GetAgenda",
     "RemindersTool",

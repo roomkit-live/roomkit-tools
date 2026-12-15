@@ -69,6 +69,7 @@ Run `cargo doc --workspace --no-deps --open` for field-level API documentation.
 | [`roomkit-tools-clock`](clock.md) | Compare clocks, inspect calendar dates and convert wall time |
 | [`roomkit-tools-maps`](maps.md) | Driving, walking and cycling estimates |
 | [`roomkit-tools-weather`](weather.md) | Host-selected weather backend and cached local forecasts |
+| [`roomkit-tools-watches`](watches.md) | Numeric watches with host approval, scheduling and storage |
 | `roomkit-tools-web` | Fetching HTTP text and HTML conversion |
 | `roomkit-tools-search` | Search contracts and optional service backends |
 | `roomkit-tools-memory` | Bounded project notes with pluggable storage and a Markdown backend |

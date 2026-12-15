@@ -70,6 +70,7 @@ their own, without RoomKit or a model.
 | Clock | `get_current_time`, `get_date_info`, `convert_time` | [Clock](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/clock.md) |
 | Maps | `get_route` | [Maps](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/maps.md) |
 | Weather | `get_weather` | [Weather](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/weather.md) |
+| Numeric watches | `manage_watches` | [Watches](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/watches.md) |
 | Web | `web_fetch`, `web_search` | [Web](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/web.md) |
 | Desktop windows | `computer_list_windows`, `computer_inspect_window`, `computer_act` | [Computer use](https://github.com/roomkit-live/roomkit-tools/blob/main/crates/roomkit-tools-computer-use/README.md) |
 | Desktop assistance | `screen_capture`, `camera_list`, `camera_capture`, `clipboard_read`, `clipboard_write`, `clipboard_paste`, `active_window`, `selected_text`, `audio_volume`, `media_control`, `timer_start`, `timer_list`, `timer_cancel`, `app_list`, `app_open` | [Desktop](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/desktop.md) |

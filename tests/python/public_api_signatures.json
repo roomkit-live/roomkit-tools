@@ -539,6 +539,11 @@
     "definition": ["property"],
     "handler": ["async def", "name", "arguments"]
   },
+  "roomkit_tools.ManageWatches": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
   "roomkit_tools.MediaControl": {
     "__init__": ["def", "tool"],
     "definition": ["property"],
@@ -1016,6 +1021,15 @@
     "scoped": ["def", "roots", "excluded"],
     "view": ["async def", "path", "*", "timeout_ms=None"]
   },
+  "roomkit_tools.WatchTool": {
+    "__init__": ["def", "*", "backend", "store"],
+    "call": ["async def", "arguments"],
+    "check": ["async def", "watch"],
+    "commit": ["def", "change", "watch_id"],
+    "create": ["async classmethod", "*", "backend", "store"],
+    "definition": ["staticmethod"],
+    "manage_watches": ["async def", "action", "*", "watch_id=None", "title=None", "resource=None", "measure=None", "reading_unit=None", "comparison=None", "threshold=None", "every_minutes=None", "duration_days=None"]
+  },
   "roomkit_tools.WeatherTool": {
     "__init__": ["def", "*", "backend", "default_location=None"],
     "call": ["async def", "arguments"],
@@ -1206,6 +1220,32 @@
   },
   "roomkit_tools.search.SearchBackend": {
     "capabilities": ["property"]
+  },
+  "roomkit_tools.watches.MemoryWatchStore": {
+    "__init__": ["def"],
+    "entries": ["def"],
+    "replace": ["def", "before=None", "after=None"]
+  },
+  "roomkit_tools.watches.WatchBackend": {
+    "name": ["def"],
+    "read": ["async def", "resource", "measure", "reading_unit"]
+  },
+  "roomkit_tools.watches.WatchExtractor": {
+    "extract": ["async def", "page", "measure", "reading_unit"]
+  },
+  "roomkit_tools.watches.WatchStore": {
+    "entries": ["def"],
+    "replace": ["def", "before=None", "after=None"]
+  },
+  "roomkit_tools.watches.WeatherWatch": {
+    "__init__": ["def", "*", "backend"],
+    "name": ["def"],
+    "read": ["async def", "resource", "measure", "reading_unit"]
+  },
+  "roomkit_tools.watches.WebWatch": {
+    "__init__": ["def", "*", "extractor"],
+    "name": ["def"],
+    "read": ["async def", "resource", "measure", "reading_unit"]
   },
   "roomkit_tools.weather.OpenMeteo": {
     "__bases__": ["bases", "roomkit_tools.weather.WeatherBackend"],

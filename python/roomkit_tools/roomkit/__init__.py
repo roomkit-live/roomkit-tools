@@ -60,6 +60,7 @@ from .telephony import (
     TelephonyHangup,
     TelephonySendDtmf,
 )
+from .watches import ManageWatches
 from .weather import GetWeather
 from .web import WebFetch, WebSearch
 
@@ -128,6 +129,7 @@ __all__ = [
     "Trash",
     "ViewImage",
     "ManageChecklist",
+    "ManageWatches",
     "GetAgenda",
     "GetReminders",
     "ConvertTime",

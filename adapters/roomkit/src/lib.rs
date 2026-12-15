@@ -98,6 +98,7 @@ use roomkit_tools_ocr::OcrTool;
 use roomkit_tools_pdf::PdfReadTool;
 use roomkit_tools_recipe::RecipeTool;
 use roomkit_tools_search::WebSearchTool;
+use roomkit_tools_watches::WatchTool;
 use roomkit_tools_weather::WeatherTool;
 use roomkit_tools_web::WebFetchTool;
 
@@ -326,6 +327,10 @@ adapter!(
 adapter!(
     /// Manage the host's local shopping or packing list.
     ManageChecklist, ChecklistTool, manage_checklist, "manage_checklist"
+);
+adapter!(
+    /// Inspect watches or propose a change for host approval.
+    ManageWatches, WatchTool, manage_watches, "manage_watches"
 );
 
 adapter!(

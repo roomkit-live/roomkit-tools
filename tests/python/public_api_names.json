@@ -92,6 +92,7 @@
     "MakeDirectoryTool",
     "ManageChecklist",
     "ManageRecipe",
+    "ManageWatches",
     "MediaControl",
     "MediaControlTool",
     "Memory",
@@ -177,6 +178,7 @@
     "UnsupportedResourceError",
     "ViewImage",
     "ViewImageTool",
+    "WatchTool",
     "WeatherTool",
     "WebFetch",
     "WebFetchTool",
@@ -378,6 +380,7 @@
     "MakeDirectory",
     "ManageChecklist",
     "ManageRecipe",
+    "ManageWatches",
     "MediaControl",
     "Memory",
     "Move",
@@ -542,6 +545,9 @@
     "TelephonyHangup",
     "TelephonySendDtmf"
   ],
+  "roomkit_tools.roomkit.watches": [
+    "ManageWatches"
+  ],
   "roomkit_tools.roomkit.weather": [
     "GetWeather"
   ],
@@ -576,6 +582,15 @@
     "TelephonyHangupTool",
     "TelephonyScope",
     "TelephonySendDtmfTool"
+  ],
+  "roomkit_tools.watches": [
+    "MemoryWatchStore",
+    "WatchBackend",
+    "WatchExtractor",
+    "WatchStore",
+    "WatchTool",
+    "WeatherWatch",
+    "WebWatch"
   ],
   "roomkit_tools.weather": [
     "OpenMeteo",

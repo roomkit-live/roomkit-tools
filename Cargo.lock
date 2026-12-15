@@ -2391,6 +2391,7 @@ dependencies = [
  "roomkit-tools-process",
  "roomkit-tools-recipe",
  "roomkit-tools-search",
+ "roomkit-tools-watches",
  "roomkit-tools-weather",
  "roomkit-tools-web",
  "serde",
@@ -2653,6 +2654,22 @@ name = "roomkit-tools-telephony"
 version = "0.5.0"
 dependencies = [
  "roomkit-tools-core",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
+name = "roomkit-tools-watches"
+version = "0.5.0"
+dependencies = [
+ "jiff",
+ "roomkit-tools-core",
+ "roomkit-tools-schedule",
+ "roomkit-tools-weather",
+ "roomkit-tools-web",
  "schemars",
  "serde",
  "serde_json",
