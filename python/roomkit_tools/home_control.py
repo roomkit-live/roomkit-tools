@@ -34,6 +34,9 @@ class HomeControlBackend(Protocol):
         category: str | None = None,
         level: int | None = None,
         all_lights: bool | None = None,
+        hue: int | None = None,
+        saturation: int | None = None,
+        kelvin: int | None = None,
     ) -> HomeChange:
         """Issue at most one command and return a fresh observation."""
         ...
@@ -62,6 +65,9 @@ class HubitatControlBackend:
         category: str | None = None,
         level: int | None = None,
         all_lights: bool | None = None,
+        hue: int | None = None,
+        saturation: int | None = None,
+        kelvin: int | None = None,
     ) -> HomeChange:
         encoded = json.dumps(
             dict(
@@ -71,6 +77,9 @@ class HubitatControlBackend:
                 category=category,
                 level=level,
                 all_lights=all_lights,
+                hue=hue,
+                saturation=saturation,
+                kelvin=kelvin,
             ),
             allow_nan=False,
         )
@@ -108,6 +117,10 @@ class HomeControlTool:
 
     async def call(self, arguments: dict[str, Any]) -> dict[str, Any]:
         command = json.loads(_contract.resolve(json.dumps(arguments, allow_nan=False)))
+        # Preserve existing providers' signatures for commands that use no color fields.
+        for key in ("hue", "saturation", "kelvin"):
+            if command[key] is None:
+                del command[key]
         try:
             async with asyncio.timeout(25):
                 observed = await self._backend.apply(**command)
@@ -126,6 +139,9 @@ class HomeControlTool:
         category: str | None = None,
         level: int | None = None,
         all_lights: bool | None = None,
+        hue: int | None = None,
+        saturation: int | None = None,
+        kelvin: int | None = None,
     ) -> dict[str, Any]:
         """Change a named light or switch, or all lights in a named room."""
         return await self.call(
@@ -136,5 +152,8 @@ class HomeControlTool:
                 category=category,
                 level=level,
                 all_lights=all_lights,
+                hue=hue,
+                saturation=saturation,
+                kelvin=kelvin,
             )
         )

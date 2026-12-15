@@ -766,8 +766,11 @@
     "all_lights",
     "category",
     "device",
+    "hue",
+    "kelvin",
     "level",
-    "room"
+    "room",
+    "saturation"
    ]
   },
   "ConversionResult": {
@@ -854,6 +857,7 @@
    "fields": [
     "detail",
     "label",
+    "lighting",
     "room",
     "state"
    ]
@@ -1157,6 +1161,18 @@
    "values": [
     "process",
     "shell"
+   ]
+  },
+  "LightingState": {
+   "fields": [
+    "color",
+    "dimmable",
+    "hue",
+    "kelvin",
+    "level",
+    "mode",
+    "saturation",
+    "tunable_white"
    ]
   },
   "ListInput": {

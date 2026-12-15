@@ -81,7 +81,11 @@ pub fn hubitat_request(query: &GetHomeStatusInput) -> Value {
     let mut args = serde_json::Map::new();
     args.insert("includeAttributes".into(), json!(true));
     args.insert("pageSize".into(), json!(MAX_ITEMS));
-    args.insert("attributeNames".into(), json!(READINGS));
+    let mut attributes = READINGS.to_vec();
+    if matches!(query.category.as_deref(), None | Some("light" | "switch")) {
+        attributes.extend(["hue", "saturation", "colorTemperature", "colorMode"]);
+    }
+    args.insert("attributeNames".into(), json!(attributes));
     if let Some(room) = &query.room {
         args.insert("room".into(), json!(room));
     }
@@ -168,6 +172,7 @@ fn device(row: &Value, primary: &str) -> Result<DeviceState, ToolError> {
     Ok(DeviceState {
         label,
         room,
+        lighting: super::lighting::lighting(row, attrs, matches!(state.as_str(), "on" | "off")),
         state,
         detail,
     })

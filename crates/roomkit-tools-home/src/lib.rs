@@ -4,6 +4,7 @@
 mod control;
 mod hubitat;
 mod hubitat_control;
+mod lighting;
 pub use control::{
     ControlHomeDeviceInput, HomeChange, HomeControlBackend, HomeControlResult, HomeControlTool,
 };
@@ -12,6 +13,7 @@ pub use control::{control_input, render_control};
 pub use hubitat_control::{HubitatCommander, HubitatControlBackend};
 #[doc(hidden)]
 pub use hubitat_control::{control_observation, control_plan, control_request};
+pub use lighting::LightingState;
 #[cfg(test)]
 mod tests;
 
@@ -53,6 +55,9 @@ pub struct DeviceState {
     pub state: String,
     /// Other readings if available.
     pub detail: Option<String>,
+    /// Structured light capabilities and current values, independent of display text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lighting: Option<LightingState>,
 }
 
 /// Provider response for the requested filters.
@@ -189,6 +194,14 @@ pub fn render_home(
     let truncated = snapshot.truncated || snapshot.devices.len() > MAX_ITEMS;
     snapshot.devices.truncate(MAX_ITEMS);
     for row in &mut snapshot.devices {
+        if let Some(light) = &row.lighting
+            && (light.level.is_some_and(|v| v > 100)
+                || light.hue.is_some_and(|v| v > 360)
+                || light.saturation.is_some_and(|v| v > 100)
+                || !matches!(light.mode.as_deref(), None | Some("color" | "white")))
+        {
+            return Err(unavailable());
+        }
         row.label = line(&row.label, 96);
         row.state = line(&row.state, 96);
         row.room = row

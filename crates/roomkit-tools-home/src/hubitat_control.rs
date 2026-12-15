@@ -1,7 +1,9 @@
 //! Resolve labels locally and keep IDs, MCP calls and acknowledgements out of tool results.
 use super::{
     ControlHomeDeviceInput, HomeChange, HomeControlBackend, HomeFuture, control_input,
-    hubitat::reading, hubitat_request, parse_hubitat, unavailable,
+    hubitat_request,
+    lighting::{hubitat_hue, supports},
+    parse_hubitat, unavailable,
 };
 use roomkit_tools_core::ToolError;
 use serde_json::{Value, json};
@@ -106,12 +108,6 @@ pub fn control_request(input: &ControlHomeDeviceInput) -> Result<Value, ToolErro
     Ok(hubitat_request(&control_input(input.clone())?.query()))
 }
 
-fn supports(row: &Value, kind: &str) -> bool {
-    row["capabilities"]
-        .as_array()
-        .is_some_and(|caps| caps.iter().any(|v| v == kind))
-}
-
 #[doc(hidden)]
 pub fn control_plan(input: &ControlHomeDeviceInput, raw: &str) -> Result<Value, ToolError> {
     let cmd = control_input(input.clone())?;
@@ -151,9 +147,11 @@ pub fn control_plan(input: &ControlHomeDeviceInput, raw: &str) -> Result<Value, 
         }
         if row["disabled"] == true
             || !supports(row, capability)
-            || (cmd.level.is_some()
-                && !supports(row, "SwitchLevel")
-                && !supports(row, "ChangeLevel"))
+            || (capability == "Light"
+                && !item
+                    .lighting
+                    .as_ref()
+                    .is_some_and(|light| light.supports_command(&cmd)))
         {
             return Err(target_error());
         }
@@ -172,10 +170,10 @@ pub fn control_plan(input: &ControlHomeDeviceInput, raw: &str) -> Result<Value, 
     let method = match (group, cmd.action.as_str()) {
         (false, "on") => "hubitat_turn_on",
         (false, "off") => "hubitat_turn_off",
-        (false, "set_level") => "hubitat_light_set",
+        (false, "set_level" | "set_color" | "set_white") => "hubitat_light_set",
         (true, "on") => "hubitat_room_turn_on",
         (true, "off") => "hubitat_room_turn_off",
-        (true, "set_level") => "hubitat_room_light_set",
+        (true, "set_level" | "set_color" | "set_white") => "hubitat_room_light_set",
         _ => return Err(target_error()),
     };
     let mut arguments = if group {
@@ -183,10 +181,19 @@ pub fn control_plan(input: &ControlHomeDeviceInput, raw: &str) -> Result<Value, 
     } else {
         json!({"deviceId":ids.first().ok_or_else(target_error)?})
     };
+    let fields = arguments.as_object_mut().ok_or_else(unavailable)?;
     if let Some(level) = cmd.level {
-        let fields = arguments.as_object_mut().ok_or_else(unavailable)?;
         fields.insert("level".into(), json!(level));
         fields.insert("on".into(), json!(level > 0));
+    }
+    if let Some(hue) = cmd.hue {
+        fields.insert("on".into(), json!(true));
+        fields.insert("hue".into(), json!(hubitat_hue(hue)));
+        fields.insert("saturation".into(), json!(cmd.saturation.unwrap_or(100)));
+    }
+    if let Some(kelvin) = cmd.kelvin {
+        fields.insert("on".into(), json!(true));
+        fields.insert("colorTemperature".into(), json!(kelvin));
     }
     Ok(json!({
         "method": method, "arguments": arguments, "ids": ids, "recheck_ms": RECHECK_MS
@@ -227,14 +234,11 @@ pub fn control_observation(
         };
         remaining.swap_remove(index);
         confirmed &= item.state == expected;
-        if let Some(level @ 1..=100) = cmd.level {
-            let actual = row["attributes"]
-                .as_array()
-                .and_then(|attrs| reading(attrs, "level"));
-            confirmed &= actual
-                .as_deref()
-                .and_then(|v| v.trim_end_matches('%').trim().parse::<u8>().ok())
-                == Some(level);
+        if cmd.hue.is_some() || cmd.kelvin.is_some() || cmd.level.is_some_and(|v| v > 0) {
+            confirmed &= item
+                .lighting
+                .as_ref()
+                .is_some_and(|light| light.confirms(&cmd));
         }
         matched.push(item);
     }

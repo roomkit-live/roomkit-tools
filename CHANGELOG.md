@@ -4,6 +4,9 @@ User-visible changes by release.
 
 ## Unreleased
 
+- Add light capabilities, color and white temperature to the [smart home tools](guide/home.md).
+  Verify brightness, hue, saturation and white temperature against the selected devices.
+
 - Add [`control_home_device`](guide/home.md) for Rust, Python and RoomKit.
   Authorize lighting and switch changes separately and check reported state after each command.
 - Add [`get_home_status`](guide/home.md) for Rust, Python and RoomKit.

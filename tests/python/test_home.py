@@ -183,3 +183,76 @@ class ControlTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertEqual(result.confirmed, confirmed)
             self.assertEqual(result.snapshot.devices[0]["state"], final)
+
+
+class LightingTests(unittest.IsolatedAsyncioTestCase):
+    async def test_color_and_white_use_one_absolute_command_and_verify_active_mode(self):
+        from roomkit_tools import HomeControlTool
+        from roomkit_tools.home_control import HubitatControlBackend
+
+        commands = []
+        attributes = {
+            "switch": "on",
+            "level": 62,
+            "hue": 0,
+            "saturation": 100,
+            "colorMode": "RGB",
+            "colorTemperature": 3000,
+        }
+
+        async def read(args):
+            self.assertTrue(set(attributes).issubset(args["attributeNames"]))
+            row = dict(
+                id=7,
+                displayName="Desk lamp",
+                capabilities=["Light", "SwitchLevel", "ColorControl", "ColorTemperature"],
+                attributes=[
+                    {
+                        "name": key,
+                        "value": str(value),
+                        "unit": "°K" if key == "colorTemperature" else "",
+                    }
+                    for key, value in attributes.items()
+                ],
+            )
+            return json.dumps({"devices": [row]})
+
+        async def send(method, args):
+            commands.append((method, args))
+            attributes.update({k: v for k, v in args.items() if k in attributes})
+            attributes["colorMode"] = "CT" if "colorTemperature" in args else "RGB"
+
+        client = SimpleNamespace(live_context=read, send=send)
+        tool = HomeControlTool(backend=HubitatControlBackend(client))
+        result = await tool.control_home_device(
+            "set_color", device="Desk lamp", hue=240, saturation=85, level=42
+        )
+        self.assertTrue(result["data"]["confirmed"])
+        self.assertEqual(
+            commands[0],
+            ("hubitat_light_set", dict(deviceId=7, on=True, hue=67, saturation=85, level=42)),
+        )
+        light = result["data"]["devices"][0]["lighting"]
+        self.assertEqual(light["mode"], "color")
+        self.assertEqual(light["hue"], 241)
+        self.assertTrue(light["tunable_white"])
+        result = await tool.control_home_device("set_white", device="Desk lamp", kelvin=2700)
+        self.assertEqual(
+            commands[1], ("hubitat_light_set", dict(deviceId=7, on=True, colorTemperature=2700))
+        )
+        self.assertTrue(result["data"]["confirmed"])
+        self.assertEqual(result["data"]["devices"][0]["lighting"]["mode"], "white")
+        self.assertEqual(len(commands), 2)
+        for args in (
+            {"hue": 361},
+            {"hue": 12, "saturation": 0},
+            {"kelvin": 6600},
+            {"hue": 0, "kelvin": 3200},
+            {"hue": 0, "category": "switch"},
+            {"level": 0, "hue": 0},
+        ):
+            with self.assertRaises(InvalidInputError):
+                await tool.control_home_device(
+                    "set_white" if "kelvin" in args else "set_color", device="Desk lamp", **args
+                )
+        self.assertEqual(len(commands), 2)

@@ -267,7 +267,10 @@ fn assistant() -> Vec<(String, Value)> {
             room,
             category,
             level,
-            all_lights
+            all_lights,
+            hue,
+            saturation,
+            kelvin
         ),
         dump!(
             roomkit_tools_home::GetHomeStatusInput::default(),

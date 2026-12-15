@@ -225,3 +225,82 @@ async fn cancelling_after_dispatch_stops_verification() {
     assert!(client.sent.load(Ordering::SeqCst));
     assert_eq!(client.checks.load(Ordering::SeqCst), 1);
 }
+
+fn color_bulb(id: u32, mode: &str) -> Value {
+    let mut row = lamp(id, "on");
+    row["capabilities"] = json!([
+        "Light",
+        "Switch",
+        "SwitchLevel",
+        "ColorControl",
+        "ColorTemperature"
+    ]);
+    row["attributes"] = json!([
+        {"name":"switch","value":"on"},
+        {"name":"level","value":"62","unit":"%"},
+        {"name":"colorTemperature","value":"3000","unit":"°K"},
+        {"name":"hue","value":"100","unit":"%"},
+        {"name":"saturation","value":"100"},
+        {"name":"colorMode","value":mode}
+    ]);
+    row
+}
+
+#[test]
+fn the_matching_property_must_be_active_and_current() {
+    let raw = |row: Value| json!({"devices":[row]}).to_string();
+    let rgb = raw(color_bulb(5, "RGB"));
+    let white = raw(color_bulb(5, "CT"));
+    let mut cmd = ControlHomeDeviceInput::new("set_color");
+    cmd.device = Some("Desk lamp".into());
+    cmd.hue = Some(0);
+    let plan = control_plan(&cmd, &rgb).unwrap();
+    assert_eq!(
+        plan.get("arguments"),
+        Some(&json!({"deviceId":5,"on":true,"hue":0,"saturation":100}))
+    );
+    assert!(control_observation(&cmd, &plan, &rgb).unwrap().confirmed);
+    assert!(!control_observation(&cmd, &plan, &white).unwrap().confirmed);
+    let mut stale = color_bulb(5, "RGB");
+    stale["status"] = json!("INACTIVE");
+    let observation = control_observation(&cmd, &plan, &raw(stale)).unwrap();
+    assert!(!observation.confirmed);
+    let attrs = observation
+        .snapshot
+        .devices
+        .first()
+        .unwrap()
+        .lighting
+        .as_ref()
+        .unwrap();
+    assert!(attrs.color && attrs.tunable_white && attrs.dimmable);
+    assert!(attrs.hue.is_none() && attrs.level.is_none() && attrs.kelvin.is_none());
+    cmd.hue = Some(120);
+    assert!(!control_observation(&cmd, &plan, &rgb).unwrap().confirmed);
+    cmd.hue = None;
+    cmd.action = "set_white".into();
+    cmd.kelvin = Some(3000);
+    let plan = control_plan(&cmd, &rgb).unwrap();
+    assert!(!control_observation(&cmd, &plan, &rgb).unwrap().confirmed);
+    assert!(control_observation(&cmd, &plan, &white).unwrap().confirmed);
+    cmd.kelvin = Some(4000);
+    assert!(!control_observation(&cmd, &plan, &white).unwrap().confirmed);
+}
+
+#[test]
+fn each_target_must_support_the_requested_controls() {
+    let mut cmd = ControlHomeDeviceInput::new("set_color");
+    cmd.room = Some("Office".into());
+    cmd.all_lights = Some(true);
+    cmd.hue = Some(120);
+    let mixed = json!({"devices":[color_bulb(1,"RGB"),lamp(2,"on")]}).to_string();
+    assert!(control_plan(&cmd, &mixed).is_err());
+    let colors = json!({"devices":[color_bulb(1,"RGB"),color_bulb(2,"CT")]}).to_string();
+    let plan = control_plan(&cmd, &colors).unwrap();
+    assert_eq!(plan.get("method"), Some(&json!("hubitat_room_light_set")));
+    cmd.hue = None;
+    cmd.action = "set_white".into();
+    cmd.kelvin = Some(3000);
+    assert!(control_plan(&cmd, &mixed).is_err());
+    assert!(control_plan(&cmd, &colors).is_ok());
+}
