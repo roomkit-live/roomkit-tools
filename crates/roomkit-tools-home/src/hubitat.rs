@@ -106,7 +106,7 @@ fn scalar(value: &Value) -> Option<String> {
     }
 }
 
-fn reading(attrs: &[Value], key: &str) -> Option<String> {
+pub(super) fn reading(attrs: &[Value], key: &str) -> Option<String> {
     let attr = attrs.iter().find(|item| item["name"] == key)?;
     let value = scalar(&attr["value"])?;
     let unit = attr["unit"].as_str().unwrap_or("").trim();

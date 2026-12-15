@@ -4,6 +4,8 @@ User-visible changes by release.
 
 ## Unreleased
 
+- Add [`control_home_device`](guide/home.md) for Rust, Python and RoomKit.
+  Authorize lighting and switch changes separately and check reported state after each command.
 - Add [`get_home_status`](guide/home.md) for Rust, Python and RoomKit.
   Read device states from Hubitat MCP or another host-selected backend.
 - Add [`manage_recipe`](guide/recipe.md) for Rust, Python and RoomKit.

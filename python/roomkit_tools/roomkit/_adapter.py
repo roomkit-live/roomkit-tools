@@ -18,6 +18,7 @@ from .._native import (
 # at each command, and two commands alternating in a loop would go unnoticed.
 _CHANGES_STATE = frozenset(
     {
+        "control_home_device",
         "manage_recipe",
         "manage_checklist",
         "write",

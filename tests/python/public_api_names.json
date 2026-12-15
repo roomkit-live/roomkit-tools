@@ -39,6 +39,7 @@
     "ComputerInspectWindowTool",
     "ComputerListWindows",
     "ComputerListWindowsTool",
+    "ControlHomeDevice",
     "ConvertTime",
     "ConvertTimeTool",
     "Copy",
@@ -78,6 +79,7 @@
     "GlobTool",
     "Grep",
     "GrepTool",
+    "HomeControlTool",
     "HomeStatusTool",
     "InvalidInputError",
     "LimitExceededError",
@@ -276,6 +278,13 @@
     "HubitatMcpBackend",
     "HubitatReader"
   ],
+  "roomkit_tools.home_control": [
+    "HomeChange",
+    "HomeControlBackend",
+    "HomeControlTool",
+    "HubitatCommander",
+    "HubitatControlBackend"
+  ],
   "roomkit_tools.image": [
     "DecodedImage",
     "ViewImageTool"
@@ -347,6 +356,7 @@
     "ComputerAct",
     "ComputerInspectWindow",
     "ComputerListWindows",
+    "ControlHomeDevice",
     "ConvertTime",
     "Copy",
     "DelegateTask",
@@ -485,6 +495,7 @@
     "Read"
   ],
   "roomkit_tools.roomkit.home": [
+    "ControlHomeDevice",
     "GetHomeStatus"
   ],
   "roomkit_tools.roomkit.images": [

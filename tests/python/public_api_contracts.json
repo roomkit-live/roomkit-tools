@@ -85,6 +85,11 @@
    "input": "ComputerListWindowsInput",
    "output": "ComputerListWindowsResult"
   },
+  "control_home_device": {
+   "class": "roomkit_tools.HomeControlTool",
+   "input": "ControlHomeDeviceInput",
+   "output": "HomeControlResult"
+  },
   "convert_time": {
    "class": "roomkit_tools.ConvertTimeTool",
    "input": "ConvertTimeInput",
@@ -755,6 +760,16 @@
     "window_id"
    ]
   },
+  "ControlHomeDeviceInput": {
+   "fields": [
+    "action",
+    "all_lights",
+    "category",
+    "device",
+    "level",
+    "room"
+   ]
+  },
   "ConversionResult": {
    "fields": [
     "destination",
@@ -1094,6 +1109,14 @@
     "skipped_entries",
     "skipped_files",
     "skipped_lines",
+    "truncated"
+   ]
+  },
+  "HomeControlResult": {
+   "fields": [
+    "confirmed",
+    "devices",
+    "provider",
     "truncated"
    ]
   },

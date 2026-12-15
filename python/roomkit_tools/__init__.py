@@ -68,6 +68,7 @@ from .fs import (
     WriteTool,
 )
 from .home import HomeStatusTool
+from .home_control import HomeControlTool
 from .image import DecodedImage, ViewImageTool
 from .maps import RouteTool
 from .memory import FileMemory, MemoryBackend, MemoryTool
@@ -110,6 +111,7 @@ from .roomkit import (
     ComputerAct,
     ComputerInspectWindow,
     ComputerListWindows,
+    ControlHomeDevice,
     ConvertTime,
     Copy,
     DelegateTask,
@@ -362,6 +364,8 @@ __all__ = [
     "GetCurrentTime",
     "DateInfoTool",
     "GetDateInfo",
+    "HomeControlTool",
+    "ControlHomeDevice",
     "HomeStatusTool",
     "GetHomeStatus",
     "RecipeTool",

@@ -1,7 +1,17 @@
-//! Bounded read-only device states from a host-selected smart home backend.
+//! Device states and separately authorized lighting controls from a host-selected smart home backend.
 #![deny(unsafe_code)]
 
+mod control;
 mod hubitat;
+mod hubitat_control;
+pub use control::{
+    ControlHomeDeviceInput, HomeChange, HomeControlBackend, HomeControlResult, HomeControlTool,
+};
+#[doc(hidden)]
+pub use control::{control_input, render_control};
+pub use hubitat_control::{HubitatCommander, HubitatControlBackend};
+#[doc(hidden)]
+pub use hubitat_control::{control_observation, control_plan, control_request};
 #[cfg(test)]
 mod tests;
 

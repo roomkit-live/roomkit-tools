@@ -443,6 +443,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<PythonViewImageTool>()?;
     module.add_class::<agenda::PythonAgendaContract>()?;
     module.add_class::<clock::PythonClockContract>()?;
+    module.add_class::<home::PythonHomeControlContract>()?;
     module.add_class::<home::PythonHomeContract>()?;
     module.add_class::<recipe::PythonRecipeContract>()?;
     module.add_class::<checklist::PythonChecklistTool>()?;

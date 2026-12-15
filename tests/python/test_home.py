@@ -83,3 +83,103 @@ class HomeTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(result["truncated"])
         self.assertEqual(len(result["devices"]), 18)
         self.assertEqual(result["devices"][0]["label"], "A B")
+
+
+class ControlTests(unittest.IsolatedAsyncioTestCase):
+    async def test_named_switch_and_confirmed_observation(self):
+        from roomkit_tools import ControlHomeDevice, HomeControlTool
+        from roomkit_tools.home_control import HubitatControlBackend
+
+        calls = []
+
+        async def read(args):
+            state = "off" if not calls else "on"
+            calls.append(args)
+            return json.dumps(
+                {
+                    "devices": [
+                        {
+                            "id": 45,
+                            "displayName": "Desk",
+                            "capabilities": ["Switch"],
+                            "attributes": [{"name": "switch", "value": state}],
+                        }
+                    ]
+                }
+            )
+
+        async def send(method, args):
+            calls.append((method, args))
+
+        client = SimpleNamespace(live_context=read, send=send)
+        tool = HomeControlTool(backend=HubitatControlBackend(client))
+        self.assertTrue(ControlHomeDevice(tool).definition["changes_state"])
+        result = await tool.control_home_device("on", device="Desk", category="switch")
+        self.assertEqual(calls[0], calls[2])
+        self.assertEqual(calls[1], ("hubitat_turn_on", {"deviceId": 45}))
+        self.assertEqual(len(calls), 3)
+        self.assertTrue(result["data"]["confirmed"])
+        self.assertNotIn("45", result["text"])
+        for extra in (
+            {"level": 100},
+            {"deviceId": 45},
+            {"category": "lock"},
+            {"all_lights": True},
+            {"method": "hubitat_unlock"},
+        ):
+            with self.assertRaises(InvalidInputError):
+                await tool.call({"action": "on", "device": "Desk", **extra})
+        self.assertEqual(len(calls), 3)
+
+    async def test_injected_controller(self):
+        from roomkit_tools import HomeControlTool
+        from roomkit_tools.home_control import HomeChange
+
+        class Other:
+            def name(self):
+                return "another"
+
+            async def apply(self, **command):
+                return HomeChange(
+                    HomeSnapshot([{"label": command["device"], "state": "on (stale)"}], False), True
+                )
+
+        result = await HomeControlTool(backend=Other()).control_home_device("on", device="Desk")
+        self.assertFalse(result["data"]["confirmed"])
+        self.assertEqual(result["data"]["provider"], "another")
+
+    async def test_delayed_reports_only_repeat_the_read(self):
+        from unittest.mock import AsyncMock, call, patch
+
+        from roomkit_tools.home_control import HubitatControlBackend
+
+        def reading(state):
+            return json.dumps(
+                {
+                    "devices": [
+                        {
+                            "id": 27,
+                            "displayName": "Desk",
+                            "capabilities": ["Light"],
+                            "attributes": [{"name": "switch", "value": state}],
+                        }
+                    ]
+                }
+            )
+
+        for final, confirmed in (("off", True), ("on", False)):
+            states = ["on", "on", "on", final]
+            if not confirmed:
+                states.append("on")
+            client = SimpleNamespace(
+                live_context=AsyncMock(side_effect=[reading(s) for s in states]), send=AsyncMock()
+            )
+            with patch("roomkit_tools.home_control.asyncio.sleep", new_callable=AsyncMock) as sleep:
+                result = await HubitatControlBackend(client).apply("off", device="Desk")
+            client.send.assert_awaited_once_with("hubitat_turn_off", {"deviceId": 27})
+            self.assertEqual(client.live_context.await_count, len(states))
+            self.assertEqual(
+                sleep.await_args_list, [call(0.25), call(0.5)] + ([] if confirmed else [call(1)])
+            )
+            self.assertEqual(result.confirmed, confirmed)
+            self.assertEqual(result.snapshot.devices[0]["state"], final)

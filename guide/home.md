@@ -1,4 +1,4 @@
-# Smart home status
+# Smart home
 
 `get_home_status` reads device states. The host chooses the provider and
 connection. The model can filter by `room`, `device`, `category` and `only_on`.
@@ -62,3 +62,54 @@ let result = tool.get_home_status(input, &CancellationToken::new()).await?;
 Hubitat supplies device states through named attributes such as `switch`.
 The adapter excludes network identifiers, hub mode and unrelated fields.
 Exposing additional MCP tools to a model is a separate host decision.
+
+## Optional light and switch controls
+
+Register `control_home_device` only after the user grants control on a
+specific connection. A read-only client is still sufficient for
+`get_home_status`. The host owns authorization, credentials and session
+lifetime. The model cannot choose a provider, endpoint, device ID or
+arbitrary command.
+
+Use `on` or `off` for a named light or switch. For a light, `set_level`
+takes a whole percentage from 0 to 100. Zero turns it off. To target all
+lights in one assigned room, supply `room` and `all_lights=true` and omit
+`device`. An individual switch requires `category="switch"`.
+
+In Python, pass a `HubitatCommander` with `live_context(arguments)` and
+`send(method, arguments)` on the same authorized connection. Reject
+unsupported methods and raise on MCP errors.
+
+```python
+from roomkit_tools import ControlHomeDevice, HomeControlTool
+from roomkit_tools.home_control import HubitatControlBackend
+
+controller = HomeControlTool(backend=HubitatControlBackend(client))
+adapter = ControlHomeDevice(controller)
+result = await controller.control_home_device("set_level", device="Desk lamp", level=50)
+```
+
+In Rust, implement `HubitatCommander` and pass it to
+`HubitatControlBackend::new`. Other providers implement
+`HomeControlBackend` and return `HomeChange` with fresh readings.
+
+```rust
+use roomkit_tools_home::{ControlHomeDeviceInput, HomeControlTool, HubitatControlBackend};
+use std::sync::Arc;
+use tokio_util::sync::CancellationToken;
+
+let tool = HomeControlTool::new(Arc::new(HubitatControlBackend::new(client)));
+let mut command = ControlHomeDeviceInput::new("off");
+command.device = Some("Desk lamp".into());
+let result = tool.control_home_device(command, &CancellationToken::new()).await?;
+```
+
+Hubitat resolves exact labels against a complete page of at most 18
+matches. Missing, disabled, ambiguous or unsupported targets stop the
+request. The adapter sends one command and checks the original devices
+immediately. If their reported states have not caught up, it rechecks
+after waits of 250, 500 and 1,000 ms. It stops at the first confirmed
+reading and never sends the command again. Report success only when
+`confirmed` is true. If verification fails
+or the request times out, the device may already have changed. Check the
+state before issuing another command.

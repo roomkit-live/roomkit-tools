@@ -44,3 +44,58 @@ impl PythonHomeContract {
         serde_json::to_string(&snapshot).map_err(malformed)
     }
 }
+
+use roomkit_tools_home::{
+    ControlHomeDeviceInput, HomeControlTool, control_input, control_observation, control_plan,
+    control_request, render_control,
+};
+
+fn command(arguments: &str) -> PyResult<ControlHomeDeviceInput> {
+    let input = serde_json::from_str(arguments)
+        .map_err(|_| InvalidInputError::new_err("Invalid home command"))?;
+    control_input(input).map_err(|e| tool_error(&e))
+}
+
+#[pyclass(
+    name = "_HomeControlContract",
+    frozen,
+    module = "roomkit_tools._native"
+)]
+pub(super) struct PythonHomeControlContract;
+
+#[pymethods]
+impl PythonHomeControlContract {
+    #[staticmethod]
+    fn definition_json() -> PyResult<String> {
+        serde_json::to_string(&HomeControlTool::definition()).map_err(malformed)
+    }
+    #[staticmethod]
+    fn resolve(arguments: &str) -> PyResult<String> {
+        serde_json::to_string(&command(arguments)?).map_err(malformed)
+    }
+    #[staticmethod]
+    fn render(provider: &str, change: &str) -> PyResult<String> {
+        let data = serde_json::from_str(change).map_err(malformed)?;
+        let output = render_control(provider, data).map_err(|e| tool_error(&e))?;
+        serde_json::to_string(&output).map_err(malformed)
+    }
+    #[staticmethod]
+    fn request(arguments: &str) -> PyResult<String> {
+        Ok(control_request(&command(arguments)?)
+            .map_err(|e| tool_error(&e))?
+            .to_string())
+    }
+    #[staticmethod]
+    fn plan(arguments: &str, before: &str) -> PyResult<String> {
+        Ok(control_plan(&command(arguments)?, before)
+            .map_err(|e| tool_error(&e))?
+            .to_string())
+    }
+    #[staticmethod]
+    fn observe(arguments: &str, plan: &str, after: &str) -> PyResult<String> {
+        let plan = serde_json::from_str(plan).map_err(malformed)?;
+        let change =
+            control_observation(&command(arguments)?, &plan, after).map_err(|e| tool_error(&e))?;
+        serde_json::to_string(&change).map_err(malformed)
+    }
+}

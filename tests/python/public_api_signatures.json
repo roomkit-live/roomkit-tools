@@ -212,6 +212,11 @@
     "call": ["async def", "arguments"],
     "definition": ["classmethod"]
   },
+  "roomkit_tools.ControlHomeDevice": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
   "roomkit_tools.ConvertTime": {
     "__init__": ["def", "tool"],
     "definition": ["property"],
@@ -442,6 +447,13 @@
     "definition": ["classmethod"],
     "grep": ["async def", "pattern", "*", "path='.'", "include=None", "include_ignored=False", "literal=False", "ignore_case=False", "context_before=0", "context_after=0", "offset=1", "limit=None"],
     "scoped": ["def", "roots", "excluded"]
+  },
+  "roomkit_tools.HomeControlTool": {
+    "__init__": ["def", "*", "backend"],
+    "call": ["async def", "arguments"],
+    "control_home_device": ["async def", "action", "device=None", "room=None", "category=None", "level=None", "all_lights=None"],
+    "create": ["async classmethod", "*", "backend"],
+    "definition": ["staticmethod"]
   },
   "roomkit_tools.HomeStatusTool": {
     "__init__": ["def", "*", "backend"],
@@ -1100,6 +1112,23 @@
   },
   "roomkit_tools.home.HubitatReader": {
     "live_context": ["async def", "arguments"]
+  },
+  "roomkit_tools.home_control.HomeChange": {
+    "__init__": ["def", "snapshot", "confirmed"]
+  },
+  "roomkit_tools.home_control.HomeControlBackend": {
+    "apply": ["async def", "action", "device=None", "room=None", "category=None", "level=None", "all_lights=None"],
+    "name": ["def"]
+  },
+  "roomkit_tools.home_control.HubitatCommander": {
+    "__bases__": ["bases", "roomkit_tools.home.HubitatReader"],
+    "live_context": ["async def", "arguments"],
+    "send": ["async def", "method", "arguments"]
+  },
+  "roomkit_tools.home_control.HubitatControlBackend": {
+    "__init__": ["def", "client"],
+    "apply": ["async def", "action", "device=None", "room=None", "category=None", "level=None", "all_lights=None"],
+    "name": ["def"]
   },
   "roomkit_tools.maps.GraphHopper": {
     "__bases__": ["bases", "roomkit_tools.maps.RouteBackend"],

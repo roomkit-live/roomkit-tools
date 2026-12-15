@@ -261,6 +261,15 @@ fn assistant() -> Vec<(String, Value)> {
             step
         ),
         dump!(
+            roomkit_tools_home::ControlHomeDeviceInput::new("on"),
+            action,
+            device,
+            room,
+            category,
+            level,
+            all_lights
+        ),
+        dump!(
             roomkit_tools_home::GetHomeStatusInput::default(),
             room,
             device,
