@@ -62,6 +62,7 @@ tool call; examples inspect actual tool results.
 | Command | Verification |
 | --- | --- |
 | `python examples/roomkit_code.py` | Reproduce a failing test, grep/read/edit/diff, then verify the correction independently |
+| `python examples/roomkit_automations.py` | [Scheduled briefing](../guide/automations.md) with fixture data. Use `--review` for local decisions or `--live` for a model conversation |
 | `python examples/roomkit_plans.py` | Scoped plan CRUD through RoomKit; `--live` for interactive chat and `/plans` for actual host state |
 | `python examples/roomkit_outline.py` | Locate a method, read its range, edit with its revision and rerun tests |
 | `python examples/roomkit_output.py` | Retrieve an omitted diagnostic from an archived log without rerunning the command |

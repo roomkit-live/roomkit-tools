@@ -83,6 +83,7 @@ use std::sync::Arc;
 use roomkit::model::Metadata;
 use roomkit_ai::{AiTool, Tool, ToolFuture};
 use roomkit_tools_agenda::{AgendaTool, RemindersTool};
+use roomkit_tools_automations::AutomationTool;
 use roomkit_tools_checklist::ChecklistTool;
 use roomkit_tools_clock::{ConvertTimeTool, CurrentTimeTool, DateInfoTool};
 use roomkit_tools_code::CodeOutlineTool;
@@ -327,6 +328,10 @@ adapter!(
 adapter!(
     /// Manage the host's local shopping or packing list.
     ManageChecklist, ChecklistTool, manage_checklist, "manage_checklist"
+);
+adapter!(
+    /// Inspect scheduled tasks or propose a change for host approval.
+    ManageAutomations, AutomationTool, manage_automations, "manage_automations"
 );
 adapter!(
     /// Inspect watches or propose a change for host approval.

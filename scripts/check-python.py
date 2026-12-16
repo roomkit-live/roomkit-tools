@@ -88,6 +88,7 @@ CORE_TESTS = [
     ("test_clock.py", None),
     ("test_home.py", None),
     ("test_recipe.py", None),
+    ("test_automations.py", None),
     ("test_watches.py", None),
     ("test_maps.py", None),
     ("test_weather.py", None),
@@ -112,6 +113,7 @@ CORE_EXAMPLES = [
 ROOMKIT_EXAMPLES = [
     ("roomkit_docs.py",),
     ("roomkit_plans.py",),
+    ("roomkit_automations.py",),
     ("roomkit_read.py",),
     ("roomkit_code.py",),
     ("roomkit_outline.py",),

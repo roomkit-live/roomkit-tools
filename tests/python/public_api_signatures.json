@@ -90,6 +90,16 @@
     "definition": ["classmethod"],
     "is_available": ["def"]
   },
+  "roomkit_tools.AutomationTool": {
+    "__init__": ["def", "*", "skills", "store"],
+    "call": ["async def", "arguments"],
+    "claim": ["def", "automation"],
+    "commit": ["def", "change", "automation_id"],
+    "create": ["async classmethod", "*", "skills", "store"],
+    "definition": ["staticmethod"],
+    "finish": ["def", "running", "success", "summary"],
+    "manage_automations": ["async def", "action", "*", "automation_id=None", "title=None", "schedule=None", "skill=None", "instructions=None", "allowed_tools=None"]
+  },
   "roomkit_tools.CameraCapture": {
     "__init__": ["def", "tool"],
     "definition": ["property"],
@@ -528,6 +538,11 @@
     "create": ["async classmethod", "root"],
     "definition": ["classmethod"],
     "make_directory": ["async def", "path"]
+  },
+  "roomkit_tools.ManageAutomations": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
   },
   "roomkit_tools.ManageChecklist": {
     "__init__": ["def", "tool"],
@@ -1102,6 +1117,15 @@
   },
   "roomkit_tools.ask_user_handler": {
     "__call__": ["def", "timeout"]
+  },
+  "roomkit_tools.automations.AutomationStore": {
+    "entries": ["def"],
+    "replace": ["def", "before=None", "after=None"]
+  },
+  "roomkit_tools.automations.MemoryAutomationStore": {
+    "__init__": ["def"],
+    "entries": ["def"],
+    "replace": ["def", "before=None", "after=None"]
   },
   "roomkit_tools.clock.ClockBackend": {
     "timezone": ["def"],

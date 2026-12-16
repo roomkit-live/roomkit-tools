@@ -17,6 +17,7 @@
     "AskUserTool",
     "AudioVolume",
     "AudioVolumeTool",
+    "AutomationTool",
     "CameraCapture",
     "CameraCaptureTool",
     "CameraList",
@@ -90,6 +91,7 @@
     "LocalNetwork",
     "MakeDirectory",
     "MakeDirectoryTool",
+    "ManageAutomations",
     "ManageChecklist",
     "ManageRecipe",
     "ManageWatches",
@@ -209,6 +211,11 @@
     "CancelTaskTool",
     "DelegateTaskTool",
     "TaskStatusTool"
+  ],
+  "roomkit_tools.automations": [
+    "AutomationStore",
+    "AutomationTool",
+    "MemoryAutomationStore"
   ],
   "roomkit_tools.checklist": [
     "ChecklistTool"
@@ -378,6 +385,7 @@
     "Grep",
     "List",
     "MakeDirectory",
+    "ManageAutomations",
     "ManageChecklist",
     "ManageRecipe",
     "ManageWatches",
@@ -436,6 +444,9 @@
     "DelegateTask",
     "TaskStatus",
     "ask_user_handler"
+  ],
+  "roomkit_tools.roomkit.automations": [
+    "ManageAutomations"
   ],
   "roomkit_tools.roomkit.checklist": [
     "ManageChecklist"

@@ -9,6 +9,7 @@ from .agents import (
     TaskStatus,
     ask_user_handler,
 )
+from .automations import ManageAutomations
 from .checklist import ManageChecklist
 from .clock import ConvertTime, GetCurrentTime, GetDateInfo
 from .commands import (
@@ -129,6 +130,7 @@ __all__ = [
     "Trash",
     "ViewImage",
     "ManageChecklist",
+    "ManageAutomations",
     "ManageWatches",
     "GetAgenda",
     "GetReminders",

@@ -140,6 +140,7 @@ roomkit_tools_checklist = ["roomkit_tools", "roomkit_tools.checklist"]
 roomkit_tools_agenda = ["roomkit_tools", "roomkit_tools.agenda"]
 roomkit_tools_clock = ["roomkit_tools", "roomkit_tools.clock"]
 roomkit_tools_recipe = ["roomkit_tools", "roomkit_tools.recipe"]
+roomkit_tools_automations = ["roomkit_tools", "roomkit_tools.automations"]
 roomkit_tools_watches = ["roomkit_tools", "roomkit_tools.watches"]
 roomkit_tools_home = ["roomkit_tools", "roomkit_tools.home", "roomkit_tools.home_control"]
 roomkit_tools_maps = ["roomkit_tools", "roomkit_tools.maps"]
@@ -270,6 +271,7 @@ covers = [
   "rust roomkit_tools_home::hubitat_request (hidden)",
   "rust roomkit_tools_home::parse_hubitat (hidden)",
   "rust roomkit_tools_recipe::apply_recipe (hidden)",
+  "rust roomkit_tools_automations::AutomationContract (hidden)",
   "rust roomkit_tools_watches::plan_watch (hidden)",
   "rust roomkit_tools_watches::checkable (hidden)",
   "rust roomkit_tools_watches::commit_watch (hidden)",

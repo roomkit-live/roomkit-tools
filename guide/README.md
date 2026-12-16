@@ -26,6 +26,7 @@ distinguishes development builds from available previews.
 | [Clock](clock.md) | Offline world clocks, calendar dates and time conversions |
 | [Maps](maps.md) | Travel estimates with Photon and OSRM or GraphHopper |
 | [Weather](weather.md) | Current conditions and local forecasts from Open-Meteo or OpenWeatherMap |
+| [Automations](automations.md) | Propose scheduled skill tasks and track host-approved runs |
 | [Watches](watches.md) | Check public values and weather with host approval and storage |
 | [Web](web.md) | Fetching, origin policy, search providers, citations and budgets |
 | [Event sources](event-sources.md) | File changes, allowlisted desktop context and the devices that come and go on the local network, for a host session |

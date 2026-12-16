@@ -184,6 +184,7 @@ host_options!(
 );
 
 mod agenda;
+mod automations;
 mod checklist;
 mod clock;
 mod home;
@@ -448,6 +449,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<home::PythonHomeContract>()?;
     module.add_class::<recipe::PythonRecipeContract>()?;
     module.add_class::<checklist::PythonChecklistTool>()?;
+    module.add_class::<automations::PythonAutomationContract>()?;
     module.add_class::<watches::PythonWatchContract>()?;
     module.add_class::<watches::PythonTwelveDataWatch>()?;
     module.add_class::<maps::PythonRouteBackend>()?;

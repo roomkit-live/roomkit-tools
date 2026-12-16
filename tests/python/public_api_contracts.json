@@ -185,6 +185,11 @@
    "input": "MakeDirectoryInput",
    "output": "MakeDirectoryResult"
   },
+  "manage_automations": {
+   "class": "roomkit_tools.AutomationTool",
+   "input": "ManageAutomationsInput",
+   "output": "AutomationResult"
+  },
   "manage_checklist": {
    "class": "roomkit_tools.ChecklistTool",
    "input": "ManageChecklistInput",
@@ -491,6 +496,53 @@
    "fields": [
     "level",
     "muted"
+   ]
+  },
+  "Automation": {
+   "fields": [
+    "anchor",
+    "automation_id",
+    "history",
+    "next_run",
+    "proposal",
+    "revision",
+    "run_requested",
+    "started",
+    "state"
+   ]
+  },
+  "AutomationResult": {
+   "fields": [
+    "action",
+    "approval_required",
+    "automations",
+    "instruction",
+    "proposal"
+   ]
+  },
+  "AutomationRule": {
+   "fields": [
+    "allowed_tools",
+    "instructions",
+    "schedule",
+    "skill",
+    "title"
+   ]
+  },
+  "AutomationRun": {
+   "fields": [
+    "finished",
+    "started",
+    "success",
+    "summary"
+   ]
+  },
+  "AutomationSchedule": {
+   "fields": [
+    "cron",
+    "interval_seconds",
+    "once",
+    "timezone"
    ]
   },
   "CalendarEvent": {
@@ -1197,6 +1249,17 @@
     "created",
     "created_directories",
     "path"
+   ]
+  },
+  "ManageAutomationsInput": {
+   "fields": [
+    "action",
+    "allowed_tools",
+    "automation_id",
+    "instructions",
+    "schedule",
+    "skill",
+    "title"
    ]
   },
   "ManageChecklistInput": {

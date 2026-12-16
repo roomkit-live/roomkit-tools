@@ -70,6 +70,7 @@ their own, without RoomKit or a model.
 | Clock | `get_current_time`, `get_date_info`, `convert_time` | [Clock](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/clock.md) |
 | Maps | `get_route` | [Maps](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/maps.md) |
 | Weather | `get_weather` | [Weather](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/weather.md) |
+| Scheduled skill tasks | `manage_automations` | [Automations](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/automations.md) |
 | Numeric watches | `manage_watches` | [Watches](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/watches.md) |
 | Web | `web_fetch`, `web_search` | [Web](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/web.md) |
 | Desktop windows | `computer_list_windows`, `computer_inspect_window`, `computer_act` | [Computer use](https://github.com/roomkit-live/roomkit-tools/blob/main/crates/roomkit-tools-computer-use/README.md) |

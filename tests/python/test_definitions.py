@@ -16,6 +16,7 @@ from roomkit_tools.agents import (
     DelegateTaskTool,
     TaskStatusTool,
 )
+from roomkit_tools.automations import AutomationTool
 from roomkit_tools.checklist import ChecklistTool
 from roomkit_tools.clock import ConvertTimeTool, CurrentTimeTool, DateInfoTool
 from roomkit_tools.code import CodeOutlineTool
@@ -164,6 +165,7 @@ def definitions() -> list[dict]:
         TrashTool,
         ViewImageTool,
         ChecklistTool,
+        AutomationTool,
         WatchTool,
         AgendaTool,
         RemindersTool,

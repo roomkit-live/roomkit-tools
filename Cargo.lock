@@ -2253,6 +2253,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "roomkit-tools-automations"
+version = "0.5.0"
+dependencies = [
+ "jiff",
+ "roomkit-tools-core",
+ "roomkit-tools-schedule",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
 name = "roomkit-tools-checklist"
 version = "0.5.0"
 dependencies = [
@@ -2372,6 +2386,7 @@ dependencies = [
  "futures-core",
  "roomkit-tools-agenda",
  "roomkit-tools-agents",
+ "roomkit-tools-automations",
  "roomkit-tools-checklist",
  "roomkit-tools-clock",
  "roomkit-tools-code",

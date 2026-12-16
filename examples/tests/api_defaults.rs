@@ -229,6 +229,16 @@ fn processes() -> Vec<(String, Value)> {
 fn assistant() -> Vec<(String, Value)> {
     vec![
         dump!(
+            roomkit_tools_automations::ManageAutomationsInput::new("list"),
+            action,
+            automation_id,
+            title,
+            schedule,
+            skill,
+            instructions,
+            allowed_tools
+        ),
+        dump!(
             roomkit_tools_watches::ManageWatchesInput::new("list"),
             action,
             watch_id,

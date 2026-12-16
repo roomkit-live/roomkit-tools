@@ -20,6 +20,7 @@ from .agents import (
     DelegateTaskTool,
     TaskStatusTool,
 )
+from .automations import AutomationTool
 from .checklist import ChecklistTool
 from .clock import ConvertTimeTool, CurrentTimeTool, DateInfoTool
 from .code import CodeOutlineTool
@@ -131,6 +132,7 @@ from .roomkit import (
     Grep,
     List,
     MakeDirectory,
+    ManageAutomations,
     ManageChecklist,
     ManageRecipe,
     ManageWatches,
@@ -356,6 +358,8 @@ __all__ = [
     "WriteTool",
     "ChecklistTool",
     "ManageChecklist",
+    "AutomationTool",
+    "ManageAutomations",
     "WatchTool",
     "ManageWatches",
     "AgendaTool",
