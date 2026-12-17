@@ -260,8 +260,14 @@ It needs Accessibility access. A change at the instant of dispatch can
 still redirect a click.
 
 - `dock_items()` returns an `axis` and visually ordered `items`. Each visible
-  application has an `application` label and a session-specific `target_id`.
-  Other slots are null. Keep the handles private to the host.
+  application has an `application` label, a `running` flag and a session-specific
+  `target_id`. Other slots are null. Keep the handles private to the host.
+- `label_target(label)` looks for one visible control in the front window
+  by its primary accessibility label. It ignores case and repeated whitespace.
+  It returns the application, a target handle and the control center in global
+  desktop points. The center must hit the control or a child of it on the
+  main display. Missing, duplicate or obscured matches and incomplete
+  accessibility trees can prevent resolution. This call never moves the pointer.
 - `target(x, y, width, height)` resolves a pixel in a complete image of the
   main display, measured from the top left, to an application and handle.
   Use the actual image dimensions after resizing.

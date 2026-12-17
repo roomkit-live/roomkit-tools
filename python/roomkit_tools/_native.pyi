@@ -81,6 +81,7 @@ class _NativeMouse:
         cancellation: _Cancellation,
         pixel: tuple[int, int, int, int] | None,
         action: tuple[str, bool] | None,
+        label: str | None,
     ) -> Awaitable[str]: ...
 
 class _ComputerDriver:

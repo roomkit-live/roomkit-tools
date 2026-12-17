@@ -25,6 +25,9 @@ class NativeObservation(unittest.IsolatedAsyncioTestCase):
     async def test_physical_pointer_is_separate_and_stop_is_permanent(self):
         mouse = NativeMouse()
         self.assertEqual(mouse.cursor_events(), [])
+        for label in ("  ", "é" * 257):
+            with self.assertRaises(InvalidInputError):
+                await mouse.label_target(label)
         with self.assertRaises(UnsupportedResourceError):
             await mouse.perform("not-issued", True)
         expected = InvalidInputError if sys.platform == "darwin" else UnsupportedResourceError
@@ -32,6 +35,8 @@ class NativeObservation(unittest.IsolatedAsyncioTestCase):
             await mouse.target(100, 30, 100, 75)
         self.assertEqual(mouse.cursor_events(), [])
         mouse.stop()
+        with self.assertRaises(asyncio.CancelledError):
+            await mouse.label_target("Details")
         with self.assertRaises(asyncio.CancelledError):
             await mouse.perform("not-issued", True)
         with self.assertRaises(asyncio.CancelledError):
@@ -120,6 +125,9 @@ class NativeChromeInput(unittest.IsolatedAsyncioTestCase):
         page.write_text(
             f"""<!doctype html><meta charset="utf-8"><title>{title}</title>
             <form><input autofocus aria-label="Search"></form>
+            <a href="#guide"><span>Build Your First Agent</span></a>
+            <a href="#hidden" style="position:absolute;top:5000px">Build Your First Agent</a>
+            <button>Details</button><button>Details</button>
             <script>
               const field = document.querySelector('input');
               let submitted = 0;
@@ -174,6 +182,16 @@ class NativeChromeInput(unittest.IsolatedAsyncioTestCase):
             await send("press_key", key="enter")
             await asyncio.sleep(0.5)
             self.assertEqual((await front())["title"], "Submitted 1")
+            # Resolve the visible link without moving the system pointer.
+            mouse = NativeMouse()
+            self.addCleanup(mouse.stop)
+            link = await mouse.label_target("build  your first Agent")
+            self.assertEqual(link["application"], "Google Chrome")
+            self.assertEqual(len(link["point"]), 2)
+            with self.assertRaisesRegex(UnsupportedResourceError, "Multiple visible controls"):
+                await mouse.label_target("Details")
+            with self.assertRaisesRegex(UnsupportedResourceError, "No visible control"):
+                await mouse.label_target("No such link")
         finally:
             driver.stop()
             if process.returncode is None:

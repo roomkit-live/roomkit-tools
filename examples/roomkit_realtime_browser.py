@@ -706,6 +706,9 @@ class Conversation:
             or ", ".join(result.get("browsers", []))
         )
         signals = []
+        if "desktop_point" in result:
+            x, y = result["desktop_point"]
+            signals.append(f"label at ({x:.0f},{y:.0f})")
         if "screen_pixel" in result:
             x, y = result["screen_pixel"]
             signals.append(f"pixel ({x},{y})")

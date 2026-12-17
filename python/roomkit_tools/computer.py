@@ -50,16 +50,21 @@ class NativeMouse:
         self,
         pixel: tuple[int, int, int, int] | None = None,
         action: tuple[str, bool] | None = None,
+        label: str | None = None,
     ) -> dict[str, Any]:
         token = _native._Cancellation()
         try:
-            return json.loads(await self._native.call(token, pixel, action))
+            return json.loads(await self._native.call(token, pixel, action, label))
         finally:
             token.cancel()
 
     async def dock_items(self) -> dict[str, Any]:
         """List the main Dock in visual order. Non-app items have no target."""
         return await self._request()
+
+    async def label_target(self, label: str) -> dict[str, Any]:
+        """Resolve one visible control by its accessible label in the front window."""
+        return await self._request(label=label)
 
     async def target(self, x: int, y: int, width: int, height: int) -> dict[str, Any]:
         """Resolve a pixel of a complete main-display image to a checked target."""

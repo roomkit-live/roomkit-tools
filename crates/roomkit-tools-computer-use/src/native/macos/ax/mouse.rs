@@ -1,8 +1,12 @@
 //! Resolve visual targets through system hit testing. Only this explicit host
 //! capability, never a window action, posts to the physical pointer.
-use super::super::{events, started};
+use super::super::{events, started, visible};
 use super::{AXIsProcessTrusted, AXUIElementGetPid, Element, Result, application, check, denied};
-use crate::native::{cursor, mouse::Request, tree::Element as _};
+use crate::native::{
+    cursor,
+    mouse::Request,
+    tree::{self, Element as _},
+};
 use objc2_app_kit::NSRunningApplication;
 use objc2_core_foundation::{CFRetained, CFType, CGPoint};
 use objc2_core_graphics::{
@@ -97,6 +101,11 @@ impl Target {
         let application = name
             .filter(|s| !s.is_empty() && s.len() <= 256)
             .ok_or_else(changed)?;
+        let text = if role == "AXStaticText" {
+            item.text("AXValue")?
+        } else {
+            None
+        };
         let position = format!("{},{}", point.x, point.y);
         let fingerprint = salt.hash_one((
             &position,
@@ -106,6 +115,7 @@ impl Target {
             role,
             subrole,
             title,
+            text,
             item.attribute("AXURL")?.as_deref(),
             &*item.object,
         ));
@@ -155,7 +165,9 @@ fn dock(salt: &RandomState, cancel: &CancellationToken) -> Result<Value> {
             let target = if item.text("AXSubrole")?.as_deref() == Some("AXApplicationDockItem")
                 && hit(p).is_ok_and(|found| found.object == item.object)
             {
-                Target::resolve(salt, p, &item)?.report()
+                let entry = Target::resolve(salt, p, &item)?;
+                json!({"target_id":entry.id, "application":entry.application,
+                    "running":item.property("AXIsApplicationRunning")?})
             } else {
                 Value::Null
             };
@@ -173,6 +185,102 @@ fn dock(salt: &RandomState, cancel: &CancellationToken) -> Result<Value> {
     entries.sort_by(|a, b| axis(a.0).total_cmp(&axis(b.0)));
     let items: Vec<_> = entries.into_iter().map(|(_, item)| item).collect();
     Ok(json!({"axis": if horizontal {"horizontal"} else {"vertical"}, "items":items}))
+}
+
+fn normalized(label: &str) -> String {
+    label
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
+// Hit testing can return the text or icon inside a button. A different
+// control or a covering window at the same point must never receive the click.
+fn contains_hit(control: &Element, hit: &Element) -> Result<bool> {
+    let mut item = hit.clone();
+    for _ in 0..=32 {
+        if item.pid != control.pid || item.public_role()?.is_none() {
+            return Ok(false);
+        }
+        if item.object == control.object {
+            return Ok(true);
+        }
+        let Some(parent) = item.attribute("AXParent")? else {
+            break;
+        };
+        item = Element::new(parent, control.pid)?;
+    }
+    Ok(false)
+}
+
+fn labeled(salt: &RandomState, label: &str, cancel: &CancellationToken) -> Result<Value> {
+    let windows = visible(None, cancel)?;
+    let app = application(windows.first().ok_or_else(changed)?.target.pid)?;
+    if !app.property("AXFrontmost")? {
+        return Err(changed());
+    }
+    let window = app.child("AXFocusedWindow")?;
+    let name = normalized(label);
+    let mut matches = Vec::new();
+    let (_, truncated) = tree::visit(window.clone(), cancel, |_, node, first| {
+        if first.is_some_and(|v| normalized(v) == name) {
+            matches.push(node.clone());
+        }
+    })?;
+    if truncated {
+        return Err(ToolError::UnsupportedResource(
+            "Incomplete control list. Inspect the screen.".into(),
+        ));
+    }
+    let mut found = None;
+    for node in matches {
+        check(cancel)?;
+        if !matches!(
+            node.public_role()?.as_deref(),
+            Some(
+                "AXLink"
+                    | "AXButton"
+                    | "AXPopUpButton"
+                    | "AXMenuButton"
+                    | "AXCheckBox"
+                    | "AXRadioButton"
+                    | "AXTextField"
+                    | "AXComboBox"
+                    | "AXTab"
+            )
+        ) {
+            continue;
+        }
+        let (Some([x, y]), Some([w, h])) = (node.pair("AXPosition", 1)?, node.pair("AXSize", 2)?)
+        else {
+            continue;
+        };
+        if w <= 0.0 || h <= 0.0 {
+            continue;
+        }
+        let point = CGPoint::new((x + w / 2.0).floor(), (y + h / 2.0).floor());
+        let Ok(at) = hit(point) else { continue };
+        if !contains_hit(&node, &at)? {
+            continue;
+        }
+        if found.is_some() {
+            return Err(ToolError::UnsupportedResource(
+                "Multiple visible controls share that label.".into(),
+            ));
+        }
+        let target = Target::resolve(salt, point, &at)?;
+        found = Some(
+            json!({"target_id":target.id, "application":target.application,
+            "point":[point.x, point.y]}),
+        );
+    }
+    if !app.property("AXFrontmost")? || app.child("AXFocusedWindow")?.object != window.object {
+        return Err(changed());
+    }
+    found.ok_or_else(|| {
+        ToolError::UnsupportedResource("No visible control matches that label.".into())
+    })
 }
 
 fn pointer() -> Result<CGPoint> {
@@ -291,6 +399,7 @@ pub(in crate::native) fn dispatch_mouse(
 ) -> Result<Value> {
     objc2::rc::autoreleasepool(|_| match request {
         Request::Dock => dock(salt, cancel),
+        Request::Label(label) => labeled(salt, &label, cancel),
         Request::Pixel([x, y, width, height]) => {
             if x >= width || y >= height {
                 return Err(ToolError::InvalidInput(

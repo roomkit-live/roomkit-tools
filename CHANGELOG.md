@@ -4,6 +4,12 @@ User-visible changes by release.
 
 ## Unreleased
 
+- The [Mac voice demo](guide/voice-desktop.md#point-and-click-with-the-real-mouse)
+  can point and click by visible control label. Rust and Python expose
+  `NativeMouse.label_target` for that lookup. When a Dock icon is duplicated,
+  the demo can open the single running copy. Browser reads and current-window
+  reads keep the whole screen in view in full-screen sessions.
+
 - Fix macOS foreground typing in web views that acknowledge an edit
   without inserting text. The driver sends Unicode key events, checks the
   field and keeps keyboard focus on the browser under autocomplete popups.

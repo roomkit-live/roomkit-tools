@@ -11,6 +11,7 @@ use tokio_util::sync::CancellationToken;
 )]
 pub(super) enum Request {
     Dock,
+    Label(String),
     Pixel([u32; 4]),
     Perform(String, bool),
 }
@@ -38,6 +39,20 @@ impl NativeMouse {
     /// Returns an error without macOS Accessibility access or a visible Dock.
     pub async fn dock_items(&self, cancel: &CancellationToken) -> Result<Value> {
         self.request(Request::Dock, cancel).await
+    }
+
+    /// Resolve a visible control by its accessible label in the front window.
+    /// This only resolves a target. Use [`Self::perform`] to move or click.
+    ///
+    /// # Errors
+    /// Rejects empty or oversized labels and missing, ambiguous or covered controls.
+    pub async fn label_target(&self, label: &str, cancel: &CancellationToken) -> Result<Value> {
+        if label.trim().is_empty() || label.len() > 512 {
+            return Err(roomkit_tools_core::ToolError::InvalidInput(
+                "Use a nonempty control label of up to 512 bytes.".into(),
+            ));
+        }
+        self.request(Request::Label(label.to_owned()), cancel).await
     }
 
     /// Resolve a pixel of a full main-display image with the supplied width and height.

@@ -624,6 +624,7 @@
     "__init__": ["def"],
     "cursor_events": ["def"],
     "dock_items": ["async def"],
+    "label_target": ["async def", "label"],
     "perform": ["async def", "target_id", "click"],
     "stop": ["def"],
     "target": ["async def", "x", "y", "width", "height"]

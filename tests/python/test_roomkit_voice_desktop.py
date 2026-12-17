@@ -149,6 +149,54 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
         mouse.perform.assert_awaited_once_with("chrome", True)
         self.factory.assert_not_called()
 
+    async def test_duplicate_dock_icon_uses_the_only_running_copy_for_open(self):
+        mouse = self.use_mouse()
+        entries = [
+            {"application": "Google Chrome", "target_id": "recent", "running": False},
+            None,
+            {"application": "Google Chrome", "target_id": "active", "running": True},
+        ]
+        mouse.dock_items.return_value["items"] = entries
+        self.say("Ouvre Chrome.")
+        result = await self.call("computer_click_mouse", dock_app="Chrome")
+        self.assertEqual(result["application"], "Google Chrome")
+        mouse.perform.assert_awaited_once_with("active", True)
+        for side in ["right", "left"]:
+            result = await self.call("computer_click_mouse", dock_app="Chrome", side=side)
+            self.assertIn("error", result)
+        entries[0]["running"] = True
+        result = await self.call("computer_click_mouse", dock_app="Chrome")
+        self.assertIn("error", result)
+        mouse.perform.assert_awaited_once()
+
+    async def test_label_drives_the_real_mouse_even_with_a_bad_coordinate_guess(self):
+        mouse = self.use_mouse(normalized=True)
+        mouse.label_target = AsyncMock(
+            return_value={"application": "Google Chrome", "target_id": "guide", "point": [668, 661]}
+        )
+        label = "Build Your First Agent"
+        self.say("Tu peux aller sur Build Your First Agent ?")
+        result = await self.call("computer_click_mouse", label=label, x=310, y=638)
+        self.assertEqual(result["desktop_point"], [668, 661])
+        self.assertEqual(result["screen"]["display"], "main")
+        mouse.label_target.assert_awaited_once_with(label)
+        mouse.perform.assert_awaited_once_with("guide", True)
+        mouse.target.assert_not_awaited()
+        self.factory.assert_not_called()
+
+    async def test_ambiguous_labels_never_fall_back_to_model_pixels(self):
+        mouse = self.use_mouse()
+        self.say("Clique sur ce lien.")
+        mouse.label_target = AsyncMock(
+            side_effect=live_desktop.UnsupportedResourceError(
+                "Multiple visible controls share that label."
+            )
+        )
+        result = await self.call("computer_click_mouse", label="Details", x=310, y=638)
+        self.assertIn("Several controls", result["error"])
+        mouse.target.assert_not_awaited()
+        mouse.perform.assert_not_awaited()
+
     async def test_normalized_target_scales_both_axes_once_on_a_wide_screen(self):
         mouse = self.use_mouse(normalized=True)
         self.desktop.screen.frame.return_value = (b"jpeg", 1512, 982)
@@ -320,8 +368,12 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
         }
         self.say("Regarde mon navigateur puis le Dock.")
         window = await self.call("browser_read")
-        self.assertEqual(window["original_pixels"], "800 x 500")
-        self.assertTrue(self.desktop.has_image)
+        self.assertNotIn("original_pixels", window)
+        self.assertEqual(window["screen"]["image_pixels"], "1500 x 950")
+        current = await self.call("computer_current_window")
+        self.assertEqual(current["screen"]["display"], "main")
+        self.assertFalse(self.desktop.has_image)
+        self.assertTrue(all(c.kwargs["display"] for c in self.desktop.send_image.await_args_list))
         self.assertEqual((await self.call("computer_screen"))["display"], "main")
         result = await self.call("computer_click", version=window["version"], x=30, y=20)
         self.assertIn("error", result)

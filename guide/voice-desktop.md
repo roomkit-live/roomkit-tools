@@ -84,15 +84,26 @@ yourself or pressing Esc during a gesture can also stop it. Delivered
 input cannot be undone by ending the session.
 
 - `computer_click_mouse` moves the real pointer and clicks once. It accepts
-  a point on the screen or a Dock icon by name. `computer_move_mouse` only
-  points. The Gemini demo uses a [normalized coordinate system](https://ai.google.dev/gemini-api/docs/generate-content/computer-use)
+  a visible control label, a Dock app name or a point on the screen.
+  `computer_move_mouse` only points.
+- For “Clique sur Build Your First Agent”, the model can call
+  `computer_click_mouse(label="Build Your First Agent")`. The Mac locates
+  the visible link, checks what is under its center and moves the real mouse.
+  The log shows `label at (x,y)` in desktop points. A failed label lookup
+  never clicks coordinates supplied alongside it.
+- For a target without a usable label, the Gemini demo uses a [normalized coordinate system](https://ai.google.dev/gemini-api/docs/generate-content/computer-use)
   from 0 to 999 on each axis. The host converts the point to image pixels.
   For a 1512 × 982 image, (500, 500) becomes (756, 491). The OpenAI demo
   accepts image pixels directly. Look for `pixel (x,y)` in the terminal.
 - To open an app, the model can pass `dock_app` alone. If the icon is
   missing, the host finds a matching window or launches the exact installed
   app. A relative click such as “Clique à droite de Spotify” requires a
-  visible neighbour. Missing neighbours never trigger a launch.
+  visible neighbour. If an app appears twice in the Dock, opening it uses
+  the one running copy when possible. Relative gestures still require a
+  unique anchor. Missing neighbours never trigger a launch.
+- `browser_read` and `computer_current_window` keep the main display as the
+  visual reference. Use `computer_inspect_window` for a window-local image,
+  for example before dragging.
 - Keyboard tools can use the foreground window directly. An explicit
   window version still has to match. Each action returns an updated view.
 
