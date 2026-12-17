@@ -511,9 +511,9 @@ dependencies = [
 
 [[package]]
 name = "fancy-regex"
-version = "0.20.2"
+version = "0.21.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0a2e16b9a584b602f1e0e5e22c30ca0906786088c27500653e432d086def8b53"
+checksum = "f4c0c707940e9d2a4b631e00c38ca68e562893adadfb411ec81e4dad22e052f2"
 dependencies = [
  "bit-set",
  "regex-automata",
@@ -2088,7 +2088,7 @@ dependencies = [
 [[package]]
 name = "roomkit"
 version = "0.3.0"
-source = "git+https://github.com/roomkit-live/roomkit-rs?rev=2a58f6009bebea143b45ccd1486875e5cee7b1ef#2a58f6009bebea143b45ccd1486875e5cee7b1ef"
+source = "git+https://github.com/roomkit-live/roomkit-rs?rev=26c9e2dc7cc021967c6b571be769d7bd1a85d8bc#26c9e2dc7cc021967c6b571be769d7bd1a85d8bc"
 dependencies = [
  "bytes",
  "futures-core",
@@ -2111,7 +2111,7 @@ dependencies = [
 [[package]]
 name = "roomkit-ai"
 version = "0.3.0"
-source = "git+https://github.com/roomkit-live/roomkit-rs?rev=2a58f6009bebea143b45ccd1486875e5cee7b1ef#2a58f6009bebea143b45ccd1486875e5cee7b1ef"
+source = "git+https://github.com/roomkit-live/roomkit-rs?rev=26c9e2dc7cc021967c6b571be769d7bd1a85d8bc#26c9e2dc7cc021967c6b571be769d7bd1a85d8bc"
 dependencies = [
  "base64",
  "fancy-regex",
@@ -2132,7 +2132,7 @@ dependencies = [
 [[package]]
 name = "roomkit-core"
 version = "0.3.0"
-source = "git+https://github.com/roomkit-live/roomkit-rs?rev=2a58f6009bebea143b45ccd1486875e5cee7b1ef#2a58f6009bebea143b45ccd1486875e5cee7b1ef"
+source = "git+https://github.com/roomkit-live/roomkit-rs?rev=26c9e2dc7cc021967c6b571be769d7bd1a85d8bc#26c9e2dc7cc021967c6b571be769d7bd1a85d8bc"
 dependencies = [
  "jiff 0.2.38",
  "serde",
