@@ -121,8 +121,13 @@ class AstraTests(unittest.IsolatedAsyncioTestCase):
     async def test_one_current_frame_per_round_and_no_audio_on_the_wire(self):
         self.answers = [{"dock_app": "Chrome"}, {"label": "Build Your First Agent"}, "Lien ouvert."]
         self.assertFalse(self.requests)
-        await self.command("Ouvre Chrome et clique sur Build Your First Agent.")
+        # Cohere rendered the English word "Build" as "Bid" in a French replay.
+        await self.command("Ouvre Chrome et clique sur Bid Your First Agent.")
         self.assertEqual(len(self.requests), 3)
+        first = self.requests[0][1]
+        self.assertIn("Bid Your First Agent", json.dumps(first["input"]))
+        self.assertIn("libellé exact visible", first["instructions"])
+        self.mouse.label_target.assert_awaited_once_with("Build Your First Agent")
         self.assertEqual(self.stt.transcribe.await_args.args[0].sample_rate, 16000)
         self.assertEqual(
             self.mouse.perform.await_args_list, [call("chrome", True), call("link", True)]

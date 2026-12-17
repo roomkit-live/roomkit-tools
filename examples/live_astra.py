@@ -108,7 +108,11 @@ async def attach_agent(kit, chat, planner):
         Agent(
             "operator",
             provider=planner,
-            system_prompt=SCREEN_PROMPT,
+            system_prompt=SCREEN_PROMPT
+            + (
+                "\nLa transcription peut déformer un nom. Si la cible est claire,"
+                " utilise le libellé exact visible à l’écran."
+            ),
             identity_in_prompt=False,
             auto_greet=False,
             tools=[AITool(**tool) for tool in chat.tools],
