@@ -43,11 +43,24 @@ class SpokenOrder:
         self.yes = bool(YES.fullmatch(self.text))
         self.click_reply = bool(CLICK_REPLY.fullmatch(self.text))
         self.click = not self.negative and bool(CLICK.search(self.text))
-        self.open = not self.negative and bool(OPEN.search(self.text))
+        opening = OPEN.search(self.text) if not self.negative else None
+        self.open = opening is not None
+        self.app = ""
+        if opening and not self.click:
+            requested = self.text[opening.end() :].strip()
+            requested = re.sub(r"^(?:l )?(?:application|appli) ", "", requested)
+            self.app = requested.removesuffix(" s il te plait").removesuffix(" merci")
         self.used = set()
 
     def names(self, name):
         return f" {words(name)} " in f" {self.text} "
+
+    def opens_app(self, name):
+        """The complete object of a plain opening request, for a visible Dock label."""
+        app = words(name)
+        return bool(app) and (
+            self.app == app or self.app.startswith((app + " et ", app + " puis "))
+        )
 
     def homepage(self, origin):
         # Word normalization loses dots. Never let a subdomain or a path
@@ -64,7 +77,7 @@ class SpokenOrder:
         kind = action["type"]
         anchor = action.get("dock_app")
         if kind == "mouse_click" and anchor and self.open and not self.click:
-            if self.names(anchor) and action.get("side", "on") == "on":
+            if self.opens_app(anchor) and action.get("side", "on") == "on":
                 return "open"
             return None
         if kind in {"mouse_click", "click", "click_element"} and self.click:

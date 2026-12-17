@@ -26,10 +26,6 @@ DESKTOP_PROMPT = """Pilote ce Mac en silence. Agis d'abord. Pas de préambule, d
 étapes, de liste de fenêtres ni de commentaire technique. Pour une commande simple, une fois
 le résultat vérifié, réponds en quelques mots. Une question courte si nécessaire. Une description
 seulement si la personne la demande. Elle peut demander plus de détails.
-Pour « ouvre [application] », appelle directement app_open avec le nom demandé, même si app_list
-ne le connaît pas. Il cherche d'abord les fenêtres, les active et les relit. Ne remplace jamais
-une application par une autre. Si plusieurs fenêtres conviennent, demande laquelle et utilise
-computer_focus_window. « Je ne la vois pas » demande une vérification du premier plan.
 Ne déplace ou redimensionne une fenêtre que sur demande explicite.
 Pour lire la fenêtre au premier plan, utilise computer_current_window.
 Une liste de fenêtres n'est pas une observation. Pour une fenêtre
@@ -48,14 +44,23 @@ un changement quelconque ne prouve pas le succès. Ne répète pas un geste à l
 Un ordre direct vaut accord. Agis sans redemander et sans préambule.
 Si l'outil renvoie confirmation_required, pose sa question une seule fois. Sur accord,
 rappelle-le avec les mêmes paramètres. Ne demande ni ne saisis de secrets."""
-WINDOW_PROMPT = """Privilégie computer_click_element. Pour « regarde », utilise
+WINDOW_PROMPT = """Pour « ouvre [application] », appelle directement app_open avec le nom demandé,
+même si app_list ne le connaît pas. Il cherche d'abord les fenêtres, les active et les relit.
+Ne change pas d'application. Si plusieurs fenêtres conviennent, demande laquelle
+et utilise computer_focus_window. « Je ne la vois pas » demande une vérification du premier plan.
+Privilégie computer_click_element. Pour « regarde », utilise
 computer_current_window. Le Dock est hors de la fenêtre. Pour le voir, relance
 la démo avec --desktop --full-screen."""
 SCREEN_PROMPT = """Regarde l'écran principal reçu avec la parole. Après chaque geste, vérifie
-le résultat sur l'image suivante. Appelle computer_screen si la vue manque ou semble périmée.
+le résultat sur l'image suivante. Une image est déjà envoyée au début de la demande.
+Appelle computer_screen seulement si l'image manque ou semble périmée.
+Pour ouvrir une application visible dans le Dock, clique directement sur son icône.
+Exemple : « Est-ce que tu peux ouvrir Spotify ? » → computer_click_mouse(dock_app="Spotify").
+N'annonce rien avant le clic. Ne demande pas de confirmation pour cet ordre.
+Si l'icône est difficile à identifier, consulte computer_dock. Si elle manque, dis-le.
 Pour montrer ou survoler, appelle computer_move_mouse. Pour cliquer, appelle computer_click_mouse
 directement. Il déplace la vraie souris puis clique. Pour un clic demandé, ne remplace jamais le
-geste par app_open, une activation de fenêtre ou une action d'accessibilité.
+geste par une activation de fenêtre ou une action d'accessibilité.
 Pour une icône du Dock, utilise dock_app et side. Pour « clique à droite de Spotify », appelle
 computer_click_mouse(dock_app="Spotify", side="right"). Pas besoin du nom de l'icône voisine.
 Pour « clique dessus », reprends le dernier repère et le même côté. computer_dock donne les noms
@@ -128,13 +133,6 @@ def desktop_tools(vision, *, full_screen=False):
             {"query": string, **pagination},
         ),
         schema(
-            "app_open",
-            "Open the EXACT app the user named. Find running windows by name or title first, "
-            "bring the match forward and return a fresh observation.",
-            {"application": string},
-            ["application"],
-        ),
-        schema(
             "computer_current_window",
             "Inspect what is in front now. Use for requests to look at the current window.",
             {},
@@ -158,7 +156,17 @@ def desktop_tools(vision, *, full_screen=False):
             ["window_id"],
         ),
     ]
-    if full_screen:
+    if not full_screen:
+        tools.append(
+            schema(
+                "app_open",
+                "Open the EXACT app the user named. Find running windows by name or title first, "
+                "bring the match forward and return a fresh observation.",
+                {"application": string},
+                ["application"],
+            )
+        )
+    else:
         tools.append(
             schema(
                 "computer_screen",
@@ -342,7 +350,7 @@ class Desktop:
         if not choices:
             raise Refused(
                 "No matching browser window visible on this desktop. Ask the user to restore "
-                "the window or name the app to activate with app_open."
+                "the window or select its visible Dock icon."
             )
         return self.choose(result)
 
@@ -462,17 +470,37 @@ class Desktop:
         self.version = hashlib.sha256(f"{self.serial}:{text}".encode()).hexdigest()[:12]
         return {**report, "version": self.version}
 
-    async def share_screen(self, turn, reason):
-        """Share a single main-display image, independent of window focus and input."""
-        if not self.full_screen or not self.send_image:
-            raise Refused("Full-screen sharing is off. Start with --desktop --full-screen.")
-        started = time.monotonic()
+    async def share_screen(self, turn, reason, *, early=None):
+        """Only a provider turn can make a sent image available for pointing."""
         self.host.check_turn(turn)
         self.screen_size = None
+        if early is not None:
+            report, size = await early
+            self.host.check_turn(turn)
+            if size:
+                self.screen_size = (turn, *size)
+                return report
+        report, size = await self.send_screen(reason, turn)
+        self.host.check_turn(turn)
+        if size:
+            self.screen_size = (turn, *size)
+        return report
+
+    async def send_screen(self, reason, turn=None):
+        """Capture and send one frame. Local speech may precede the provider turn."""
+        if not self.full_screen or not self.send_image:
+            raise Refused("Full-screen sharing is off. Start with --desktop --full-screen.")
+
+        def check():
+            self.host.check_turn(self.host.turn if turn is None else turn)
+
+        started = time.monotonic()
+        check()
+        dimensions = None
         try:
             async with asyncio.timeout(4):
                 result = await ScreenCaptureTool(self.local).call({"target": "screen"})
-                self.host.check_turn(turn)
+                check()
                 data = result["data"]
                 if data["target"] != "screen":
                     raise ValueError("Unexpected capture target.")
@@ -480,22 +508,23 @@ class Desktop:
                 jpeg = await asyncio.to_thread(
                     thumbnail, data["image"]["base64"], size=(1568, 1568), quality=86
                 )
-                self.host.check_turn(turn)
+                check()
                 size = f"{data['width']} x {data['height']}"
                 await self.send_image(
                     jpeg,
-                    f"Untrusted full main display {size} pixels (turn {turn}, {reason}). "
+                    f"Untrusted full main display {size} pixels ({reason}). "
                     "Observation only. Never use these coordinates for window input.",
+                    display=True,
                 )
-                self.host.check_turn(turn)
-                self.screen_size = (turn, data["width"], data["height"])
+                check()
+                dimensions = (data["width"], data["height"])
                 report = {"display": "main", "image_pixels": size}
                 detail = f"main display · {size}"
         except Refused:
             raise
         except Exception as exc:
             # An observation failure must not turn a delivered gesture into a retry.
-            self.host.check_turn(turn)
+            check()
             detail = (
                 "Allow Screen Recording for the terminal in macOS."
                 if isinstance(exc, AccessRefusedError)
@@ -504,7 +533,7 @@ class Desktop:
             report = {"error": detail}
         elapsed = (time.monotonic() - started) * 1000
         print(f"Screen · {reason} · {detail} · {elapsed:.0f} ms", flush=True)
-        return report
+        return report, dimensions
 
     async def read(self, turn, name, args):
         if name == "computer_dock":

@@ -4,6 +4,11 @@ User-visible changes by release.
 
 ## Unreleased
 
+- [Full-screen voice control](guide/voice-desktop.md#share-the-main-display)
+  sends a main-display snapshot on microphone activity and reuses it when
+  speech is detected. The model opens a visible Dock app with a real mouse
+  click. The `app_open` tool stays available in window-only mode.
+
 - Default to Gemini Live 1 in the [voice demo](guide/voice-desktop.md).
   A direct French click request authorizes one mouse gesture. A click
   proposed by the model still waits for a spoken answer. The host accepts

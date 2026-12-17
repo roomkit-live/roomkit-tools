@@ -25,7 +25,6 @@ from live_desktop import (
     SCREEN_PROMPT,
     WINDOW_PROMPT,
     Desktop,
-    app_key,
     needs_confirmation,
     offset_of,
     sensitive_control,
@@ -184,8 +183,8 @@ class Conversation:
         self.log_transcript = log_transcript
         self.confirmation = None
         self.confirmed = None
-        self.click_app = None
         self.order = SpokenOrder("")
+        self.previous_order = None
         self.live = live
         self.classifier = classifier
         self.desktop = desktop
@@ -199,6 +198,10 @@ class Conversation:
         self.using_desktop = False
         self.full_screen = bool(desktop and desktop.full_screen)
         self.screen_task = None
+        self.early_frame = None
+        self.frame_started = 0
+        self.last_loud = None
+        self.loud_samples = 0
         self.stopped = asyncio.Event()
         self.final = asyncio.Event()
         self.transcript = ""
@@ -262,6 +265,8 @@ class Conversation:
         return "idle"
 
     def stop(self):
+        if self.early_frame:
+            self.early_frame.cancel()
         if self.screen_task:
             self.screen_task.cancel()
         self.browser.stop()
@@ -270,20 +275,49 @@ class Conversation:
         self.stopped.set()
         self.final.set()
 
+    def input_level(self, level_db):
+        """Send an early frame without changing tool permissions or starting a turn."""
+        if self.stopped.is_set() or not self.full_screen or not self.desktop.send_image:
+            return
+        now = time.monotonic()
+        # RoomKit reports microphone levels at most once per 100 ms. Require
+        # two nearby voiced samples, and re-arm only after a quiet interval.
+        if level_db < -38:
+            return
+        gap = now - self.last_loud if self.last_loud is not None else float("inf")
+        self.last_loud = now
+        if gap >= 0.7 or (self.loud_samples == 1 and gap > 0.3):
+            self.loud_samples = 0
+        self.loud_samples += 1
+        if self.loud_samples != 2 or self.hearing or (self.screen_task and not self.final.is_set()):
+            return
+        if self.early_frame:
+            if now - self.frame_started < 2.5:
+                return
+            self.early_frame.cancel()
+        self.frame_started = now
+        self.early_frame = asyncio.create_task(self.desktop.send_screen("first word"))
+
     def start_screen(self):
         # Never block the realtime receive loop on macOS capture or JPEG encoding.
         if self.full_screen and self.desktop.send_image:
             if self.screen_task:
                 self.screen_task.cancel()
+            early, self.early_frame = self.early_frame, None
+            if early and time.monotonic() - self.frame_started > 2.5:
+                early.cancel()
+                early = None
             self.screen_task = asyncio.create_task(
-                self.desktop.share_screen(self.browser.turn, "speech")
+                self.desktop.share_screen(self.browser.turn, "speech", early=early)
             )
 
     def speech_start(self, session):
         if self.stopped.is_set():
             return
         self.confirmed = None
-        self.click_app = None
+        if self.final.is_set():
+            # A superseded order can identify stale calls, never authorize them.
+            self.previous_order = self.order
         self.order = SpokenOrder("")
         self.hearing = True
         self.thinking = False
@@ -330,16 +364,7 @@ class Conversation:
                 current = self.browser.turn == expected_turn and time.monotonic() < deadline
                 if order.yes or order.click_reply:
                     self.remaining = 0
-                    if (
-                        current
-                        and order.click_reply
-                        and target[0] == "app_open"
-                        and self.full_screen
-                    ):
-                        # The user chose a mouse click on the proposed app, not a launch.
-                        self.click_app = target[2]
-                        self.remaining = 1
-                    elif current and (
+                    if current and (
                         order.yes
                         or target[0]
                         in {"computer_click_mouse", "computer_click", "computer_click_element"}
@@ -451,17 +476,33 @@ class Conversation:
                 raise Refused("Ask the user before taking any more steps.")
             if self.confirmation:
                 raise Refused("Wait for the user's answer before another action.")
-            if self.click_app and (
-                name != "computer_click_mouse"
-                or app_key(args.get("dock_app", "")) != app_key(self.click_app)
-                or args.get("side", "on") != "on"
-            ):
-                raise Refused("The user asked to click the proposed app only.")
+            if name == "computer_click_mouse" and not self.confirmed:
+                if self.order.open and not self.order.click and set(args) == {"x", "y"}:
+                    # For “open <app>”, prefer the exact visible icon center
+                    # over the model's approximate screen coordinates.
+                    dock = await self.desktop.mouse.dock_items()
+                    self.browser.check_turn(turn)
+                    icons = [
+                        item["application"]
+                        for item in dock["items"]
+                        if item and self.order.opens_app(item["application"])
+                    ]
+                    if len(icons) == 1:
+                        args = {"dock_app": icons[0]}
+                gesture = {"type": "mouse_click", **args}
+                if (
+                    self.previous_order
+                    and self.previous_order.direct(gesture)
+                    and not self.order.direct(gesture)
+                ):
+                    raise Refused(
+                        "New speech cancelled that click. Do not retry or ask for confirmation."
+                    )
             if (
                 self.full_screen
                 and self.order.click
                 and not self.order.open
-                and name in {"app_open", "browser_existing", "computer_focus_window"}
+                and name in {"browser_existing", "computer_focus_window"}
             ):
                 raise Refused("Use computer_click_mouse on the requested target.")
             self.remaining -= 1
@@ -593,14 +634,6 @@ class Conversation:
                 self.browser.check_turn(turn)
                 if time.monotonic() > self.expires:
                     raise Refused("Wait for a fresh user request.")
-                if self.full_screen and name == "app_open" and self.order.click:
-                    app = args["application"]
-                    dock = {"dock_app": app}
-                    if (self.click_app and app_key(app) == app_key(self.click_app)) or (
-                        self.order.names(app) and self.order.direct({"type": "mouse_click", **dock})
-                    ):
-                        name = label = "computer_click_mouse"
-                        args = dock
                 self.tool = name
                 try:
                     result = await self.execute(turn, name, args)
@@ -700,6 +733,13 @@ def attach(kit, provider, transport, conversation, voice):
     provider.on_tool_call(conversation.received)
     provider.on_tool_call_cancelled(conversation.cancelled)
 
+    if conversation.full_screen:
+        from roomkit.models import HookExecution, HookTrigger
+
+        @kit.hook(HookTrigger.ON_INPUT_AUDIO_LEVEL, HookExecution.ASYNC)
+        async def first_word(event, context):
+            conversation.input_level(event.level_db)
+
     options = {}
     # Also run on the 0.124 release, which predates the realtime scheduling options.
     if "tool_concurrency" in inspect.signature(RealtimeVoiceChannel).parameters:
@@ -798,6 +838,15 @@ def make_transport(*, full_duplex, aec_delay_ms=0, prebuffer_ms=240):
     )
 
 
+async def send_desktop_image(channel, session, jpeg, prompt, *, gemini, display=False):
+    if gemini and display:
+        # On the live audio path RoomKit sends a second user text message
+        # for both a prompt and silent=True. Send just the video frame.
+        await channel.inject_image(session, jpeg, "image/jpeg")
+    else:
+        await channel.inject_image(session, jpeg, "image/jpeg", silent=True, prompt=prompt)
+
+
 async def run(args, browser):
     from roomkit.classifiers import JevClassifier
 
@@ -838,9 +887,14 @@ async def run(args, browser):
                     handling_interrupt = True
                 if desktop and args.vision:
 
-                    async def send_image(jpeg, prompt):
-                        await channel.inject_image(
-                            session, jpeg, "image/jpeg", silent=True, prompt=prompt
+                    async def send_image(jpeg, prompt, *, display=False):
+                        await send_desktop_image(
+                            channel,
+                            session,
+                            jpeg,
+                            prompt,
+                            gemini=args.provider == "gemini",
+                            display=display,
                         )
 
                     desktop.send_image = send_image
@@ -866,7 +920,7 @@ async def run(args, browser):
                     )
                 elif args.full_screen:
                     print(
-                        "Sharing the main display and notifications. Real mouse enabled.",
+                        "Mic activity shares the screen and notifications. Real mouse enabled.",
                         flush=True,
                     )
                 else:
@@ -889,8 +943,9 @@ async def run(args, browser):
             finally:
                 conversation.stop()
                 cursor.state = "stopped"
-                if conversation.screen_task:
-                    await asyncio.gather(conversation.screen_task, return_exceptions=True)
+                for task in (conversation.early_frame, conversation.screen_task):
+                    if task:
+                        await asyncio.gather(task, return_exceptions=True)
                 if frames:
                     frames.cancel()
                     await asyncio.gather(frames, return_exceptions=True)

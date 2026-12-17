@@ -58,12 +58,17 @@ Check for `Listening · Mac desktop · FULL SCREEN · gemini-live-1`. Make the D
 the main display and try “Regarde le Dock. Quelle icône est à droite de
 Spotify ?” The model can also read the order of visible Dock apps.
 
-- `Screen · speech` marks a snapshot triggered by speech detection. This can
-  happen before transcription, including on a false detection. If the
-  provider omits the speech event, the transcript can trigger the capture.
+- `Screen · first word` means the host sent a snapshot as you started
+  talking, before waiting for a transcript. Two nearby RoomKit microphone
+  readings above the threshold trigger it. **Background sound can also
+  send a snapshot**, even if you never speak a command. Gemini receives
+  the image as a video frame with no additional user text.
+- `Screen · speech` is the fallback when the provider detects speech or
+  returns a transcript without a recent snapshot. For up to 2.5 seconds
+  the host reuses a successful early frame instead of taking a second one.
 - `Screen · requested` marks a fresh snapshot when the model calls
   `computer_screen`, for example after “Regarde maintenant”.
-- `Screen · after app_open` shows the refresh following an action. The log
+- `Screen · after computer_click_mouse` shows the refresh following an action. The log
   reports the image size and elapsed time or a capture error.
 
 The frames preserve the whole display and scale down to at most 1568 pixels
@@ -77,9 +82,12 @@ Use `--desktop --full-screen` and check for `Real mouse enabled`. Try a
 harmless target on the main display. Keep your hands clear of the pointer
 during the gesture.
 
-1. “Montre-moi avec la souris l’icône juste à droite de Spotify.”
-2. “Clique dessus.”
-3. “Dis-moi ce que tu vois maintenant.”
+1. Leave Spotify visible in the Dock and say “Est-ce que tu peux ouvrir Spotify ?”
+2. Watch the real pointer move to the icon and click it once.
+3. Ask “Dis-moi ce que tu vois maintenant.”
+
+For a relative position, try “Montre-moi avec la souris l’icône juste à
+droite de Spotify.” Then say “Clique dessus.”
 
 “Tu peux cliquer sur le bouton ?” authorizes one click. The assistant can
 look again or move the pointer before the click without asking again.
@@ -90,7 +98,8 @@ If you only ask “Que vois-tu ?” and the model proposes a click, the host
 waits. “Vas-y, fais-le” or “Oui, je confirme” accepts that proposal once.
 “Non” declines. If the transcription says “ouvre ce paquet” and the model
 guesses Spotify, it must check the app name. Answer “Oui, clique dessus”
-to use the mouse on that Dock icon.
+to use the mouse on that Dock icon. A new utterance supersedes a pending
+order. A late click from the previous order must not start a confirmation loop.
 
 `computer_move_mouse` moves without clicking. `computer_click_mouse` moves
 the physical pointer, pauses briefly and sends a left click. In full-screen
@@ -103,8 +112,11 @@ target. For a pixel click the host checks the native hit, but cannot tell
 whether the model understood the button's meaning.
 
 Look for `computer_click_mouse · sent` and `mouse_click` in the log.
-`app_open` means the host activated or launched an application. It does
-not prove a click. A new screen image lets the model check what changed.
+Full-screen sessions omit `app_open`. The model uses `computer_click_mouse`
+with `dock_app="Spotify"` to aim at the visible icon. If the model returns
+pixels for a simple “Ouvre Spotify”, the host uses the center of the unique
+matching Dock icon. A new screen image lets it check what changed. A missing or hidden Dock item cannot be clicked
+by name. Make the Dock visible and try again.
 Moving the mouse yourself, pressing Esc during the gesture, speaking again
 or changing the target can interrupt the action. A system click is global
 and can affect personal data. The checks cannot rule out a change between
@@ -116,7 +128,8 @@ The model is instructed to use tools silently and answer in one short
 sentence after checking the result. Ask for a description when you want
 more detail. The model chooses the words and the tools.
 
-For example, with a visible app running under Python, try these requests.
+In **window-only mode** (`--desktop` without `--full-screen`), try these
+requests with a visible app running under Python.
 
 1. “Ouvre RoomKit Assistant.”
 2. “Regarde la fenêtre devant moi.”
@@ -206,8 +219,8 @@ in the terminal.
 ## How an action reaches the Mac
 
 - `app_list` searches installed names. A query also returns matching visible
-  windows. If no existing window matches, `app_open` can launch an exact
-  installed name. The host waits briefly for a window. When no window
+  windows. In window-only mode, if no existing window matches, `app_open`
+  can launch an exact installed name. The host waits briefly for a window. When no window
   appears the launch stays unverified.
 - `computer_list_windows` searches by application or title.
   `computer_focus_window` raises a listed window without moving or clicking
