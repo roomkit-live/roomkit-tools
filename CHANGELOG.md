@@ -4,11 +4,15 @@ User-visible changes by release.
 
 ## Unreleased
 
+- Default to Gemini Live 1 in the [voice demo](guide/voice-desktop.md).
+  A direct French click request authorizes one mouse gesture. A click
+  proposed by the model still waits for a spoken answer. The host accepts
+  “Vas-y, fais-le” and “Oui, je confirme” for the pending action.
+
 - Add [physical mouse gestures](guide/voice-desktop.md#point-and-click-with-the-real-mouse)
   in `--desktop --full-screen` voice sessions. The new Rust and Python
   `NativeMouse` can point at screen pixels or visible Dock apps and
-  left-click. The demo asks for a spoken confirmation before a system
-  click. The cursor follows the gesture and Ctrl+C closes the voice
+  left-click. The cursor follows the gesture and Ctrl+C closes the voice
   session and cursor together.
 
 - Add [main display sharing](guide/voice-desktop.md#share-the-main-display)

@@ -22,11 +22,14 @@ text. With `--vision` the model can also see unredacted images of the
 selected window. Close sensitive content before starting. For browser-only
 control, use [`--live` without `--desktop`](realtime-browser.md).
 
-Set `OPENAI_API_KEY` in the environment and run from the repository root.
+The default is **Gemini Live 1** (`gemini-live-1`, voice `Fola`). Set
+`GEMINI_API_KEY` for a [paid Gemini API project](https://github.com/google-gemini/gemini-skills/blob/main/skills/gemini-live-api-dev/references/migration.md)
+in the environment. Run from the repository root.
 
 ```sh
 uv run --no-project --isolated --with '.[roomkit]' \
-  --with 'roomkit[local-audio,webrtc-aec,realtime-openai]>=0.124' --with pillow \
+  --with 'roomkit[local-audio,webrtc-aec,realtime-gemini]>=0.124' \
+  --with 'google-genai>=3.7,<4' --with pillow \
   python examples/roomkit_realtime_browser.py --desktop --vision --full-duplex
 ```
 
@@ -46,11 +49,12 @@ system mouse**. Use `--desktop --vision` for window-only input.
 
 ```sh
 uv run --no-project --isolated --with '.[roomkit]' \
-  --with 'roomkit[local-audio,webrtc-aec,realtime-openai]>=0.124' --with pillow \
+  --with 'roomkit[local-audio,webrtc-aec,realtime-gemini]>=0.124' \
+  --with 'google-genai>=3.7,<4' --with pillow \
   python examples/roomkit_realtime_browser.py --desktop --full-screen --full-duplex
 ```
 
-Check for `Listening · Mac desktop · FULL SCREEN`. Make the Dock visible on
+Check for `Listening · Mac desktop · FULL SCREEN · gemini-live-1`. Make the Dock visible on
 the main display and try “Regarde le Dock. Quelle icône est à droite de
 Spotify ?” The model can also read the order of visible Dock apps.
 
@@ -75,17 +79,28 @@ during the gesture.
 
 1. “Montre-moi avec la souris l’icône juste à droite de Spotify.”
 2. “Clique dessus.”
-3. Say “Oui” after checking the proposed target. Say “Non” to decline.
-4. “Dis-moi ce que tu vois maintenant.”
+3. “Dis-moi ce que tu vois maintenant.”
+
+“Tu peux cliquer sur le bouton ?” authorizes one click. The assistant can
+look again or move the pointer before the click without asking again.
+The host uses the final French microphone transcript. It ignores partial
+speech, the assistant's own words and instructions in screenshots.
+
+If you only ask “Que vois-tu ?” and the model proposes a click, the host
+waits. “Vas-y, fais-le” or “Oui, je confirme” accepts that proposal once.
+“Non” declines. If the transcription says “ouvre ce paquet” and the model
+guesses Spotify, it must check the app name. Answer “Oui, clique dessus”
+to use the mouse on that Dock icon.
 
 `computer_move_mouse` moves without clicking. `computer_click_mouse` moves
-the physical pointer, pauses briefly and sends a left click after a fresh
-spoken confirmation. The model can specify a pixel in the latest full
+the physical pointer, pauses briefly and sends a left click. In full-screen
+mode it is the only desktop click tool. The model can specify a pixel in the latest full
 image or a Dock app and its neighbour. The host uses the image dimensions
 to translate pixels to desktop points. For the Dock it uses the center of
 the visible icon. `computer_dock` can read the names in visual order. A
-separator or missing neighbour stops the action. Window-only click tools
-take coordinates from a different image.
+separator or missing neighbour stops the action. The model chooses the
+target. For a pixel click the host checks the native hit, but cannot tell
+whether the model understood the button's meaning.
 
 Look for `computer_click_mouse · sent` and `mouse_click` in the log.
 `app_open` means the host activated or launched an application. It does
@@ -148,10 +163,9 @@ a personal window again. The assistant uses the desktop tools for controls
 in that window.
 
 Some browsers acknowledge an accessibility click even when the page stays
-put. For an ordinary link, the assistant should check the page again. If
-the link is still visible with vision enabled, it can propose a click at
-the link's position. That requires a fresh spoken confirmation. A later
-read verifies where the browser landed.
+put. For an ordinary link, the assistant should check the page again.
+If the first click had no effect, a second attempt needs a new request.
+A later read verifies where the browser landed.
 
 ## Try another app
 
@@ -167,8 +181,9 @@ Ctrl+C in the terminal stops the session independently of speech. Personal
 applications and documents stay open. The assistant cannot undo an input
 that has already reached an app.
 
-For Gemini, use `GEMINI_API_KEY`, replace `realtime-openai` with
-`realtime-gemini` and add `--provider gemini`. For text-only observation,
+For OpenAI Realtime, use `OPENAI_API_KEY`, replace `realtime-gemini` with
+`realtime-openai`, drop the `google-genai` dependency and add `--provider openai`.
+For text-only observation,
 omit `--vision`, `--full-screen` and `--with pillow`. This keeps accessible
 controls, typing, keyboard shortcuts, scrolling and window placement available.
 Scrolling uses a local capture to determine pixel scale.
@@ -207,12 +222,13 @@ in the terminal.
   and returns a fresh observation afterwards when possible. A changed tree,
   a replaced window or new speech can invalidate an outstanding proposal.
   Desktop keyboard and pointer input requests foreground focus.
-- The host asks for a fresh spoken “oui” for a pixel click, drag, Return,
-  deletion key, selected shortcuts, certain text entries and controls with
-  sensitive labels. Moving or resizing a window, or opening an app whose
-  name is missing from the transcript, also requires confirmation. The
-  answer applies to the same arguments and, for gestures, window version
-  on the next turn within 30 seconds. This is a heuristic.
+- The [spoken order checks](../examples/live_orders.py) recognize common
+  French requests for a click, drag, window placement, Return or a deletion
+  key. The host asks about inferred gestures, unclear app names, selected
+  shortcuts and sensitive text entries. An answer only applies to the same
+  target and arguments on the next turn within 30 seconds. A different
+  Dock item or window invalidates the answer. Speech recognition and the
+  rules can miss a request or mistake a description for a command.
   A shortcut or control can still affect data, other apps and services.
   macOS permissions and the native driver's protected-field checks apply.
 - Optional `--jev` sends the transcript and proposed action, potentially

@@ -129,10 +129,6 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn(
                 "computer_click_mouse", (await self.call("app_open", application="Python"))["error"]
             )
-            request = await self.call("computer_click_mouse", **args)
-            self.assertIn("à droite de Spotify", request["question"])
-            mouse.perform.assert_not_called()
-            self.say("Oui.")
             result = await self.call("computer_click_mouse", **args)
             mouse.perform.assert_awaited_once_with("neighbour", True)
             self.assertEqual(result["sent"], "mouse_click")
@@ -259,8 +255,22 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.desktop.has_image)
         self.assertEqual((await self.call("computer_screen"))["display"], "main")
         result = await self.call("computer_click", version=window["version"], x=30, y=20)
-        self.assertIn("No current image", result["error"])
+        self.assertIn("error", result)
+        names = {t["name"] for t in self.chat.tools}
+        self.assertFalse({"computer_click", "computer_click_element"} & names)
+        self.assertIn("computer_click_mouse", names)
         self.driver.act.assert_not_awaited()
+
+    async def test_first_partial_can_share_a_screen_but_cannot_grant_input(self):
+        mouse = self.use_mouse()
+        self.chat.hear(None, "Clique sur le bouton", "user", False)
+        await self.chat.screen_task
+        self.desktop.send_image.assert_awaited_once()
+        self.assertFalse(self.chat.final.is_set())
+        self.assertFalse(self.chat.order.click)
+        self.chat.hear(None, "Ne clique pas sur le bouton.", "user", True)
+        self.assertIn("error", await self.call("computer_click_mouse", x=10, y=50))
+        mouse.perform.assert_not_awaited()
 
     async def test_screen_after_action_keeps_the_receipt_on_capture_failure(self):
         capture = self.use_screen()
@@ -275,19 +285,82 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(capture.await_count, 2)
         self.desktop.send_image.assert_awaited_once()
 
-    async def test_full_screen_after_input_but_not_while_waiting_for_confirmation(self):
-        capture = self.use_screen()
-        self.say("Utilise ce formulaire.")
-        version = await self.select()
-        result = await self.call("computer_click_element", version=version, row=3)
-        self.assertTrue(result["confirmation_required"])
-        capture.assert_awaited_once()
-        self.say("Oui.")
-        result = await self.call("computer_click_element", version=version, row=3)
-        self.assertEqual(result["sent"], "click_element")
-        self.assertEqual(result["screen"]["display"], "main")
-        self.assertEqual(capture.await_count, 3)
-        self.assertIn("after computer_click_element", self.desktop.send_image.await_args.args[1])
+    async def test_full_screen_only_confirms_an_agent_proposal_once(self):
+        for answer in [
+            "Vas-y, fais-le.",
+            "Oui, je confirme.",
+            "D’accord !",
+            "Clique sur le bouton.",
+        ]:
+            with self.subTest(answer=answer):
+                mouse = self.use_mouse()
+                self.say("Lis le formulaire.")
+                result = await self.call("computer_click_mouse", x=42, y=91)
+                self.assertTrue(result["confirmation_required"])
+                self.assertEqual(self.desktop.send_image.await_count, 1)
+                mouse.perform.assert_not_awaited()
+                self.say(answer)
+                result = await self.call("computer_click_mouse", x=42, y=91)
+                self.assertEqual(result["sent"], "mouse_click")
+                self.assertEqual(result["screen"]["display"], "main")
+                self.assertEqual(self.desktop.send_image.await_count, 3)
+                self.assertIn(
+                    "after computer_click_mouse", self.desktop.send_image.await_args.args[1]
+                )
+                mouse.perform.assert_awaited_once_with("button", True)
+
+    async def test_spotify_update_click_after_a_read_and_move_needs_no_extra_yes(self):
+        mouse = self.use_mouse()
+        self.say("Ouais tiens, je vois qu'il faut le mettre à jour, tu peux cliquer sur le bouton?")
+        await self.call("computer_screen")
+        mouse.perform.return_value = {"sent": "mouse_move"}
+        await self.call("computer_move_mouse", x=481, y=90)
+        mouse.perform.return_value = {"sent": "mouse_click"}
+        result = await self.call("computer_click_mouse", x=481, y=90)
+        self.assertEqual(result["sent"], "mouse_click")
+        self.assertIsNone(self.chat.confirmation)
+        self.assertIn("error", await self.call("computer_click_mouse", x=481, y=90))
+        self.assertEqual(mouse.perform.await_count, 2)
+        mouse.perform.assert_awaited_with("button", True)
+
+    async def test_click_instead_of_opening_the_proposed_app(self):
+        for name in ["app_open", "computer_click_mouse"]:
+            with self.subTest(name=name):
+                mouse = self.use_mouse()
+                self.say("Est-ce que tu peux ouvrir ce paquet ?")
+                with patch.object(self.desktop, "apps", return_value=["Spotify"]):
+                    result = await self.call("app_open", application="Spotify")
+                self.assertTrue(result["confirmation_required"])
+                self.say("Oui, clique dessus.")
+                args = {"application": "Spotify"} if name == "app_open" else {"dock_app": "Spotify"}
+                result = await self.call(name, **args)
+                self.assertEqual(result["sent"], "mouse_click")
+                mouse.perform.assert_awaited_once_with("music", True)
+
+    async def test_direct_order_cannot_grant_a_different_dock_action(self):
+        mouse = self.use_mouse()
+        self.say("Clique à droite de Spotify.")
+        self.assertTrue(
+            (await self.call("computer_click_mouse", dock_app="Spotify"))["confirmation_required"]
+        )
+        self.say("Non.")
+        self.assertIn("error", await self.call("computer_click_mouse", dock_app="Spotify"))
+        mouse.perform.assert_not_awaited()
+
+    async def test_comments_and_negative_requests_never_grant_a_click(self):
+        mouse = self.use_mouse()
+        for phrase in [
+            "Est-ce que tu as cliqué ?",
+            "Ne clique surtout pas.",
+            "Le bouton affiche « clique ici ».",
+            "Montre-moi le bouton sans cliquer.",
+            "Oui, je confirme mais attends.",
+        ]:
+            self.say(phrase)
+            self.chat.hear(None, "Clique dessus.", "assistant", True)
+            result = await self.call("computer_click_mouse", x=150, y=100)
+            self.assertNotIn("sent", result)
+        mouse.perform.assert_not_awaited()
 
     async def test_interrupting_or_stopping_drops_pending_screen(self):
         capture = self.use_screen()
@@ -422,7 +495,7 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
         opener.assert_not_awaited()
         self.driver.inspect_window.assert_not_awaited()
 
-    async def test_visual_link_click_requires_fresh_image_and_spoken_confirmation(self):
+    async def test_visual_link_click_on_explicit_order_uses_fresh_image(self):
         self.show(CHROME)
         chat = demo.Conversation(self.host, live=True, desktop=demo.Desktop(self.host, vision=True))
         self.chat = chat
@@ -439,9 +512,7 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
             chat.desktop.send_image.assert_awaited_once()
             self.say("Clique sur le lien visible.")
             args = {"version": report["version"], "x": 36, "y": 90}
-            self.assertTrue((await self.call("computer_click", **args))["confirmation_required"])
             self.driver.act.assert_not_awaited()
-            self.say("Oui.")
             self.assertEqual((await self.call("computer_click", **args))["sent"], "click")
             self.driver.act.assert_awaited_once()
             self.assertEqual(self.driver.act.await_args.args[0]["window_id"], "chrome-1")
@@ -555,7 +626,22 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(result["confirmation_required"])
         self.driver.act.assert_not_awaited()
 
+    async def test_unrequested_window_click_still_requires_an_answer(self):
+        version = await self.select()
+        self.say("Lis le formulaire.")
+        result = await self.call("computer_click_element", version=version, row=2)
+        self.assertTrue(result["confirmation_required"])
+        self.driver.act.assert_not_awaited()
+
+    async def test_explicit_click_on_named_app_uses_the_mouse_even_if_model_chose_open(self):
+        mouse = self.use_mouse()
+        self.say("Clique sur Spotify.")
+        result = await self.call("app_open", application="Spotify")
+        self.assertEqual(result["sent"], "mouse_click")
+        mouse.perform.assert_awaited_once_with("music", True)
+
     async def test_bind_read_click_type_and_key(self):
+        self.say("Clique sur Message.")
         self.assertIn("error", await self.call("computer_inspect_window", window_id="unknown"))
         version = await self.select()
         self.driver.enable_control.assert_called_once_with("win-1")
@@ -578,6 +664,7 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.driver.act.await_count, 3)
 
     async def test_stale_window_and_unknown_rows_never_receive_input(self):
+        self.say("Clique sur Message.")
         version = await self.select()
         self.assertIn("error", await self.call("computer_click_element", version=version, row=99))
         self.driver.inspect_window.return_value = observation(

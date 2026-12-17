@@ -41,6 +41,22 @@ class Provider(MockRealtimeProvider):
 
 
 class AudioTests(unittest.TestCase):
+    def test_default_provider_requests_gemini_live_one(self):
+        with (
+            patch.object(sys, "argv", ["demo"]),
+            patch.dict(demo.os.environ, {"GEMINI_API_KEY": "offline"}, clear=True),
+            patch.object(demo, "run", new_callable=AsyncMock) as run,
+            patch("roomkit.providers.gemini.GeminiLiveProvider") as provider,
+        ):
+            demo.main()
+            args = run.await_args.args[0]
+            self.assertEqual(args.provider, "gemini")
+            demo.make_provider(args)
+            provider.assert_called_once_with(api_key="offline", model="gemini-live-1")
+            args.model = "other-model"
+            demo.make_provider(args)
+            provider.assert_called_with(api_key="offline", model="other-model")
+
     def test_transport_cancels_echo_even_with_the_mic_open(self):
         with (
             patch("roomkit.voice.pipeline.aec.WebRTCAECProvider") as aec,
@@ -153,19 +169,38 @@ class RealtimeTests(unittest.IsolatedAsyncioTestCase):
             await self.ask("browser_open", host="https://roomkit.live/")
             op.assert_awaited_once()
 
-    async def test_new_site_granted_only_for_matching_turn_and_target(self):
+    async def test_explicit_homepage_order_still_checks_public_dns(self):
         site = "https://example.org"
         with (
             patch.object(self.browser, "open", return_value={"origin": site}) as op,
             patch.object(demo, "public_homepage", return_value={site}) as check,
         ):
             await self.say("Ouvre example.org.")
+            self.assertEqual((await self.ask("browser_open", host="example.org"))["origin"], site)
+            check.assert_awaited_once_with(site)
+            op.assert_awaited_once()
+
+    async def test_explicit_homepage_order_must_name_the_exact_host(self):
+        with patch.object(demo, "public_homepage") as check:
+            for site in ("example.org.test", "sub.example.org", "example.org@other.site"):
+                await self.say(f"Ouvre {site}.")
+                result = await self.ask("browser_open", host="example.org")
+                self.assertTrue(result["confirmation_required"])
+            check.assert_not_called()
+
+    async def test_new_site_granted_only_for_matching_turn_and_target(self):
+        site = "https://example.org"
+        with (
+            patch.object(self.browser, "open", return_value={"origin": site}) as op,
+            patch.object(demo, "public_homepage", return_value={site}) as check,
+        ):
+            await self.say("Ouvre leur site.")
             self.assertTrue(
                 (await self.ask("browser_open", host="example.org"))["confirmation_required"]
             )
             await self.say("Oui")
             self.assertIn("error", await self.ask("browser_open", host="example.net"))
-            await self.say("Ouvre example.org.")
+            await self.say("Ouvre leur site.")
             self.assertTrue(
                 (await self.ask("browser_open", host="example.org"))["confirmation_required"]
             )

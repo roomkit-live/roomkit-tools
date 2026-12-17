@@ -18,7 +18,8 @@ Allow microphone access. To read, click and scroll in a managed browser, install
 Google Chrome in `/Applications` and grant the terminal Accessibility and Screen
 Recording access for Chrome window titles and captures.
 
-Set `OPENAI_API_KEY` in the environment. From the repository root, run
+The example defaults to Gemini Live 1. For OpenAI Realtime, set
+`OPENAI_API_KEY` in the environment. From the repository root, run
 
 ```sh
 uv run --no-project --isolated --with '.[roomkit]' \
@@ -50,12 +51,14 @@ window. Ask the assistant to read the results again afterwards. Google can
 also open a link in another window, which the driver cannot follow.
 Use Ctrl+C in the terminal to stop independently of speech.
 
-For Gemini Live set `GEMINI_API_KEY`. This example also enables images.
+For Gemini Live 1, set `GEMINI_API_KEY` for a paid Gemini API project.
+This example also enables images.
 Omit `--vision` and `--with pillow` for text observations only.
 
 ```sh
 uv run --no-project --isolated --with '.[roomkit]' \
-  --with 'roomkit[local-audio,webrtc-aec,realtime-gemini,typesafe]>=0.124' --with pillow \
+  --with 'roomkit[local-audio,webrtc-aec,realtime-gemini,typesafe]>=0.124' \
+  --with 'google-genai>=3.7,<4' --with pillow \
   python examples/roomkit_realtime_browser.py --provider gemini --live --vision --full-duplex
 ```
 
@@ -63,16 +66,16 @@ uv run --no-project --isolated --with '.[roomkit]' \
   connects the model and microphone. It never launches Chrome.
 - Set `TYPESAFE_API_KEY` and add `--jev` to either command for extra checks.
   The `typesafe` dependency alone leaves Jev off.
-- Use `--model` and `--voice` to override RoomKit's provider defaults and the
-  example's voices (`alloy` and `Aoede`).
+- Use `--model` and `--voice` to override the defaults. Gemini uses
+  `gemini-live-1` and `Fola`. OpenAI uses RoomKit's default model and `alloy`.
 - `--no-cursor` hides the native target overlay. A cursor mark indicates
   where the input went. Only a later observation can show what changed.
 - Use `--allow-host docs.example.org` for each additional trusted hostname.
   The defaults are `www.google.com`, `roomkit.live` and `www.roomkit.live`.
-  You can also ask for another public homepage by voice. The assistant
-  asks for confirmation of the exact site and browser. Reply “oui” on the
-  next turn within 30 seconds. The host checks public DNS answers before
-  opening it. For managed Chrome the site and its public `www` counterpart
+  “Ouvre example.org” grants that exact homepage. If the model inferred
+  the hostname or browser, it asks first. Reply “oui” on the next turn
+  within 30 seconds. The host checks public DNS answers before opening
+  a new site. For managed Chrome the site and its public `www` counterpart
   are then approved for this session. Other redirect targets need approval.
 
 For the single-request demo with local Apple speech recognition and no
