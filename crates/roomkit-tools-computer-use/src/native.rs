@@ -69,6 +69,21 @@ fn check(cancel: &CancellationToken) -> Result<()> {
     }
 }
 
+struct Delivery {
+    message: &'static str,
+    effect: &'static str,
+}
+
+impl Delivery {
+    #[cfg(any(test, target_os = "macos"))]
+    fn sent(message: &'static str) -> Self {
+        Self {
+            message,
+            effect: "unverifiable",
+        }
+    }
+}
+
 /// Synchronous operations are run on bounded blocking workers. A capture
 /// must target exactly the window inspected, never the front window or screen.
 trait Platform: Send + Sync {
@@ -80,7 +95,7 @@ trait Platform: Send + Sync {
         snapshot: &Snapshot,
         input: &ComputerActInput,
         cancel: &CancellationToken,
-    ) -> Result<&'static str>;
+    ) -> Result<Delivery>;
     fn capture(&self, window: &Window, cancel: &CancellationToken) -> Result<Vec<u8>>;
 }
 

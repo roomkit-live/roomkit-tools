@@ -20,7 +20,10 @@ pub(super) struct Mac;
 
 impl Platform for Mac {
     fn windows(&self, cancel: &CancellationToken) -> Result<Vec<Window>> {
-        visible(None, cancel)
+        let mut windows = visible(None, cancel)?;
+        ax::prefer_focused_window(&mut windows);
+        check(cancel)?;
+        Ok(windows)
     }
 
     fn current(&self, target: Target) -> Result<Window> {
@@ -39,7 +42,7 @@ impl Platform for Mac {
         snapshot: &super::Snapshot,
         input: &crate::ComputerActInput,
         cancel: &CancellationToken,
-    ) -> Result<&'static str> {
+    ) -> Result<super::Delivery> {
         ax::perform(snapshot, input, cancel)
     }
 

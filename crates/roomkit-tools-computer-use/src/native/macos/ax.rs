@@ -281,6 +281,35 @@ fn application(pid: i32) -> Result<Element> {
     Element::new(app, pid)
 }
 
+// An autocomplete popup can be the top Quartz window while the browser
+// underneath still owns keyboard focus. Only reorder adjacent windows of
+// that frontmost process when AX identifies exactly one matching frame.
+pub(super) fn prefer_focused_window(windows: &mut [Window]) {
+    let [first, second, ..] = windows else { return };
+    let pid = first.target.pid;
+    if !first.title.is_empty() || second.target.pid != pid {
+        return;
+    }
+    let Ok(app) = application(pid) else { return };
+    if !app.property("AXFrontmost").unwrap_or(false) {
+        return;
+    }
+    let Ok(focus) = app.child("AXFocusedWindow") else {
+        return;
+    };
+    let mut matching = windows
+        .iter()
+        .take_while(|w| w.target.pid == pid)
+        .enumerate()
+        .filter(|(_, w)| focus.matches(w).unwrap_or(false));
+    if let Some((index, _)) = matching.next()
+        && matching.next().is_none()
+        && let Some(group) = windows.get_mut(..=index)
+    {
+        group.rotate_right(1);
+    }
+}
+
 fn locate(window: &Window, cancel: &CancellationToken) -> Result<(Element, Element)> {
     let app = application(window.target.pid)?;
     let (windows, more) = app.elements("AXWindows", crate::MAX_WINDOWS)?;

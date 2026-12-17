@@ -4,6 +4,13 @@ User-visible changes by release.
 
 ## Unreleased
 
+- Fix macOS foreground typing in web views that acknowledge an edit
+  without inserting text. The driver sends Unicode key events, checks the
+  field and keeps keyboard focus on the browser under autocomplete popups.
+  The [voice demo](guide/voice-desktop.md#point-and-click-with-the-real-mouse)
+  recognizes Chrome by its short name, scales Gemini mouse coordinates
+  to the shared screen and logs the resulting pixel.
+
 - Fix foreground keyboard input on macOS when apps such as Spotify expose
   their focused search field only with enhanced accessibility. The
   [voice demo](guide/voice-desktop.md#play-music) identifies Return in the

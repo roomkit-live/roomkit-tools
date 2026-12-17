@@ -181,19 +181,34 @@ fn pointer() -> Result<CGPoint> {
     )))
 }
 
-fn ready(expected: CGPoint, cancel: &CancellationToken) -> Result<()> {
-    events::ready()?;
-    let at = pointer()?;
-    if (at.x - expected.x).hypot(at.y - expected.y) > 2.0
-        || [CGMouseButton::Right, CGMouseButton::Center]
+fn near(a: CGPoint, b: CGPoint) -> bool {
+    (a.x - b.x).hypot(a.y - b.y) <= 2.0
+}
+
+fn ready(previous: CGPoint, expected: CGPoint, cancel: &CancellationToken) -> Result<()> {
+    // Quartz posts asynchronously. If the last move is still pending, wait
+    // briefly without sending anything. Any other displacement stops the gesture.
+    for attempt in 0..=4 {
+        check(cancel)?;
+        events::ready()?;
+        if [CGMouseButton::Right, CGMouseButton::Center]
             .into_iter()
             .any(|button| CGEventSource::button_state(CGEventSourceStateID::HIDSystemState, button))
-    {
-        return Err(ToolError::AccessRefused(
-            "Local input is active. Mouse gesture stopped.".into(),
-        ));
+        {
+            break;
+        }
+        let at = pointer()?;
+        if near(at, expected) {
+            return Ok(());
+        }
+        if attempt == 4 || !near(at, previous) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(6));
     }
-    check(cancel)
+    Err(ToolError::AccessRefused(
+        "Local input is active. Mouse gesture stopped.".into(),
+    ))
 }
 
 fn mouse_event(kind: Kind, point: CGPoint) -> Result<CFRetained<Event>> {
@@ -236,6 +251,7 @@ fn gesture(
         }
     };
     let start = pointer()?;
+    let mut previous = start;
     let mut last = start;
     for step in 1..=32 {
         let t = f64::from(step) / 32.0;
@@ -245,20 +261,21 @@ fn gesture(
             start.y + (end.y - start.y) * u,
         );
         let event = mouse_event(Kind::MouseMoved, p)?;
-        ready(last, cancel)?;
+        ready(previous, last, cancel)?;
         Event::post(CGEventTapLocation::HIDEventTap, Some(&event));
         emit(p, "move");
+        previous = last;
         last = p;
         std::thread::sleep(Duration::from_millis(16));
     }
     std::thread::sleep(Duration::from_millis(140));
     verify()?;
-    ready(end, cancel)?;
+    ready(end, end, cancel)?;
     if click {
         // Allocate both first and never suspend or check cancellation between them.
         let up = mouse_event(Kind::LeftMouseUp, end)?;
         let down = mouse_event(Kind::LeftMouseDown, end)?;
-        ready(end, cancel)?;
+        ready(end, end, cancel)?;
         Event::post(CGEventTapLocation::HIDEventTap, Some(&down));
         Event::post(CGEventTapLocation::HIDEventTap, Some(&up));
         emit(end, "click");

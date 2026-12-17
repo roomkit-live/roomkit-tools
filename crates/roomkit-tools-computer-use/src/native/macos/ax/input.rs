@@ -1,7 +1,7 @@
 //! Resolve each target again through Accessibility before committing input.
 use super::super::{Mac, Platform, events};
 use super::{Element, Result, check, locate, present, stale, tree};
-use crate::native::{Snapshot, Window, control::inspect_again};
+use crate::native::{Delivery, Snapshot, Window, control::inspect_again};
 use crate::{ComputerActInput, ComputerAction, ComputerDeliveryMode};
 use objc2_core_foundation::{CFBoolean, CFRetained, CFString, CFType};
 use roomkit_tools_core::ToolError;
@@ -65,11 +65,11 @@ impl Element {
             .and_then(|v| v.downcast_ref::<CFBoolean>().map(CFBoolean::as_bool)))
     }
 
-    fn property(&self, key: &str) -> Result<bool> {
+    pub(super) fn property(&self, key: &str) -> Result<bool> {
         Ok(self.flag(key)? == Some(true))
     }
 
-    fn child(&self, key: &str) -> Result<Self> {
+    pub(super) fn child(&self, key: &str) -> Result<Self> {
         Self::new(self.attribute(key)?.ok_or_else(unsupported)?, self.pid)
     }
 }
@@ -253,11 +253,38 @@ impl Destination<'_> {
     }
 }
 
+// An AX write or a posted event is only a dispatch receipt. Check the
+// original, still public field without exposing its value or replaying input.
+fn observe_text(field: &Element, text: &str, cancel: &CancellationToken) -> Delivery {
+    use tree::Element as _;
+    for _ in 0..5 {
+        if cancel.is_cancelled() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+        if !matches!(field.public_role(), Ok(Some(_))) {
+            break;
+        }
+        if let Ok(Some(value)) = field.text("AXValue")
+            && value.contains(text)
+        {
+            return Delivery {
+                message: "The focused field contains the requested text.",
+                effect: "text_observed",
+            };
+        }
+    }
+    Delivery {
+        message: "Text sent but not observed in the field. Inspect before continuing.",
+        effect: "text_unconfirmed",
+    }
+}
+
 pub(in crate::native::macos) fn perform(
     snapshot: &Snapshot,
     input: &ComputerActInput,
     cancel: &CancellationToken,
-) -> Result<&'static str> {
+) -> Result<Delivery> {
     let window = &snapshot.window;
     let (app, root) = locate(window, cancel)?;
     let dest = Destination {
@@ -268,11 +295,15 @@ pub(in crate::native::macos) fn perform(
         foreground: matches!(input.action, ComputerAction::FocusWindow {})
             || matches!(input.delivery_mode, Some(ComputerDeliveryMode::Foreground)),
     };
-    if dest.foreground {
+    let keyboard = matches!(
+        input.action,
+        ComputerAction::PressKey { .. } | ComputerAction::TypeText { .. }
+    );
+    if dest.foreground && !(keyboard && dest.app.property("AXFrontmost")? && dest.focused()?) {
         dest.raise()?;
     }
     dest.verify()?;
-    match &input.action {
+    let message = match &input.action {
         ComputerAction::FocusWindow {} => Ok("Verified the selected window has foreground focus."),
         ComputerAction::ClickElement { row, name } => dest.element(snapshot, *row, name),
         ComputerAction::TypeText { text } => {
@@ -285,9 +316,21 @@ pub(in crate::native::macos) fn perform(
                 return Err(unsupported());
             }
             field.indicate(snapshot);
+            // Web views may acknowledge AXSelectedText without changing the page.
+            // Never turn literal control characters into shortcuts or a submission.
+            if dest.foreground && !text.chars().any(char::is_control) {
+                events::text(window, text, cancel, || {
+                    dest.verify()?;
+                    if dest.app.child(FOCUSED_ELEMENT)?.object != field.object {
+                        return Err(stale());
+                    }
+                    Ok(())
+                })?;
+                return Ok(observe_text(&field, text, cancel));
+            }
             dest.verify()?;
             field.set("AXSelectedText", &CFString::from_str(text))?;
-            Ok("Inserted text through Accessibility.")
+            Ok("Requested text insertion through Accessibility. Verify the result.")
         }
         ComputerAction::SetWindowFrame {
             x,
@@ -310,5 +353,6 @@ pub(in crate::native::macos) fn perform(
         | ComputerAction::Scroll { .. } => {
             events::pointer(snapshot, &input.action, || dest.verify())
         }
-    }
+    }?;
+    Ok(Delivery::sent(message))
 }

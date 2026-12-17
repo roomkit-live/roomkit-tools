@@ -188,7 +188,7 @@ impl NativeDriver {
         let cursor = self.session.cursor.get().cloned();
         // Keep the permit with the worker until all held events have been
         // released, even if the caller drops its future during delivery.
-        let (message, permit) = self
+        let (delivery, permit) = self
             .run(&self.session.stop, move |os, token| {
                 let mut snapshot = permit.take().ok_or_else(inspect_again)?;
                 snapshot.validate(&input.action)?;
@@ -207,14 +207,13 @@ impl NativeDriver {
                     },
                     None,
                 );
-                let message = result?;
-                Ok((message, permit))
+                Ok((result?, permit))
             })
             .await?;
         let mut receipt = ComputerActResult {
             window_id: window_id.clone(),
-            effect: Some("unverifiable".into()),
-            message: message.into(),
+            effect: Some(delivery.effect.into()),
+            message: delivery.message.into(),
             observation: None,
         };
         let mut text = receipt.message.clone();

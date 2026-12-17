@@ -5,7 +5,10 @@ import base64
 import os
 import struct
 import sys
+import tempfile
 import unittest
+from pathlib import Path
+from uuid import uuid4
 
 from roomkit_tools import (
     ComputerActTool,
@@ -102,3 +105,77 @@ class NativeObservation(unittest.IsolatedAsyncioTestCase):
             self.assertGreater(min(width, height), 0)
             if not grid:
                 self.assertIn(f"{width} x {height}", image["text"])
+
+
+@unittest.skipUnless(
+    sys.platform == "darwin" and os.environ.get("ROOMKIT_TEST_CHROME_INPUT") == "1",
+    "requires foreground input in a temporary Chrome profile on macOS",
+)
+class NativeChromeInput(unittest.IsolatedAsyncioTestCase):
+    async def test_page_receives_text_and_exactly_one_return(self):
+        title = "RoomKit-" + uuid4().hex
+        text = "Roomkit Live 🎵 café"
+        root = Path(self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=True)))
+        page = root / "search.html"
+        page.write_text(
+            f"""<!doctype html><meta charset="utf-8"><title>{title}</title>
+            <form><input autofocus aria-label="Search"></form>
+            <script>
+              const field = document.querySelector('input');
+              let submitted = 0;
+              field.onbeforeinput = e => {{ if (e.data === 'x') e.preventDefault() }};
+              field.form.onsubmit = e => {{
+                e.preventDefault();
+                document.title = field.value === '{text}' ? 'Submitted ' + ++submitted : 'Wrong';
+              }};
+            </script>"""
+        )
+        process = await asyncio.create_subprocess_exec(
+            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "--user-data-dir=" + str(root / "profile"),
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--disable-extensions",
+            "--disable-sync",
+            "--disable-background-networking",
+            "--new-window",
+            page.as_uri(),
+            env={k: os.environ[k] for k in ("HOME", "PATH", "TMPDIR") if k in os.environ},
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+        driver = NativeDriver()
+
+        async def front():
+            windows = (await driver.list_windows({}))["data"]["windows"]
+            return windows[0] if windows else {}
+
+        try:
+            async with asyncio.timeout(12):
+                while (window := await front()).get("title") != title:
+                    self.assertIsNone(process.returncode)
+                    await asyncio.sleep(0.1)
+            self.assertEqual(window["application"], "Google Chrome")
+            target = {"window_id": window["window_id"]}
+            driver.enable_control(target["window_id"])
+            await asyncio.sleep(0.6)
+
+            async def send(kind, **args):
+                self.assertEqual((await front())["window_id"], target["window_id"])
+                await driver.inspect_window(target)
+                return (
+                    await driver.act(
+                        {**target, "action": {"type": kind, **args}, "delivery_mode": "foreground"}
+                    )
+                )["data"]["effect"]
+
+            self.assertEqual(await send("type_text", text="x"), "text_unconfirmed")
+            self.assertEqual(await send("type_text", text=text), "text_observed")
+            await send("press_key", key="enter")
+            await asyncio.sleep(0.5)
+            self.assertEqual((await front())["title"], "Submitted 1")
+        finally:
+            driver.stop()
+            if process.returncode is None:
+                process.terminate()
+            await process.wait()

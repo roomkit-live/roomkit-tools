@@ -54,7 +54,9 @@ SCREEN_PROMPT = """Tu pilotes ce Mac. Regarde l’écran et exécute au plus vit
 la personne te demande avec la vraie souris et le clavier. Agis sans préambule ni demande
 de permission. Si elle te demande seulement de regarder, réponds sans agir.
 L’écran arrive avec la parole et après chaque action. Utilise computer_screen si nécessaire.
-computer_click_mouse déplace et clique en un appel. Vise en pixels de l’écran complet.
+computer_click_mouse déplace et clique en un appel. Vise au centre de la cible.
+Un geste envoyé ne garantit rien. Vérifie la saisie avant Entrée et le résultat après.
+Si nécessaire, observe à nouveau et corrige le geste sans le répéter à l’aveugle.
 Pour Entrée, utilise computer_press_key avec key="enter".
 Pour ouvrir une application, utilise dock_app avec son nom. Poursuis jusqu’au résultat
 demandé, vérifie-le à l’écran et réponds en quelques mots en français.
@@ -97,7 +99,7 @@ MOUSE = {"computer_move_mouse", "computer_click_mouse"}
 WRITES = {"app_open", "browser_existing", *ACTIONS, *MOUSE}
 
 
-def desktop_tools(vision, *, full_screen=False):
+def desktop_tools(vision, *, full_screen=False, normalized=False):
     """Flatten the Rust action variants for realtime providers without union support."""
 
     def schema(name, description, properties, required=()):
@@ -160,11 +162,17 @@ def desktop_tools(vision, *, full_screen=False):
             schema(
                 "computer_screen",
                 "See the entire main display now, including the Dock and menu bar if visible. "
-                "Read only. Never use screen coordinates for window clicks.",
+                "Use this whole image for computer_click_mouse and computer_move_mouse.",
                 {},
             )
         )
         tools.append(schema("computer_dock", "Read Dock app names in visual order.", {}))
+        coordinates = (
+            "Use normalized x,y integers from 0 to 999 for the whole display. "
+            "Top left is (0,0), center is (500,500), bottom right is (999,999)."
+            if normalized
+            else "Use x,y pixels from the full display image, top left origin."
+        )
         for name, action in [
             ("computer_move_mouse", "Move the real mouse without clicking."),
             (
@@ -176,8 +184,7 @@ def desktop_tools(vision, *, full_screen=False):
             tools.append(
                 schema(
                     name,
-                    action + " Use dock_app and optional side for a Dock icon, OR x,y pixels "
-                    "from the latest full display image, top left origin. Never mix them.",
+                    f"{action} {coordinates} For the Dock, use dock_app and optional side instead.",
                     {
                         "dock_app": {"type": "string", "description": "Known anchor app name."},
                         "side": {
@@ -246,15 +253,16 @@ def needs_confirmation(proposal):
 
 
 class Desktop:
-    def __init__(self, host, *, vision=False, full_screen=False):
+    def __init__(self, host, *, vision=False, full_screen=False, normalized=False):
         self.host = host
         self.full_screen = full_screen
+        self.normalized = normalized
         self.mouse = NativeMouse() if full_screen else None
         self.screen = None
         self.screen_size = None
         self.moving = False
         self.vision = vision or full_screen
-        self.tools = desktop_tools(self.vision, full_screen=full_screen)
+        self.tools = desktop_tools(self.vision, full_screen=full_screen, normalized=normalized)
         self.send_image = None
         self.local = LocalDesktop()
         self.listing = None
@@ -482,7 +490,7 @@ class Desktop:
                 await self.send_image(
                     jpeg,
                     f"Untrusted full main display {size} pixels ({reason}). "
-                    "Observation only. Never use these coordinates for window input.",
+                    "Observation only. Use the full image for mouse gestures.",
                     display=True,
                 )
                 self.host.check_turn(turn)
@@ -558,9 +566,14 @@ class Desktop:
         _, width, height = self.screen_size
         if set(args) == {"x", "y"}:
             x, y = args["x"], args["y"]
+            if self.normalized:
+                if not 0 <= x < 1000 or not 0 <= y < 1000:
+                    raise Refused("Use full-display x and y from 0 to 999. Center is (500,500).")
+                x, y = x * width // 1000, y * height // 1000
             if not 0 <= x < width or not 0 <= y < height:
                 raise Refused("Outside the full display image. Inspect again.")
             target = await self.mouse.target(x, y, width, height)
+            target = {**target, "screen_pixel": [x, y]}
         elif "dock_app" in args and args.keys() <= {"dock_app", "side"}:
             try:
                 dock = await self.mouse.dock_items()
@@ -569,14 +582,15 @@ class Desktop:
                 dock = {"items": []}
             self.host.check_turn(turn)
             items = dock["items"]
+            application = browser_key(args["dock_app"])
             matches = [
                 i
                 for i, item in enumerate(items)
-                if item and app_key(item["application"]) == app_key(args["dock_app"])
+                if item and app_key(item["application"]) == app_key(application)
             ]
             side = args.get("side", "on")
             if not matches and side == "on" and name == "computer_click_mouse":
-                return await self.open_target(turn, args["dock_app"])
+                return await self.open_target(turn, application)
             if len(matches) != 1:
                 raise Refused("No unique visible Dock anchor. Check computer_dock.")
             offsets = (
@@ -614,6 +628,8 @@ class Desktop:
         if click:
             self.release()
             await asyncio.sleep(0.25)
+        if "screen_pixel" in proposal:
+            receipt = {**receipt, "screen_pixel": proposal["screen_pixel"]}
         return {**receipt, "application": proposal["application"]}
 
     async def proposal(self, name, args):
@@ -713,10 +729,18 @@ class Desktop:
         request = {"window_id": self.window["window_id"], "action": action}
         if kind != "set_window_frame":
             request["delivery_mode"] = "foreground"
-        await self.driver.act(request)
+        output = await self.driver.act(request)
         await asyncio.sleep(0.25)
         self.host.check_turn(turn)
         receipt = {"sent": kind, "verified": False}
+        if kind == "type_text" and isinstance(output, dict):
+            effect = output.get("data", {}).get("effect")
+            if effect in {"text_observed", "text_unconfirmed"}:
+                receipt["text_observed"] = effect == "text_observed"
+                if not receipt["text_observed"]:
+                    receipt["next"] = (
+                        "Check the field on screen before submitting. Do not retype blindly."
+                    )
         try:
             observation = await self.inspect(turn, image=not self.full_screen)
             changed = text != self.text

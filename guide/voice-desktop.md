@@ -84,7 +84,11 @@ yourself or pressing Esc during a gesture can also stop it. Delivered
 input cannot be undone by ending the session.
 
 - `computer_click_mouse` moves the real pointer and clicks once. It accepts
-  screen pixels or a Dock icon by name. `computer_move_mouse` only points.
+  a point on the screen or a Dock icon by name. `computer_move_mouse` only
+  points. The Gemini demo uses a [normalized coordinate system](https://ai.google.dev/gemini-api/docs/generate-content/computer-use)
+  from 0 to 999 on each axis. The host converts the point to image pixels.
+  For a 1512 × 982 image, (500, 500) becomes (756, 491). The OpenAI demo
+  accepts image pixels directly. Look for `pixel (x,y)` in the terminal.
 - To open an app, the model can pass `dock_app` alone. If the icon is
   missing, the host finds a matching window or launches the exact installed
   app. A relative click such as “Clique à droite de Spotify” requires a
@@ -106,6 +110,11 @@ steps are needed from what it sees.
 There is no artist, app or click sequence programmed into this example.
 The host can show that a gesture was sent. It cannot verify the sound
 coming from your speakers.
+
+After typing, `text observed` means the field contains the requested text.
+If the log says `text unconfirmed`, the bubble reports “Saisie non vérifiée.”
+The tool asks the model to inspect the field before submitting. Neither
+status proves that the app ran a search or started playback.
 
 For Return, look for `computer_press_key · sent` and `Return` on the same
 line. Check the next screen for search results. If the Mac cannot identify

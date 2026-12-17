@@ -610,6 +610,14 @@ class Conversation:
                         and not (result.get("selection_required") or result.get("error"))
                     ):
                         result["screen"] = await self.desktop.share_screen(turn, "after " + name)
+                except UnsupportedResourceError as exc:
+                    if not self.full_screen or "Mouse target unavailable" not in str(exc):
+                        raise
+                    result = {
+                        "error": "Mouse target changed or unavailable. No click sent.",
+                        "next": "Locate the target again on the refreshed screen.",
+                        "screen": await self.desktop.share_screen(turn, "target changed"),
+                    }
                 finally:
                     self.tool = None
                 self.browser.check_turn(turn)
@@ -629,7 +637,10 @@ class Conversation:
             result = {"error": str(exc)}
         except AccessRefusedError as exc:
             if "Local input is active" in str(exc):
-                result = {"error": "Local keyboard or mouse input is active. Wait for the user."}
+                result = {
+                    "error": "Local keyboard or mouse input is active. Wait for the user.",
+                    "interrupted": True,
+                }
             elif "focus" in str(exc).lower():
                 result = {"error": "Could not verify foreground focus. List the windows again."}
             elif "protected" in str(exc).lower():
@@ -670,11 +681,19 @@ class Conversation:
         elif result.get("confirmation_required"):
             status = "confirmation required"
         if turn == self.browser.turn and self.full_screen and name in INPUT_CAPTIONS:
-            self.input_failed = bool(result.get("error") or result.get("screen", {}).get("error"))
+            self.input_failed = bool(
+                result.get("error")
+                or result.get("screen", {}).get("error")
+                or result.get("text_observed") is False
+            )
             if self.input_failed:
                 self.reply = ""
                 failed, no_screen = INPUT_CAPTIONS[name]
-                if result.get("executed") is False:
+                if result.get("interrupted"):
+                    self.caption("Interrompu par le clavier ou la souris.")
+                elif result.get("text_observed") is False:
+                    self.caption(failed)
+                elif result.get("executed") is False:
                     self.caption("Champ actif introuvable.")
                 else:
                     self.caption(no_screen if result.get("sent") else failed)
@@ -687,6 +706,11 @@ class Conversation:
             or ", ".join(result.get("browsers", []))
         )
         signals = []
+        if "screen_pixel" in result:
+            x, y = result["screen_pixel"]
+            signals.append(f"pixel ({x},{y})")
+        if "text_observed" in result:
+            signals.append("text observed" if result["text_observed"] else "text unconfirmed")
         if (
             name == "computer_press_key"
             and isinstance(args, dict)
@@ -714,6 +738,11 @@ class Conversation:
 
 def instructions_for(conversation):
     if conversation.full_screen:
+        if conversation.desktop.normalized:
+            return SCREEN_PROMPT + (
+                "\nSouris sur l’écran entier en coordonnées normalisées de 0 à 999. "
+                "x de gauche à droite, y de haut en bas, centre (500,500)."
+            )
         return SCREEN_PROMPT
     browser = conversation.browser
     mode = DESKTOP_PROMPT if conversation.desktop else BROWSER_ONLY_PROMPT
@@ -852,7 +881,14 @@ async def run(args, browser):
     )
     classifier = JevClassifier(api_key=os.environ["TYPESAFE_API_KEY"]) if args.jev else None
     desktop = (
-        Desktop(browser, vision=args.vision, full_screen=args.full_screen) if args.desktop else None
+        Desktop(
+            browser,
+            vision=args.vision,
+            full_screen=args.full_screen,
+            normalized=args.provider == "gemini",
+        )
+        if args.desktop
+        else None
     )
     conversation = Conversation(
         browser,

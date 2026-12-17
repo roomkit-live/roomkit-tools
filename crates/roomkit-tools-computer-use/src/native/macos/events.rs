@@ -197,7 +197,7 @@ pub(super) fn pointer(
     Ok("Sent pointer input. Verify the result.")
 }
 
-// ANSI physical positions for shortcuts. Literal insertion uses AXSelectedText.
+// ANSI physical positions for shortcuts. Literal text has a separate delivery path.
 fn key_code(name: &str) -> Result<u16> {
     let lower = name.to_ascii_lowercase();
     if lower.len() == 1 {
@@ -248,8 +248,52 @@ pub(super) fn key(
             _ => return Err(ToolError::InvalidInput("Unknown modifier.".into())),
         };
     }
+    keystroke(window, code, flags, &[], cancel)?;
+    Ok("Sent key input. Verify the result.")
+}
+
+// Keep each Quartz event short and never split a UTF-16 surrogate pair.
+fn chunk(units: &[u16]) -> (&[u16], &[u16]) {
+    let limit = if matches!(units.get(15), Some(0xd800..=0xdbff)) {
+        15
+    } else {
+        16
+    };
+    units.split_at(units.len().min(limit))
+}
+
+pub(super) fn text(
+    window: &Window,
+    text: &str,
+    cancel: &CancellationToken,
+    verify: impl Fn() -> Result<()>,
+) -> Result<()> {
+    let units: Vec<u16> = text.encode_utf16().collect();
+    let mut rest = units.as_slice();
+    while !rest.is_empty() {
+        let (part, tail) = chunk(rest);
+        verify()?;
+        keystroke(window, 0, Flags::empty(), part, cancel)?;
+        rest = tail;
+    }
+    Ok(())
+}
+
+fn keystroke(
+    window: &Window,
+    code: u16,
+    flags: Flags,
+    units: &[u16],
+    cancel: &CancellationToken,
+) -> Result<()> {
     let event = |down| {
         let event = Event::new_keyboard_event(None, code, down).ok_or_else(unavailable)?;
+        if !units.is_empty() {
+            // SAFETY: Quartz copies this many UTF-16 code units from the live slice.
+            unsafe {
+                Event::keyboard_set_unicode_string(Some(&event), units.len() as _, units.as_ptr());
+            }
+        }
         Event::set_flags(Some(&event), flags);
         Ok::<_, ToolError>(event)
     };
@@ -263,12 +307,22 @@ pub(super) fn key(
         up,
         drag: None,
     });
-    Ok("Sent key input. Verify the result.")
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::key_code;
+    use super::{chunk, key_code};
+
+    #[test]
+    fn unicode_events_preserve_non_bmp_characters_at_the_boundary() {
+        let text = "123456789012345🎵 café";
+        let encoded: Vec<_> = text.encode_utf16().collect();
+        let (first, rest) = chunk(&encoded);
+        assert_eq!(String::from_utf16(first).unwrap(), "123456789012345");
+        assert_eq!(String::from_utf16(rest).unwrap(), "🎵 café");
+        assert_eq!(chunk(rest).0, rest);
+    }
 
     #[test]
     fn shortcuts_use_ansi_positions_and_reject_chords_in_key() {

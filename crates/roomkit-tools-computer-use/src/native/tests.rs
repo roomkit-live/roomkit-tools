@@ -68,7 +68,7 @@ impl Platform for Fake {
         _: &Snapshot,
         _: &ComputerActInput,
         token: &CancellationToken,
-    ) -> Result<&'static str> {
+    ) -> Result<Delivery> {
         self.actions.fetch_add(1, Ordering::SeqCst);
         self.acting.notify_one();
         if self.wait.load(Ordering::SeqCst) {
@@ -78,7 +78,7 @@ impl Platform for Fake {
             self.stopped.notify_one();
             return Err(ToolError::Cancelled);
         }
-        Ok("Input accepted.")
+        Ok(Delivery::sent("Input accepted."))
     }
     fn capture(&self, _: &Window, _: &CancellationToken) -> Result<Vec<u8>> {
         self.captures.fetch_add(1, Ordering::SeqCst);

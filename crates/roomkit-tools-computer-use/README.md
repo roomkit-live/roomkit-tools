@@ -146,7 +146,21 @@ accessibility is off, the driver requests it temporarily and polls for focus.
 It restores the previous setting on exit. The control must belong to the
 selected window and have no protected ancestor. Only the focus read is retried.
 
-The receipt reports `effect: "unverifiable"`. Verify the expected visible
+Foreground `type_text` sends printable text as Unicode keyboard events to
+the bound process. The driver checks that the same field has focus before
+each chunk. It then reads the field locally. An effect of `text_observed`
+means the field contains the requested text. The value may already have
+been there. An effect of `text_unconfirmed` means the read could not
+confirm the text. Inspect the screen before proceeding in that case.
+Background input and literal text containing control characters still use
+Accessibility so a newline in text cannot act as the Return key.
+
+When an untitled popup covers another window of the same frontmost app,
+the window list puts the unique keyboard-focused window first if
+Accessibility can identify it. This keeps Chrome address-bar suggestions
+from taking the place of their browser window.
+
+Other receipts report `effect: "unverifiable"`. Verify the expected visible
 change. If the follow-up read fails or the UI is still updating, repeat only
 the read. Never blindly retry input. `stop()` permanently cancels queued and
 active input for all clones. Reads remain available. Cancellation releases
@@ -165,6 +179,17 @@ opened and accepts `--grid` for a labelled capture.
 ```sh
 uv run --no-project --isolated --with '.[roomkit]' python examples/roomkit_native_window.py --demo --screenshot
 cargo run --locked -p roomkit-tools-computer-use --example native_window -- 'Calculator'
+```
+
+### Check text entry in Chrome
+
+This optional macOS test brings a temporary Chrome profile to the front.
+It checks a rejected edit, Unicode text and a single Return on a local
+form. It needs Accessibility and permission to read window titles.
+
+```sh
+ROOMKIT_TEST_CHROME_INPUT=1 uv run --no-project --isolated --with . \
+  python -m unittest discover -s tests/python -p test_native_computer.py -k NativeChromeInput
 ```
 
 ### Watch an agent use the form

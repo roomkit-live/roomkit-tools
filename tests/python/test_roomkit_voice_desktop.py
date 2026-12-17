@@ -79,8 +79,8 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             demo.Conversation(self.host, desktop=self.desktop)
 
-    def use_screen(self):
-        self.desktop = demo.Desktop(self.host, full_screen=True)
+    def use_screen(self, *, normalized=False):
+        self.desktop = demo.Desktop(self.host, full_screen=True, normalized=normalized)
         self.desktop.send_image = AsyncMock()
         self.chat = demo.Conversation(
             self.host, live=True, desktop=self.desktop, log_transcript=False
@@ -91,8 +91,8 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
         self.desktop.screen.frame.return_value = (b"screen JPEG", 1500, 950)
         return self.desktop.screen.frame
 
-    def use_mouse(self):
-        self.use_screen()
+    def use_mouse(self, *, normalized=False):
+        self.use_screen(normalized=normalized)
         mouse = Mock(
             dock_items=AsyncMock(
                 return_value={
@@ -109,6 +109,80 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
         )
         self.desktop.mouse = mouse
         return mouse
+
+    async def test_changed_target_refreshes_the_screen_without_replaying_input(self):
+        mouse = self.use_mouse()
+        self.say("Clique ici.")
+        mouse.perform.side_effect = live_desktop.UnsupportedResourceError(
+            "Mouse target unavailable or changed. Observe the screen again."
+        )
+        result = await self.call("computer_click_mouse", x=70, y=300)
+        self.assertIn("No click sent", result["error"])
+        self.assertEqual(result["screen"]["display"], "main")
+        mouse.perform.assert_awaited_once()
+        self.assertEqual(self.desktop.send_image.await_count, 2)
+        mouse.perform.side_effect = None
+        await self.call("computer_click_mouse", x=82, y=301)
+        self.assertEqual(mouse.perform.await_count, 2)
+
+    async def test_user_takeover_is_reported_and_never_retried(self):
+        mouse = self.use_mouse()
+        self.host.cursor = NativeCursor(visible=False)
+        self.say("Clique ici.")
+        mouse.perform.side_effect = live_desktop.AccessRefusedError(
+            "Local input is active. Mouse gesture stopped."
+        )
+        result = await self.call("computer_click_mouse", x=70, y=300)
+        self.assertTrue(result["interrupted"])
+        self.assertIn("Interrompu", self.host.cursor.caption[0])
+        mouse.perform.assert_awaited_once()
+        self.desktop.send_image.assert_awaited_once()
+
+    async def test_chrome_alias_resolves_to_the_real_dock_name(self):
+        mouse = self.use_mouse()
+        mouse.dock_items.return_value["items"] = [
+            {"application": "Google Chrome", "target_id": "chrome"}
+        ]
+        self.say("Ouvre Chrome.")
+        result = await self.call("computer_click_mouse", dock_app="Chrome")
+        self.assertEqual(result["application"], "Google Chrome")
+        mouse.perform.assert_awaited_once_with("chrome", True)
+        self.factory.assert_not_called()
+
+    async def test_normalized_target_scales_both_axes_once_on_a_wide_screen(self):
+        mouse = self.use_mouse(normalized=True)
+        self.desktop.screen.frame.return_value = (b"jpeg", 1512, 982)
+        self.say("Clique sur le bouton en bas au milieu.")
+        self.assertIn("(500,500)", demo.instructions_for(self.chat))
+        tool = next(t for t in self.chat.tools if t["name"] == "computer_click_mouse")
+        self.assertIn("normalized", tool["description"])
+        for x, y in [(1000, 3), (3, -1), (1511, 981)]:
+            self.assertIn("error", await self.call("computer_click_mouse", x=x, y=y))
+        mouse.target.assert_not_awaited()
+        result = await self.call("computer_click_mouse", x=500, y=900)
+        self.assertEqual(result["screen_pixel"], [756, 883])
+        mouse.target.assert_awaited_once_with(756, 883, 1512, 982)
+        mouse.perform.assert_awaited_once_with("button", True)
+
+    async def test_field_readback_overrides_a_generic_success_transcript(self):
+        self.use_screen()
+        self.show(CHROME)
+        self.host.cursor = NativeCursor(visible=False)
+        self.say("Écris Roomkit Live.")
+        self.driver.act.side_effect = None
+        self.driver.act.return_value = {"data": {"effect": "text_unconfirmed"}}
+        result = await self.call("computer_type_text", text="Roomkit Live")
+        self.assertIs(result["text_observed"], False)
+        self.assertIn("screen", result)
+        self.assertIn("before submitting", result["next"])
+        self.chat.hear(None, "Voilà, le texte est bien écrit.", "assistant", True)
+        self.assertEqual(self.host.cursor.caption, ("Saisie non vérifiée.", True))
+        self.driver.act.assert_awaited_once()
+        self.driver.act.return_value = {"data": {"effect": "text_observed"}}
+        result = await self.call("computer_type_text", text="Roomkit Live")
+        self.assertIs(result["text_observed"], True)
+        self.chat.hear(None, "Texte visible.", "assistant", True)
+        self.assertEqual(self.host.cursor.caption, ("Texte visible.", True))
 
     async def test_real_dock_click_uses_relative_position_without_opening_an_app(self):
         mouse = self.use_mouse()
