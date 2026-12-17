@@ -4,6 +4,18 @@ User-visible changes by release.
 
 ## Unreleased
 
+## 0.6.0
+
+- Add [`manage_automations`](guide/automations.md) for Rust, Python and RoomKit.
+  Propose a scheduled skill, request a run and inspect its history. The host
+  approves changes and controls the skills, storage and execution.
+- Add [`manage_watches`](guide/watches.md) for numeric alerts on public web
+  pages and weather readings. Hosts choose the data source and storage,
+  approve the condition and decide how to deliver alerts.
+- Track regular-session share prices with the optional
+  [Twelve Data backend](guide/watches.md#regular-session-stock-prices).
+  Each check verifies the symbol, exchange and currency.
+
 ## 0.5.0
 
 - The Python `roomkit` extra now requires `roomkit>=0.123`. The standalone

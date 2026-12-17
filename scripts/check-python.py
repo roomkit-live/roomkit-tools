@@ -132,7 +132,7 @@ ROOMKIT_EXAMPLES = [
     ("roomkit_search.py", "--service", "fixture-openai"),
 ]
 # vLLM uses a mock HTTP transport in the adapter tests.
-ROOMKIT_VERSION = "0.123.0"
+ROOMKIT_VERSION = "0.124.0"
 
 
 def run(*arguments: str, cwd: Path) -> None:
