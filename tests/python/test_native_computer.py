@@ -1,5 +1,6 @@
-"""Native observation boundaries and an optional live macOS fixture."""
+"""Native desktop boundaries and an optional live macOS fixture."""
 
+import asyncio
 import base64
 import os
 import struct
@@ -32,6 +33,23 @@ class NativeObservation(unittest.IsolatedAsyncioTestCase):
         if not driver.is_available():
             with self.assertRaises(UnsupportedResourceError):
                 await ComputerListWindowsTool(driver).call({})
+
+    async def test_only_a_local_handle_can_be_bound_and_stop_is_permanent(self):
+        driver = NativeDriver()
+        with self.assertRaises(UnsupportedResourceError):
+            driver.enable_control("native-not-issued")
+        tool = ComputerActTool(driver)
+        driver.stop()
+        driver.stop()
+        with self.assertRaises(asyncio.CancelledError):
+            await tool.call(
+                {
+                    "window_id": "native-not-issued",
+                    "action": {"type": "scroll", "x": 0, "y": 0, "delta_x": 0, "delta_y": -1},
+                }
+            )
+        with self.assertRaises(UnsupportedResourceError):
+            await driver.inspect_window({"window_id": "native-not-issued"})
 
     @unittest.skipUnless(
         sys.platform == "darwin" and os.getenv("ROOMKIT_NATIVE_TEST_TITLE"),

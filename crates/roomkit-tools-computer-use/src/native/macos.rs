@@ -6,6 +6,7 @@
 
 mod ax;
 mod capture;
+mod events;
 
 use super::{Platform, Result, Target, Window, check, stale};
 use crate::MAX_WINDOWS;
@@ -30,6 +31,15 @@ impl Platform for Mac {
 
     fn accessibility(&self, window: &Window, cancel: &CancellationToken) -> Result<(String, bool)> {
         ax::read(window, cancel)
+    }
+
+    fn perform(
+        &self,
+        snapshot: &super::Snapshot,
+        input: &crate::ComputerActInput,
+        cancel: &CancellationToken,
+    ) -> Result<&'static str> {
+        ax::perform(snapshot, input, cancel)
     }
 
     fn capture(&self, window: &Window, cancel: &CancellationToken) -> Result<Vec<u8>> {

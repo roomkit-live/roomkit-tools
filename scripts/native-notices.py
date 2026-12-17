@@ -80,6 +80,7 @@ DISTRIBUTIONS = {
             "objc2-0.6.5": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
             "objc2-encode-4.1.0": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
             "objc2-exception-helper-0.1.1": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
+            "objc2-app-kit-0.3.2": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
             "objc2-av-foundation-0.3.2": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
             "objc2-core-audio-0.3.2": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
             "objc2-core-audio-types-0.3.2": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),

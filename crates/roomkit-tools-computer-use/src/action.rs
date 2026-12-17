@@ -72,6 +72,17 @@ pub enum ComputerAction {
         /// Ending vertical pixel.
         to_y: u32,
     },
+    /// Scroll at a window-local screenshot pixel (native macOS only). Positive lines scroll up and left.
+    Scroll {
+        /// Horizontal screenshot pixel.
+        x: u32,
+        /// Vertical screenshot pixel.
+        y: u32,
+        /// Horizontal wheel movement in lines, from -100 to 100.
+        delta_x: i32,
+        /// Vertical wheel movement in lines, from -100 to 100.
+        delta_y: i32,
+    },
     /// Insert literal text in the focused field of the target window.
     TypeText {
         /// Literal UTF-8 text, up to 4096 bytes.
@@ -146,22 +157,74 @@ impl ComputerActTool {
 }
 
 impl ComputerAction {
+    pub(super) fn validate(&self) -> Result<(), ToolError> {
+        let valid = match self {
+            Self::Click { .. } | Self::Drag { .. } => true,
+            Self::ClickElement { name, .. } => (1..=512).contains(&name.len()),
+            Self::TypeText { text } => (1..=4096).contains(&text.len()),
+            Self::PressKey { key, modifiers } => {
+                (1..=32).contains(&key.len())
+                    && modifiers.len() <= 4
+                    && modifiers.iter().all(|m| {
+                        matches!(
+                            m.as_str(),
+                            "ctrl" | "shift" | "alt" | "option" | "cmd" | "meta" | "super"
+                        )
+                    })
+            }
+            Self::SetWindowFrame { width, height, .. } => *width > 0 && *height > 0,
+            Self::Scroll {
+                delta_x, delta_y, ..
+            } => {
+                let lines = delta_x.unsigned_abs().max(delta_y.unsigned_abs());
+                if !(1..=100).contains(&lines) {
+                    return Err(ToolError::InvalidInput(
+                        "Use 1–100 scroll lines in at least one direction.".into(),
+                    ));
+                }
+                true
+            }
+        };
+        if valid {
+            Ok(())
+        } else {
+            Err(ToolError::InvalidInput(
+                "Use a named accessibility row, 1–4096 bytes of text, a single key with supported modifiers, or positive window dimensions.".into(),
+            ))
+        }
+    }
+
     pub(super) fn request(self) -> Result<(&'static str, serde_json::Value), ToolError> {
         use serde_json::json;
+        self.validate()?;
         match self {
             Self::Click { x, y } => Ok(("click", json!({ "x":x, "y":y }))),
-            Self::ClickElement { row, name } if !name.is_empty() && name.len() <= 512 =>
-                Ok(("click", json!({ "row":row, "name":name }))),
-            Self::Drag { from_x, from_y, to_x, to_y } =>
-                Ok(("drag", json!({ "from_x":from_x, "from_y":from_y, "to_x":to_x, "to_y":to_y }))),
-            Self::TypeText { text } if !text.is_empty() && text.len() <= 4096 =>
-                Ok(("type_text", json!({ "text":text,"literal":true }))),
-            Self::PressKey { key, modifiers } if !key.is_empty() && key.len() <= 32
-                && modifiers.len() <= 4 && modifiers.iter().all(|m| matches!(m.as_str(),"ctrl"|"shift"|"alt"|"option"|"cmd"|"meta"|"super")) =>
-                Ok(("press_key", json!({ "key":key,"modifiers":modifiers }))),
-            Self::SetWindowFrame { x, y, width, height } if width > 0 && height > 0 =>
-                Ok(("set_window_frame", json!({ "x":x,"y":y,"width":width,"height":height }))),
-            Self::ClickElement {..} | Self::TypeText {..} | Self::PressKey {..} | Self::SetWindowFrame {..} => Err(ToolError::InvalidInput("Use a named accessibility row, 1–4096 bytes of text, a single key with supported modifiers, or positive window dimensions.".into())),
+            Self::ClickElement { row, name } => Ok(("click", json!({ "row":row, "name":name }))),
+            Self::Drag {
+                from_x,
+                from_y,
+                to_x,
+                to_y,
+            } => Ok((
+                "drag",
+                json!({ "from_x":from_x, "from_y":from_y, "to_x":to_x, "to_y":to_y }),
+            )),
+            Self::Scroll { .. } => Err(ToolError::UnsupportedResource(
+                "Scroll is available on the native driver.".into(),
+            )),
+            Self::TypeText { text } => Ok(("type_text", json!({ "text":text,"literal":true }))),
+            Self::PressKey { key, modifiers } => {
+                Ok(("press_key", json!({ "key":key,"modifiers":modifiers })))
+            }
+            Self::SetWindowFrame {
+                x,
+                y,
+                width,
+                height,
+            } => Ok((
+                "set_window_frame",
+                json!({ "x":x,"y":y,"width":width,"height":height }),
+            )),
         }
     }
 }

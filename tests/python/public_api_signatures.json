@@ -613,9 +613,11 @@
     "__bases__": ["bases", "roomkit_tools.ComputerBackend"],
     "__init__": ["def"],
     "act": ["async def", "arguments"],
+    "enable_control": ["def", "window_id"],
     "inspect_window": ["async def", "arguments"],
     "is_available": ["def"],
-    "list_windows": ["async def", "arguments"]
+    "list_windows": ["async def", "arguments"],
+    "stop": ["def"]
   },
   "roomkit_tools.NetworkBackend": {
     "check": ["async def", "arguments"],

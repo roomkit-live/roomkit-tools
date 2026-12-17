@@ -1,4 +1,4 @@
-//! Python bindings for the same two native desktop observations.
+//! Python bindings for host-selected computer backends.
 use pyo3::prelude::*;
 use roomkit_tools_computer_use::{
     ComputerActTool, ComputerBackend, ComputerInspectWindowTool, ComputerListWindowsTool,
@@ -12,6 +12,7 @@ use super::{Cancellation, InvalidInputError, ToolError, tool_error};
 #[derive(Clone, Debug)]
 pub(super) struct PythonComputerDriver {
     backend: Arc<dyn ComputerBackend>,
+    local: Option<NativeDriver>,
 }
 
 #[pymethods]
@@ -19,20 +20,38 @@ impl PythonComputerDriver {
     #[new]
     fn new(program: String, args: Vec<String>) -> Self {
         Self {
+            local: None,
             backend: Arc::new(CuaDriver::new(program, args)),
         }
     }
 
     #[staticmethod]
     fn native() -> Self {
+        let driver = NativeDriver::new();
         Self {
-            backend: Arc::new(NativeDriver::new()),
+            backend: Arc::new(driver.clone()),
+            local: Some(driver),
+        }
+    }
+
+    fn enable_control(&self, window_id: &str) -> PyResult<()> {
+        self.local
+            .as_ref()
+            .ok_or_else(|| InvalidInputError::new_err("Expected the native driver"))?
+            .enable_control(window_id)
+            .map_err(|e| tool_error(&e))
+    }
+
+    fn stop(&self) {
+        if let Some(driver) = &self.local {
+            driver.stop();
         }
     }
 
     #[staticmethod]
     fn detect_local() -> Option<Self> {
         CuaDriver::detect_local().map(|driver| Self {
+            local: None,
             backend: Arc::new(driver),
         })
     }
@@ -40,6 +59,7 @@ impl PythonComputerDriver {
     #[staticmethod]
     fn for_space(space: &str) -> PyResult<Self> {
         Ok(Self {
+            local: None,
             backend: Arc::new(CuaDriver::for_space(space).map_err(|e| tool_error(&e))?),
         })
     }

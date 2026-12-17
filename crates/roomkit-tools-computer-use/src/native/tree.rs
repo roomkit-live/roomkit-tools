@@ -14,6 +14,15 @@ pub(super) trait Element: Sized {
 }
 
 pub(super) fn read<E: Element>(root: E, cancel: &CancellationToken) -> Result<(String, bool)> {
+    visit(root, cancel, |_, _, _| {})
+}
+
+pub(super) fn visit<E: Element>(
+    root: E,
+    cancel: &CancellationToken,
+    mut visitor: impl FnMut(u32, &E, Option<&str>),
+) -> Result<(String, bool)> {
+    let mut row = 0;
     let mut pending = vec![(0, root)];
     let mut budget = MAX_NODES - 1;
     let mut tree = String::new();
@@ -23,9 +32,11 @@ pub(super) fn read<E: Element>(root: E, cancel: &CancellationToken) -> Result<(S
         let Some(role) = node.public_role()? else {
             continue;
         };
-        let mut line = format!("{}- {role}", "  ".repeat(depth));
-        for label in node.labels()? {
-            let quoted = serde_json::to_string(&label).map_err(|_| super::stale())?;
+        row += 1;
+        let labels = node.labels()?;
+        let mut line = format!("{}- [{row}] {role}", "  ".repeat(depth));
+        for label in &labels {
+            let quoted = serde_json::to_string(label).map_err(|_| super::stale())?;
             line.push(' ');
             line.push_str(&quoted);
         }
@@ -39,6 +50,7 @@ pub(super) fn read<E: Element>(root: E, cancel: &CancellationToken) -> Result<(S
             truncated = true;
             break;
         }
+        visitor(row, &node, labels.first().map(String::as_str));
         check(cancel)?;
         let limit = if depth == MAX_DEPTH { 0 } else { budget };
         let (children, more) = node.children(limit)?;

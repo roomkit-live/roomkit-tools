@@ -759,6 +759,12 @@
      "to_x",
      "to_y"
     ],
+    "scroll": [
+     "delta_x",
+     "delta_y",
+     "x",
+     "y"
+    ],
     "type_text": [
      "text"
     ],

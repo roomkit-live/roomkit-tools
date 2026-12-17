@@ -1,6 +1,8 @@
 //! Independent of the build host. No process, screen or permission required.
 use super::*;
-use crate::{ComputerActInput, MAX_WINDOWS};
+use crate::{
+    ComputerActInput, ComputerAction, ComputerObservation, MAX_WINDOWS, capture::PixelSize,
+};
 use std::sync::atomic::{AtomicBool, AtomicUsize};
 
 const PNG: &str =
@@ -9,6 +11,8 @@ const PNG: &str =
 #[derive(Default)]
 struct Fake {
     generations: AtomicU64,
+    actions: AtomicUsize,
+    acting: tokio::sync::Notify,
     captures: AtomicUsize,
     reads: AtomicUsize,
     moved: AtomicBool,
@@ -58,6 +62,23 @@ impl Platform for Fake {
             return Err(ToolError::AccessRefused("AX".into()));
         }
         Ok(("42".into(), false))
+    }
+    fn perform(
+        &self,
+        _: &Snapshot,
+        _: &ComputerActInput,
+        token: &CancellationToken,
+    ) -> Result<&'static str> {
+        self.actions.fetch_add(1, Ordering::SeqCst);
+        self.acting.notify_one();
+        if self.wait.load(Ordering::SeqCst) {
+            while !token.is_cancelled() {
+                std::thread::park_timeout(Duration::from_millis(5));
+            }
+            self.stopped.notify_one();
+            return Err(ToolError::Cancelled);
+        }
+        Ok("Input accepted.")
     }
     fn capture(&self, _: &Window, _: &CancellationToken) -> Result<Vec<u8>> {
         self.captures.fetch_add(1, Ordering::SeqCst);
@@ -233,7 +254,10 @@ fn secure_nodes_are_pruned_before_querying_labels_or_children() {
     let token = CancellationToken::new();
     let (tree, partial) = tree::read(root, &token).unwrap();
     assert!(!partial);
-    assert_eq!(tree, "- AXText \"window\"\n  - AXText \"line\\n2\"\n");
+    assert_eq!(
+        tree,
+        "- [1] AXText \"window\"\n  - [2] AXText \"line\\n2\"\n"
+    );
     let many = Node("window", (0..2048).map(|_| Node("entry", vec![])).collect());
     let (tree, partial) = tree::read(many, &token).unwrap();
     assert!(partial);
@@ -252,5 +276,148 @@ fn traversal_bounds_depth_and_interrupts_before_querying_nodes() {
     assert!(matches!(
         tree::read(Node("secret", vec![]), &token),
         Err(ToolError::Cancelled)
+    ));
+}
+
+fn press(input: &ComputerInspectWindowInput) -> ComputerActInput {
+    ComputerActInput {
+        window_id: input.window_id.clone(),
+        delivery_mode: None,
+        observe: None,
+        action: ComputerAction::PressKey {
+            key: "tab".into(),
+            modifiers: vec![],
+        },
+    }
+}
+
+#[tokio::test]
+async fn control_requires_an_explicit_binding_and_a_new_read_per_action() {
+    let fake = Arc::new(Fake::default());
+    let driver = fake.driver();
+    let input = select(&driver).await;
+    let token = CancellationToken::new();
+    driver.inspect_window(input.clone(), &token).await.unwrap();
+    let mut action = press(&input);
+    assert!(driver.act(action.clone(), &token).await.is_err());
+    let other = select(&fake.driver()).await;
+    assert!(driver.enable_control(&other.window_id).is_err());
+    driver.enable_control(&input.window_id).unwrap();
+    assert!(driver.clone().enable_control(&input.window_id).is_err());
+    assert!(driver.act(action.clone(), &token).await.is_err());
+    driver.inspect_window(input.clone(), &token).await.unwrap();
+    assert!(matches!(
+        driver.act(press(&other), &token).await,
+        Err(ToolError::AccessRefused(_))
+    ));
+    assert_eq!(fake.actions.load(Ordering::SeqCst), 0);
+    action.observe = Some(ComputerObservation::Tree);
+    let receipt = driver.act(action.clone(), &token).await.unwrap();
+    assert_eq!(receipt.data.effect.as_deref(), Some("unverifiable"));
+    assert_eq!(receipt.data.observation.unwrap().accessibility_tree, "42");
+    action.observe = None;
+    let (first, second) = tokio::join!(
+        driver.act(action.clone(), &token),
+        driver.act(action, &token)
+    );
+    assert_ne!(first.is_ok(), second.is_ok());
+    assert_eq!(fake.actions.load(Ordering::SeqCst), 2);
+    driver.inspect_window(input.clone(), &token).await.unwrap();
+    fake.generations.fetch_add(1, Ordering::SeqCst);
+    assert!(driver.act(press(&input), &token).await.is_err());
+    assert_eq!(fake.actions.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn failed_follow_up_keeps_the_receipt_and_does_not_repeat_input() {
+    let fake = Arc::new(Fake::default());
+    let driver = fake.driver();
+    let input = select(&driver).await;
+    driver.enable_control(&input.window_id).unwrap();
+    let token = CancellationToken::new();
+    driver.inspect_window(input.clone(), &token).await.unwrap();
+    let mut action = press(&input);
+    action.observe = Some(ComputerObservation::Screenshot);
+    fake.denied.store(true, Ordering::SeqCst);
+    let result = driver.act(action.clone(), &token).await.unwrap();
+    assert!(result.data.message.contains("Follow-up observation failed"));
+    assert!(result.data.observation.is_none());
+    assert!(driver.act(action, &token).await.is_err());
+    assert_eq!(fake.actions.load(Ordering::SeqCst), 1);
+    assert_eq!(fake.captures.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn stopping_all_clones_interrupts_active_and_queued_input_but_allows_reads() {
+    let fake = Arc::new(Fake::default());
+    let driver = fake.driver();
+    let token = CancellationToken::new();
+    let input = select(&driver).await;
+    driver.enable_control(&input.window_id).unwrap();
+    driver.inspect_window(input.clone(), &token).await.unwrap();
+    fake.wait.store(true, Ordering::SeqCst);
+    let stop = async {
+        fake.acting.notified().await;
+        driver.clone().stop();
+        fake.stopped.notified().await;
+    };
+    let both = async {
+        tokio::join!(
+            driver.act(press(&input), &token),
+            driver.act(press(&input), &token),
+            stop
+        )
+    };
+    let (active, queued, ()) = tokio::time::timeout(Duration::from_secs(3), both)
+        .await
+        .unwrap();
+    assert!(matches!(active, Err(ToolError::Cancelled)));
+    assert!(matches!(queued, Err(ToolError::Cancelled)));
+    fake.wait.store(false, Ordering::SeqCst);
+    driver.inspect_window(input.clone(), &token).await.unwrap();
+    assert!(matches!(
+        driver.act(press(&input), &token).await,
+        Err(ToolError::Cancelled)
+    ));
+    assert_eq!(fake.actions.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn tree_identity_and_retina_points_are_local_to_the_observation() {
+    let window = Fake::default().window();
+    assert!(Snapshot::new(window.clone(), None, "").point(0, 0).is_err());
+    let snapshot = Snapshot::new(
+        window,
+        Some(PixelSize {
+            width: 200,
+            height: 100,
+        }),
+        "[1] OK",
+    );
+    snapshot.check_tree("[1] OK").unwrap();
+    assert!(snapshot.check_tree("[1] Cancel").is_err());
+    let point = snapshot.point(0, 99).unwrap();
+    assert!((point[0] + 119.75).abs() < f64::EPSILON && (point[1] - 49.75).abs() < f64::EPSILON);
+    assert!(snapshot.point(200, 99).is_err());
+    assert!(snapshot.point(199, 100).is_err());
+}
+
+#[test]
+fn scroll_is_bounded_and_native_only() {
+    let scroll = |delta_x, delta_y| ComputerAction::Scroll {
+        x: 1,
+        y: 1,
+        delta_x,
+        delta_y,
+    };
+    for (dx, dy) in [(0, 0), (0, 101), (-101, 0), (i32::MIN, 0)] {
+        assert!(matches!(
+            scroll(dx, dy).validate(),
+            Err(ToolError::InvalidInput(_))
+        ));
+    }
+    assert!(matches!(
+        scroll(-100, 100).request(),
+        Err(ToolError::UnsupportedResource(_))
     ));
 }

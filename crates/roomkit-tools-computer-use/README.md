@@ -5,7 +5,7 @@ backends use the same listing and inspection schemas in Rust and Python.
 
 | Backend | Observation | Input |
 | --- | --- | --- |
-| `NativeDriver` | Local macOS windows, accessibility text and optional PNG | Read-only |
+| `NativeDriver` | Local macOS windows, accessibility text and optional PNG | Off by default. Host can bind one window |
 | `CuaDriver` | Cua Driver over stdio MCP, locally or in a Space | `computer_act` |
 
 ## Local macOS observations
@@ -64,10 +64,81 @@ let inspect = ComputerInspectWindowTool::new(desktop);
 - Window titles, ordinary accessibility text and **unredacted pixels** may
   contain secrets. The native driver never captures the entire screen as a
   fallback. Only enable tools and image delivery for content the model may see.
-- The driver admits two blocking workers per instance. A 30-second deadline
-  includes waiting. Cancellation discards the result and stops further work
-  at the next checkpoint. An OS call already in progress can finish later.
-  Omit `computer_act` when configuring this backend. It refuses all actions.
+- Each driver admits two blocking workers. Waiting for the bound window,
+  delivering input and reading the window each have a 30-second deadline.
+
+### Enable input for one local window
+
+Only the host calls `enable_control`. Pass a handle from the same driver,
+inspect **after** binding, then expose `computer_act` if the agent should
+act. A second binding is refused. Use a new driver to change targets.
+The binding limits input. Keep listing private and filter reads separately
+when the agent may only see the chosen window.
+
+```python
+import re
+from roomkit_tools import ComputerActTool
+
+async def press_button(desktop, window_id, name):
+    desktop.enable_control(window_id)
+    try:
+        target = {"window_id": window_id}
+        state = await desktop.inspect_window(target)
+        # Resolve the exact numbered row from the fresh tree, as in the demo.
+        (row,) = re.findall(r'\[(\d+)\] AXButton "' + re.escape(name) + '"',
+                            state["data"]["accessibility_tree"])
+        return await ComputerActTool(desktop).call({
+            **target, "action": {"type": "click_element", "row": int(row), "name": name},
+            "observe": "tree",
+        })
+    finally:
+        desktop.stop()
+```
+
+```rust,no_run
+use roomkit_tools_computer_use::{ComputerActTool, ComputerInspectWindowTool, NativeDriver};
+use std::sync::Arc;
+
+fn tools(driver: &NativeDriver, listed_id: &str) -> Result<
+    (ComputerInspectWindowTool, ComputerActTool), roomkit_tools_core::ToolError
+> {
+    driver.enable_control(listed_id)?;
+    Ok((
+        ComputerInspectWindowTool::new(Arc::new(driver.clone())),
+        ComputerActTool::new(Arc::new(driver.clone())),
+    ))
+}
+// Keep the original driver to call driver.stop() across all clones.
+```
+
+One inspection permits one action. Request `observe: "tree"` or
+`observe: "screenshot"` to supply the next inspection in the receipt.
+The driver serializes actions and inspections of the bound window. It checks
+process lifetime, window identity and geometry again before input. It keeps
+the last frame, pixel dimensions and a fingerprint of the tree. The app can
+still change between checks. After any failure, inspect again.
+
+| Action | Native macOS behavior |
+| --- | --- |
+| `click_element` | Recheck the tree, bracketed row and exact first label. Press the control via Accessibility or focus a named editable field. |
+| `type_text` | Insert literal text into a focused accessible field without using the clipboard. Protected controls refuse text and key input. |
+| `press_key` | Send an ANSI physical key or a named key such as `enter`, `backspace` or `left`. Supply modifiers separately, e.g. `["cmd", "shift"]`. |
+| `click`, `drag`, `scroll` | Require a fresh capture. Use original top-left window pixels. Scroll takes `x`, `y`, `delta_x` and `delta_y` in lines from −100 to 100, with at least one nonzero delta. Positive deltas scroll left and up. |
+| `set_window_frame` | Send position and size in desktop points. Omit `delivery_mode`. Apps can constrain the result or accept only the move. |
+
+Background delivery avoids explicitly raising the window. The app can raise
+itself or ignore events. Use `delivery_mode: "foreground"` to request and
+check focus. Keyboard and pointer events go to the target process. Pointer
+events need the undocumented CoreGraphics symbol `CGEventSetWindowLocation`.
+If unavailable, the driver refuses them. There is no global input fallback.
+
+The receipt reports `effect: "unverifiable"`. Verify the expected visible
+change. If the follow-up read fails or the UI is still updating, repeat only
+the read. Never blindly retry input. `stop()` permanently cancels queued and
+active input for all clones. Reads remain available. Cancellation releases
+held events at the next checkpoint. An OS call already underway can finish.
+Actions and shortcuts can affect other windows, files or services through
+the app. The binding does not sandbox the process.
 
 ### Run from the repository root
 
@@ -80,6 +151,18 @@ opened and accepts `--grid` for a labelled capture.
 ```sh
 uv run --no-project --isolated --with '.[roomkit]' python examples/roomkit_native_window.py --demo --screenshot
 cargo run --locked -p roomkit-tools-computer-use --example native_window -- 'Calculator'
+```
+
+To try input, run the example below on macOS with Swift, Accessibility
+and permission to read window titles. It opens and focuses its own temporary
+window, edits a Unicode message, checks that a protected field rejects input
+and verifies the result. The RoomKit tool handler runs locally with scripted
+arguments. No model credentials are needed. Add `--pointer` for real window
+captures, clicks, scrolling and dragging on macOS 14+. The last step
+interrupts a drag with `stop()` and verifies release at the starting point.
+
+```sh
+uv run --no-project --isolated --with '.[roomkit]' python examples/roomkit_native_actions.py --pointer
 ```
 
 ## Cua Driver

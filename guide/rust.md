@@ -127,7 +127,7 @@ standalone owner, as Python's `owner=None`, apart from every named owner,
 | Capability | Native Rust tool | RoomKit Rust adapter |
 | --- | --- | --- |
 | Files, outlines, shell/processes, output, web/search | Implemented | Implemented |
-| Desktop windows | Cua Driver over MCP stdio | `ComputerListWindows`, `ComputerInspectWindow`, `ComputerAct` with the `computer-use` feature |
+| Desktop windows | `NativeDriver` for macOS with optional input to one window, or `CuaDriver` over MCP stdio | `ComputerListWindows`, `ComputerInspectWindow`, `ComputerAct` with the `computer-use` feature |
 | Desktop assistance | `LocalDesktop`, or a `DesktopBackend` | `ScreenCapture`, `CameraList`, `CameraCapture`, `ClipboardRead`, `ClipboardWrite`, `ClipboardPaste`, `ActiveWindow`, `SelectedText`, `AudioVolume`, `MediaControl`, `TimerStart`, `TimerList`, `TimerCancel`, `AppList`, `AppOpen` with the `desktop` feature |
 | Local network | `LocalNetwork`, or a `NetworkBackend` | `NetworkDevices`, `NetworkCheck` with the `network` feature |
 | `view_image` | Implemented | Implemented with optional `image` feature |

@@ -1,5 +1,8 @@
 //! The session owns handles, bounds and lifetimes. OS objects never cross its boundary.
 
+#[forbid(unsafe_code)]
+mod control;
+use control::{Binding, Permit, Snapshot};
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(test)]
@@ -9,9 +12,10 @@ mod tests;
 mod tree;
 
 use crate::{
-    ComputerBackend, ComputerFuture, ComputerInspectWindowInput, ComputerInspectWindowResult,
-    ComputerListWindowsInput, ComputerListWindowsResult, ComputerWindow, MAX_IMAGE, MAX_TEXT,
-    capture::PixelSize, grid, window_list,
+    ComputerActInput, ComputerActResult, ComputerBackend, ComputerFuture,
+    ComputerInspectWindowInput, ComputerInspectWindowResult, ComputerListWindowsInput,
+    ComputerListWindowsResult, ComputerWindow, MAX_IMAGE, MAX_TEXT, capture::PixelSize, grid,
+    window_list,
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use roomkit_tools_core::{Output, ToolError};
@@ -21,7 +25,7 @@ use std::{
     fmt::{Debug, Formatter, Write as _},
     hash::BuildHasher,
     sync::{
-        Arc, Mutex,
+        Arc, Mutex, OnceLock,
         atomic::{AtomicU64, Ordering},
     },
     time::Duration,
@@ -66,6 +70,12 @@ trait Platform: Send + Sync {
     fn windows(&self, cancel: &CancellationToken) -> Result<Vec<Window>>;
     fn current(&self, target: Target) -> Result<Window>;
     fn accessibility(&self, window: &Window, cancel: &CancellationToken) -> Result<(String, bool)>;
+    fn perform(
+        &self,
+        snapshot: &Snapshot,
+        input: &ComputerActInput,
+        cancel: &CancellationToken,
+    ) -> Result<&'static str>;
     fn capture(&self, window: &Window, cancel: &CancellationToken) -> Result<Vec<u8>>;
 }
 
@@ -73,10 +83,13 @@ struct Session {
     platform: Option<Arc<dyn Platform>>,
     handles: Mutex<HashMap<String, Target>>,
     workers: Arc<Semaphore>,
+    control: OnceLock<Binding>,
+    stop: CancellationToken,
 }
 
-/// Read-only local desktop backend. Share the same driver (or a clone)
-/// between the list and inspect tools. Construction never observes the desktop.
+/// Local desktop backend, read-only until the host enables one window.
+/// Share the same driver (or a clone) between the observation and action
+/// tools. Construction never observes the desktop.
 #[derive(Clone)]
 pub struct NativeDriver {
     session: Arc<Session>,
@@ -95,7 +108,7 @@ impl Default for NativeDriver {
 }
 
 impl NativeDriver {
-    /// Use the local OS. Only macOS currently provides native observations.
+    /// Use the local OS. Native desktop access currently requires macOS.
     #[must_use]
     pub fn new() -> Self {
         #[cfg(target_os = "macos")]
@@ -111,6 +124,8 @@ impl NativeDriver {
                 platform,
                 handles: Mutex::default(),
                 workers: Arc::new(Semaphore::new(2)),
+                control: OnceLock::new(),
+                stop: CancellationToken::new(),
             }),
         }
     }
@@ -122,7 +137,7 @@ impl NativeDriver {
     ) -> Result<T> {
         check(cancel)?;
         let platform = self.session.platform.clone().ok_or_else(|| {
-            ToolError::UnsupportedResource("Native window observation requires macOS.".into())
+            ToolError::UnsupportedResource("Native desktop access requires macOS.".into())
         })?;
         let token = cancel.child_token();
         // Also stop the worker when the host drops its future without cancelling the token.
@@ -139,7 +154,7 @@ impl NativeDriver {
             })
             .await
             .map_err(|_| ToolError::Io {
-                operation: "observe the local desktop",
+                operation: "access the local desktop",
                 source: std::io::Error::other("desktop worker stopped"),
             })?
         };
@@ -147,7 +162,7 @@ impl NativeDriver {
             biased;
             () = cancel.cancelled() => Err(ToolError::Cancelled),
             result = tokio::time::timeout(DEADLINE, work) => result.map_err(|_|
-                ToolError::LimitExceeded("Native observation exceeded 30 seconds.".into()))?,
+                ToolError::LimitExceeded("Native desktop operation exceeded 30 seconds.".into()))?,
         }
     }
 
@@ -211,17 +226,40 @@ impl ComputerBackend for NativeDriver {
                     "A coordinate grid requires include_screenshot=true.".into(),
                 ));
             }
-            let target = self
-                .session
-                .handles
-                .lock()
-                .map_err(|_| stale())?
-                .get(&input.window_id)
-                .copied()
-                .ok_or_else(stale)?;
-            self.run(cancel, move |os, token| observe(os, target, input, token))
-                .await
+            let target = self.target(&input.window_id)?;
+            let permit = self.permit(&input.window_id, cancel).await?;
+            self.inspect_locked(input, target, permit, cancel).await
         })
+    }
+
+    fn act<'a>(
+        &'a self,
+        input: ComputerActInput,
+        cancel: &'a CancellationToken,
+    ) -> ComputerFuture<'a, ComputerActResult> {
+        Box::pin(async move {
+            tokio::select! {
+                biased;
+                () = cancel.cancelled() => Err(ToolError::Cancelled),
+                () = self.session.stop.cancelled() => Err(ToolError::Cancelled),
+                result = self.send_action(input,cancel) => result,
+            }
+        })
+    }
+}
+
+impl NativeDriver {
+    async fn inspect_locked(
+        &self,
+        input: ComputerInspectWindowInput,
+        target: Target,
+        permit: Option<Permit>,
+        cancel: &CancellationToken,
+    ) -> Result<Output<ComputerInspectWindowResult>> {
+        self.run(cancel, move |os, token| {
+            observe(os, target, input, permit, token)
+        })
+        .await
     }
 }
 
@@ -229,8 +267,12 @@ fn observe(
     os: &dyn Platform,
     target: Target,
     input: ComputerInspectWindowInput,
+    mut permit: Option<Permit>,
     cancel: &CancellationToken,
 ) -> Result<Output<ComputerInspectWindowResult>> {
+    if let Some(last) = permit.as_deref_mut() {
+        *last = None;
+    }
     let window = os.current(target)?;
     if window.target != target {
         return Err(stale());
@@ -249,6 +291,7 @@ fn observe(
         Ok(())
     };
     recheck()?;
+    let mut pixels = None;
     let screenshot = if input.include_screenshot {
         let png = os.capture(&window, cancel)?;
         recheck()?;
@@ -271,6 +314,7 @@ fn observe(
         } else {
             png
         };
+        pixels = Some(size);
         Some(ImagePayload {
             mime_type: ImageMime::Png,
             base64: STANDARD.encode(bytes),
@@ -281,6 +325,10 @@ fn observe(
     text.push_str(&tree);
     if truncated {
         text.push_str("\n[accessibility tree truncated]");
+    }
+    check(cancel)?;
+    if let Some(mut last) = permit {
+        *last = Some(Snapshot::new(window, pixels, &tree));
     }
     Ok(Output::new(
         ComputerInspectWindowResult {

@@ -6,8 +6,10 @@ photo with a camera, read or fill the clipboard, paste where the person
 clicked, read the selection, name the window in front, set the volume, press a
 media key, start a timer, open an application or a web page. They differ from the [computer use](../crates/roomkit-tools-computer-use/README.md)
 tools, which keep a window handle across several calls. For those tools,
-choose `NativeDriver` for read-only macOS access or `CuaDriver` for actions
-and remote desktops.
+choose `NativeDriver` for macOS or `CuaDriver` for a local or remote desktop.
+Native input requires a window selected by the host with `enable_control`
+and a fresh inspection. The [actions demo](../examples/roomkit_native_actions.py)
+creates a temporary form, fills it, checks the visible result and closes it.
 
 | Tool | What it does |
 | --- | --- |

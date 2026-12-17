@@ -1,5 +1,7 @@
-//! Accessibility reads of the unique matching window of one process.
+//! Accessibility observations and input of the unique matching window of one process.
+mod input;
 use super::super::{Result, Window, check, stale, tree};
+pub(super) use input::perform;
 use objc2_core_foundation::{
     CFArray, CFBoolean, CFGetTypeID, CFNumber, CFRetained, CFString, CFType, CFTypeID,
 };
@@ -207,7 +209,7 @@ impl tree::Element for Element {
     }
 }
 
-pub(super) fn read(window: &Window, cancel: &CancellationToken) -> Result<(String, bool)> {
+fn locate(window: &Window, cancel: &CancellationToken) -> Result<(Element, Element)> {
     // SAFETY: a non-prompting, argument-free trust check.
     if !unsafe { AXIsProcessTrusted() } {
         return Err(denied());
@@ -217,7 +219,8 @@ pub(super) fn read(window: &Window, cancel: &CancellationToken) -> Result<(Strin
     let app = unsafe {
         CFRetained::from_raw(NonNull::new(AXUIElementCreateApplication(pid)).ok_or_else(stale)?)
     };
-    let (windows, more) = Element::new(app, pid)?.elements("AXWindows", crate::MAX_WINDOWS)?;
+    let app = Element::new(app, pid)?;
+    let (windows, more) = app.elements("AXWindows", crate::MAX_WINDOWS)?;
     if more {
         return Err(stale());
     }
@@ -241,6 +244,11 @@ pub(super) fn read(window: &Window, cancel: &CancellationToken) -> Result<(Strin
     {
         return Err(stale());
     }
+    Ok((app, root))
+}
+
+pub(super) fn read(window: &Window, cancel: &CancellationToken) -> Result<(String, bool)> {
+    let (_, root) = locate(window, cancel)?;
     let observed = tree::read(root.clone(), cancel)?;
     if !root.matches(window)? {
         return Err(stale());

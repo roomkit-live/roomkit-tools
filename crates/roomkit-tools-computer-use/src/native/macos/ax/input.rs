@@ -1,0 +1,246 @@
+//! Resolve each target again through Accessibility before committing input.
+use super::super::{Mac, Platform, events};
+use super::{Element, Result, check, locate, present, stale, tree};
+use crate::native::{Snapshot, Window, control::inspect_again};
+use crate::{ComputerActInput, ComputerAction, ComputerDeliveryMode};
+use objc2_core_foundation::{CFBoolean, CFRetained, CFString, CFType};
+use roomkit_tools_core::ToolError;
+use std::{ptr::NonNull, time::Duration};
+use tokio_util::sync::CancellationToken;
+
+unsafe extern "C" {
+    fn AXUIElementSetAttributeValue(element: &CFType, key: &CFString, value: &CFType) -> i32;
+    fn AXUIElementPerformAction(element: &CFType, action: &CFString) -> i32;
+    fn AXValueCreate(kind: u32, value: &[f64; 2]) -> *mut CFType;
+}
+
+fn unsupported() -> ToolError {
+    ToolError::UnsupportedResource(
+        "The target does not support this accessibility operation.".into(),
+    )
+}
+
+fn accepted(status: i32) -> Result<()> {
+    if !present(status)? {
+        return Err(unsupported());
+    }
+    Ok(())
+}
+
+impl Element {
+    fn set(&self, key: &str, value: &CFType) -> Result<()> {
+        // SAFETY: live element, key and typed CF attribute value for this call.
+        accepted(unsafe {
+            AXUIElementSetAttributeValue(&self.object, &CFString::from_str(key), value)
+        })
+    }
+
+    fn press(&self, action: &str) -> Result<()> {
+        // SAFETY: the element and CF action name outlive the synchronous call.
+        accepted(unsafe { AXUIElementPerformAction(&self.object, &CFString::from_str(action)) })
+    }
+
+    fn property(&self, key: &str) -> Result<bool> {
+        Ok(self.attribute(key)?.is_some_and(|v| {
+            v.downcast_ref::<CFBoolean>()
+                .is_some_and(CFBoolean::as_bool)
+        }))
+    }
+
+    fn child(&self, key: &str) -> Result<Self> {
+        Self::new(self.attribute(key)?.ok_or_else(unsupported)?, self.pid)
+    }
+}
+
+fn pair(kind: u32, values: [f64; 2]) -> Result<CFRetained<CFType>> {
+    if !matches!(kind, 1 | 2) {
+        return Err(unsupported());
+    }
+    // SAFETY: both CGPoint and CGSize are two CGFloat values on macOS.
+    // AXValueCreate copies that pair and transfers ownership to us.
+    unsafe {
+        Ok(CFRetained::from_raw(
+            NonNull::new(AXValueCreate(kind, &values)).ok_or_else(unsupported)?,
+        ))
+    }
+}
+
+struct Destination<'a> {
+    app: Element,
+    root: Element,
+    window: &'a Window,
+    foreground: bool,
+    cancel: &'a CancellationToken,
+}
+
+impl Destination<'_> {
+    fn focused(&self) -> Result<bool> {
+        Ok(self.app.child("AXFocusedWindow")?.object == self.root.object)
+    }
+
+    fn verify(&self) -> Result<()> {
+        check(self.cancel)?;
+        if Mac.current(self.window.target)? != *self.window || !self.root.matches(self.window)? {
+            return Err(inspect_again());
+        }
+        if self.foreground && !(self.app.property("AXFrontmost")? && self.focused()?) {
+            return Err(ToolError::AccessRefused(
+                "The target window lost focus.".into(),
+            ));
+        }
+        check(self.cancel)
+    }
+
+    fn raise(&self) -> Result<()> {
+        check(self.cancel)?;
+        if !self.app.property("AXFrontmost")? {
+            self.app.set("AXFrontmost", CFBoolean::new(true))?;
+        }
+        check(self.cancel)?;
+        self.root.press("AXRaise")?;
+        for _ in 0..25 {
+            check(self.cancel)?;
+            if self.app.property("AXFrontmost")? && self.focused()? {
+                return self.verify();
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        Err(ToolError::AccessRefused(
+            "Could not focus the selected window.".into(),
+        ))
+    }
+
+    // Never send keyboard input based on the frontmost process alone. Verify
+    // the focused element belongs to the bound window and has no secure ancestor.
+    fn field(&self) -> Result<Element> {
+        use tree::Element as _;
+        if !self.focused()? {
+            return Err(unsupported());
+        }
+        let field = self.app.child("AXFocusedUIElement")?;
+        let mut node = field.clone();
+        for _ in 0..=32 {
+            check(self.cancel)?;
+            if node.public_role()?.is_none() {
+                return Err(ToolError::AccessRefused(
+                    "Cannot type into a protected control.".into(),
+                ));
+            }
+            if node.object == self.root.object {
+                return Ok(field);
+            }
+            node = node.child("AXParent")?;
+        }
+        Err(stale())
+    }
+
+    fn element(&self, snapshot: &Snapshot, row: u32, name: &str) -> Result<&'static str> {
+        use tree::Element as _;
+        let mut selected = None;
+        let (tree, _) = tree::visit(self.root.clone(), self.cancel, |n, item, label| {
+            if row == n && label == Some(name) {
+                selected = Some(item.clone());
+            }
+        })?;
+        snapshot.check_tree(&tree)?;
+        let item = selected.ok_or_else(inspect_again)?;
+        let role = item.public_role()?.ok_or_else(inspect_again)?;
+        if item.labels()?.first().is_none_or(|label| label != name) {
+            return Err(inspect_again());
+        }
+        self.verify()?;
+        if matches!(role.as_str(), "AXTextField" | "AXTextArea" | "AXComboBox") {
+            item.set("AXFocused", CFBoolean::new(true))?;
+            Ok("Requested focus on the named field.")
+        } else {
+            item.press("AXPress")?;
+            Ok("Requested the named accessibility action.")
+        }
+    }
+
+    fn frame(&self, x: i32, y: i32, width: u32, height: u32) -> Result<&'static str> {
+        let pos = pair(1, [f64::from(x), f64::from(y)])?;
+        let size = pair(2, [f64::from(width), f64::from(height)])?;
+        self.verify()?;
+        self.root.set("AXPosition", &pos)?;
+        check(self.cancel)?;
+        if self.root.set("AXSize", &size).is_err() {
+            return Ok("Position sent but resizing failed. Inspect the window before continuing.");
+        }
+        // WindowServer and AX may publish the new frame at different times.
+        // Wait briefly for the two views to agree without repeating either write.
+        let expected = [
+            f64::from(x),
+            f64::from(y),
+            f64::from(width),
+            f64::from(height),
+        ];
+        for _ in 0..25 {
+            check(self.cancel)?;
+            if let Ok(now) = Mac.current(self.window.target)
+                && now
+                    .frame
+                    .iter()
+                    .zip(expected)
+                    .all(|(a, b)| (a - b).abs() <= 1.0)
+                && self.root.matches(&now).unwrap_or(false)
+            {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        Ok("Requested window position and size. Verify the resulting frame.")
+    }
+}
+
+pub(in crate::native::macos) fn perform(
+    snapshot: &Snapshot,
+    input: &ComputerActInput,
+    cancel: &CancellationToken,
+) -> Result<&'static str> {
+    let window = &snapshot.window;
+    let (app, root) = locate(window, cancel)?;
+    let dest = Destination {
+        app,
+        root,
+        window,
+        cancel,
+        foreground: matches!(input.delivery_mode, Some(ComputerDeliveryMode::Foreground)),
+    };
+    if dest.foreground {
+        dest.raise()?;
+    }
+    dest.verify()?;
+    match &input.action {
+        ComputerAction::ClickElement { row, name } => dest.element(snapshot, *row, name),
+        ComputerAction::TypeText { text } => {
+            use tree::Element as _;
+            let field = dest.field()?;
+            if !matches!(
+                field.public_role()?.as_deref(),
+                Some("AXTextField" | "AXTextArea" | "AXComboBox")
+            ) {
+                return Err(unsupported());
+            }
+            dest.verify()?;
+            field.set("AXSelectedText", &CFString::from_str(text))?;
+            Ok("Inserted text through Accessibility.")
+        }
+        ComputerAction::SetWindowFrame {
+            x,
+            y,
+            width,
+            height,
+        } => dest.frame(*x, *y, *width, *height),
+        ComputerAction::PressKey { key, modifiers } => {
+            dest.field()?;
+            dest.verify()?;
+            events::key(window, key, modifiers, cancel)
+        }
+        ComputerAction::Click { .. }
+        | ComputerAction::Drag { .. }
+        | ComputerAction::Scroll { .. } => {
+            events::pointer(snapshot, &input.action, || dest.verify())
+        }
+    }
+}

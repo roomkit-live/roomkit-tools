@@ -4,9 +4,13 @@ User-visible changes by release.
 
 ## Unreleased
 
-- Add the read-only [`NativeDriver`](crates/roomkit-tools-computer-use/README.md)
+- Add [`NativeDriver`](crates/roomkit-tools-computer-use/README.md)
   in Rust and Python for macOS window discovery, accessibility text and
-  optional single-window screenshots. Cua Driver remains available.
+  optional single-window screenshots. Input defaults to off. Hosts can bind
+  one window with `enable_control`, send actions through
+  `computer_act` and call `stop` to disable input permanently. Accessibility
+  rows now include numbers. Rust code matching every `ComputerAction` variant
+  must handle the new native-only `Scroll` variant.
 
 ## 0.6.0
 

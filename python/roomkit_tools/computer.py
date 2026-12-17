@@ -41,10 +41,22 @@ async def _call(
 
 
 class NativeDriver(ComputerBackend):
-    """Read-only local window observations. Share one instance between list and inspect."""
+    """Native local desktop. Input is off until the host binds one window."""
 
     def __init__(self) -> None:
         self._native = _native._ComputerDriver.native()
+
+    def enable_control(self, window_id: str) -> None:
+        """Bind input to one listed window for the lifetime of this driver."""
+        self._native.enable_control(window_id)
+
+    def stop(self) -> None:
+        """Permanently stop native input, including queued actions. Reads remain available."""
+        self._native.stop()
+
+    async def act(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        """Apply one action to the bound window after inspection."""
+        return await _call(self._native, "computer_act", arguments)
 
     def is_available(self) -> bool:
         """Whether this system has a backend. Permission checks happen on use."""
