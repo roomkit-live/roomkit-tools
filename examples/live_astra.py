@@ -24,6 +24,7 @@ from roomkit.providers.openai import OpenAIAIProvider, OpenAIConfig
 from roomkit.voice import AudioFrame
 from roomkit.voice.pipeline.vad import SherpaOnnxVADConfig, SherpaOnnxVADProvider, VADEventType
 
+VAD_SILENCE_MS = 420
 COHERE = "mlx-community/cohere-transcribe-2.0-6bit"
 REVISION = "5084d9c8cb806833dbd92568fb333dfb12a4c49a"
 
@@ -147,8 +148,10 @@ class LocalTurns:
             for task in self.tasks:
                 task.cancel()
             self.planner.image = None
+            print("TEN-VAD · speech start", flush=True)
             chat.speech_start(session)
         elif event.type == VADEventType.SPEECH_END and chat.hearing:
+            print("TEN-VAD · speech end", flush=True)
             chat.speech_end(session)
             task = asyncio.create_task(self.respond(chat.browser.turn, event.audio_bytes))
             self.tasks.add(task)
@@ -204,7 +207,7 @@ async def listen(kit, chat, transport, model, effort):
         stack.push_async_callback(transport.close)
         try:
             vad = SherpaOnnxVADProvider(
-                SherpaOnnxVADConfig.from_local_model("ten-vad", silence_threshold_ms=420)
+                SherpaOnnxVADConfig.from_local_model("ten-vad", silence_threshold_ms=VAD_SILENCE_MS)
             )
             stack.callback(vad.close)
             stt = local_stt()
@@ -236,7 +239,7 @@ async def listen(kit, chat, transport, model, effort):
         echo = "WebRTC AEC3" if transport.feeds_aec_reference else "AEC off"
         print(
             f"Listening · Mac desktop · FULL SCREEN · {model} ({effort}) · Cohere local · "
-            f"{echo} · silent captions · Ctrl+C to stop",
+            f"TEN-VAD ({VAD_SILENCE_MS} ms silence) · {echo} · silent captions · Ctrl+C to stop",
             flush=True,
         )
         while not chat.stopped.is_set():

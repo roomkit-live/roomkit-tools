@@ -253,7 +253,7 @@ on overflow. Use one consumer. No tool call exposes this feed to the model.
 ### Move the physical mouse on macOS
 
 `NativeMouse` is a separate host capability in Rust and Python. It can
-move the system pointer and post a global left click on the main display.
+move the pointer and send single or double left clicks on the main display.
 Window-bound `NativeDriver` actions never fall back to this path. Create
 a mouse session only for an explicitly authorized, supervised workflow.
 It needs Accessibility access. A change at the instant of dispatch can
@@ -275,9 +275,16 @@ still redirect a click.
   Recheck the target and obtain approval before allowing a click. The driver
   checks the accessible element at the point before moving and after the
   hover. A receipt only confirms that the events were posted.
+- `double_click(target_id)` moves once and sends two down/up pairs with
+  click counts 1 and 2. The driver checks the target again between pairs
+  and respects the system double-click interval. A complete gesture returns
+  `sent="mouse_double_click"`. If only the first pair was sent, the receipt
+  reports `sent="mouse_click"` and an error. Check the updated screen before
+  taking another action.
 - `cursor_events()` enables or drains the bounded feed. Events use action
-  `mouse`, phase `move` or `click` and global desktop points. `stop()` cancels
-  this mouse session permanently. In Rust pass a cancellation token as the
+  `mouse` and global desktop points. After `move` events, a double-click
+  emits `click` then `double_click`. `stop()` cancels this mouse session
+  permanently. In Rust pass a cancellation token as the
   last argument to each async method.
 
 See [the supervised voice example](../../guide/voice-desktop.md#point-and-click-with-the-real-mouse).

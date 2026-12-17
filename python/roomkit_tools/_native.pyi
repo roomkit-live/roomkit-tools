@@ -80,7 +80,7 @@ class _NativeMouse:
         self,
         cancellation: _Cancellation,
         pixel: tuple[int, int, int, int] | None,
-        action: tuple[str, bool] | None,
+        action: tuple[str, int] | None,
         label: str | None,
     ) -> Awaitable[str]: ...
 

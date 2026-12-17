@@ -100,7 +100,7 @@ class AstraTests(unittest.IsolatedAsyncioTestCase):
             item = {
                 "type": "function_call",
                 "call_id": f"call{len(self.requests)}",
-                "name": "computer_click_mouse",
+                "name": item.pop("tool", "computer_click_mouse"),
                 "arguments": json.dumps(item),
             }
         return httpx2.Response(200, json={"status": "completed", "output": [item]})
@@ -166,6 +166,20 @@ class AstraTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.requests), 2)
         self.assertNotIn("input_image", json.dumps(self.requests[-1][1]))
         self.assertEqual(self.host.cursor.caption, ("Clic envoyé, écran indisponible.", True))
+
+    async def test_astra_can_open_a_finder_directory_in_one_call(self):
+        self.mouse.double_click = AsyncMock(
+            return_value={"sent": "mouse_double_click", "verified": False}
+        )
+        self.answers = [{"tool": "computer_double_click_mouse", "label": "RBC"}, "Dossier ouvert."]
+        await self.command("Double-clique sur RBC.")
+        self.assertEqual(len(self.requests), 2)
+        tools = {item["name"]: item for item in self.requests[0][1]["tools"]}
+        self.assertIn("computer_double_click_mouse", tools)
+        self.mouse.label_target.assert_awaited_once_with("RBC")
+        self.mouse.double_click.assert_awaited_once_with("link")
+        self.mouse.perform.assert_not_awaited()
+        self.assertIn("mouse_double_click", json.dumps(self.requests[1][1]["input"]))
 
     async def test_empty_or_stop_stays_local(self):
         await self.command("")

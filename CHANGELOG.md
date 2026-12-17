@@ -4,6 +4,11 @@ User-visible changes by release.
 
 ## Unreleased
 
+- The [full-screen Mac demo](guide/voice-desktop.md#point-and-click-with-the-real-mouse)
+  can double-click Finder files and folders with one tool call. Rust and
+  Python expose `NativeMouse.double_click`. Finder sidebar items can be
+  targeted by name. The Astra demo logs speech start and end from TEN-VAD.
+
 - The [full-screen Mac demo](guide/voice-desktop.md#share-the-main-display)
   now uses GPT-6.3 Astra and local Cohere transcription on Apple silicon.
   Run `./examples/roomkit_astra.sh` with `OPENAI_API_KEY` set. To keep

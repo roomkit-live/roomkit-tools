@@ -105,10 +105,48 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
                 }
             ),
             perform=AsyncMock(return_value={"sent": "mouse_click", "verified": False}),
+            double_click=AsyncMock(return_value={"sent": "mouse_double_click", "verified": False}),
             target=AsyncMock(return_value={"application": "Form", "target_id": "button"}),
         )
         self.desktop.mouse = mouse
         return mouse
+
+    async def test_double_click_uses_one_native_gesture_and_one_new_frame(self):
+        self.assertNotIn("computer_double_click_mouse", {t["name"] for t in self.chat.tools})
+        mouse = self.use_mouse(normalized=True)
+        self.say("Double-clique sur ce dossier.")
+        result = await self.call("computer_double_click_mouse", x=500, y=250)
+        self.assertEqual(result["sent"], "mouse_double_click")
+        self.assertEqual(result["screen_pixel"], [750, 237])
+        mouse.target.assert_awaited_once_with(750, 237, 1500, 950)
+        mouse.double_click.assert_awaited_once_with("button")
+        mouse.perform.assert_not_awaited()
+        self.assertEqual(self.desktop.send_image.await_count, 2)
+        self.assertEqual(result["screen"]["display"], "main")
+
+    async def test_interrupted_second_click_is_reported_and_never_retried(self):
+        mouse = self.use_mouse()
+        mouse.double_click.return_value = {"sent": "mouse_click", "error": "Only the first click."}
+        self.host.cursor = Mock()
+        self.say("Double-clique.")
+        result = await self.call("computer_double_click_mouse", x=12, y=42)
+        self.assertIn("error", result)
+        self.assertEqual(result["screen"]["display"], "main")
+        self.assertEqual(self.host.cursor.caption, ("Un seul clic envoyé.", True))
+        mouse.double_click.assert_awaited_once()
+        mouse.perform.assert_not_awaited()
+
+    async def test_double_click_requires_an_unambiguous_visible_target(self):
+        mouse = self.use_mouse()
+        self.say("Double-clique sur RBC.")
+        mouse.label_target = AsyncMock(
+            side_effect=live_desktop.UnsupportedResourceError("Multiple visible controls")
+        )
+        for args in ({"label": "RBC", "x": 30, "y": 70}, {"dock_app": "Finder"}, {"x": 17}):
+            self.assertIn("error", await self.call("computer_double_click_mouse", **args))
+        mouse.double_click.assert_not_awaited()
+        mouse.perform.assert_not_awaited()
+        mouse.target.assert_not_awaited()
 
     async def test_changed_target_refreshes_the_screen_without_replaying_input(self):
         mouse = self.use_mouse()

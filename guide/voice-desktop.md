@@ -64,6 +64,9 @@ The default reasoning effort is `low` for quick interaction. Try
 The `Astra` line measures each model response, excluding gesture time.
 
 RoomKit's local audio backend feeds TEN-VAD and the offline MLX recognizer.
+`TEN-VAD · speech start` marks the start of a turn and triggers a screen
+capture. The silence threshold is 420 ms. At `TEN-VAD · speech end`,
+Cohere starts transcribing the audio locally.
 After transcription, a RoomKit `Agent` uses OpenAI Responses with one tool
 call at a time. Only the newest observation accompanies the next request.
 The conversation keeps text and tool results. Screenshots stay out of its
@@ -117,6 +120,13 @@ input cannot be undone by ending the session.
 - `computer_click_mouse` moves the real pointer and clicks once. It accepts
   a visible control label, a Dock app name or a point on the screen.
   `computer_move_mouse` only points.
+- In Finder, try “Clique sur Documents, puis ouvre le dossier RBC.”
+  A single click selects Documents in the sidebar. Once the folder is
+  visible, `computer_double_click_mouse(label="RBC")` moves the pointer
+  once and sends both clicks in one call. It also accepts screen coordinates.
+  Look for `mouse_double_click` and check the new Finder view. If only one
+  click went through, the log shows `partial` and the bubble says
+  “Un seul clic envoyé.”
 - For “Clique sur Build Your First Agent”, the model can call
   `computer_click_mouse(label="Build Your First Agent")`. The Mac locates
   the visible link, checks what is under its center and moves the real mouse.

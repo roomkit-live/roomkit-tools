@@ -49,6 +49,23 @@ fn present(status: i32) -> Result<bool> {
     }
 }
 
+fn is_finder(pid: i32) -> bool {
+    objc2_app_kit::NSRunningApplication::runningApplicationWithProcessIdentifier(pid)
+        .and_then(|app| app.bundleIdentifier())
+        .is_some_and(|id| id.to_string() == "com.apple.finder")
+}
+
+// Finder returns kAXErrorFailure for absent metadata even on a live window.
+// Keep failures on focus, protection, input and file names fatal.
+fn optional_finder_attribute(role: Option<&str>, key: &str) -> bool {
+    matches!(
+        (role, key),
+        (Some("AXWindow" | "AXOutline"), "AXValue")
+            | (Some("AXImage"), "AXDescription")
+            | (Some("AXGroup"), "AXSubrole")
+    )
+}
+
 #[derive(Clone)]
 struct Element {
     object: CFRetained<CFType>,
@@ -73,17 +90,22 @@ impl Element {
 
     fn attribute(&self, key: &str) -> Result<Option<CFRetained<CFType>>> {
         let mut ptr = std::ptr::null_mut();
-        // SAFETY: validated AX element. A successful Copy transfers a retained CF value.
-        unsafe {
-            if !present(AXUIElementCopyAttributeValue(
-                &self.object,
-                &CFString::from_str(key),
-                &mut ptr,
-            ))? {
-                return Ok(None);
-            }
-            Ok(NonNull::new(ptr).map(|p| CFRetained::from_raw(p)))
+        // SAFETY: validated AX element and live key for this synchronous call.
+        let status = unsafe {
+            AXUIElementCopyAttributeValue(&self.object, &CFString::from_str(key), &mut ptr)
+        };
+        if status == -25200
+            && matches!(key, "AXValue" | "AXDescription" | "AXSubrole")
+            && is_finder(self.pid)
+            && optional_finder_attribute(self.text("AXRole")?.as_deref(), key)
+        {
+            return Ok(None);
         }
+        if !present(status)? {
+            return Ok(None);
+        }
+        // SAFETY: A successful Copy transfers a retained CF value.
+        Ok(NonNull::new(ptr).map(|p| unsafe { CFRetained::from_raw(p) }))
     }
 
     fn text(&self, key: &str) -> Result<Option<String>> {
@@ -373,6 +395,24 @@ pub(super) fn read(window: &Window, cancel: &CancellationToken) -> Result<(Strin
 mod tests {
     use super::*;
     use crate::native::Target;
+
+    #[test]
+    fn finder_exceptions_only_cover_display_metadata() {
+        assert!(optional_finder_attribute(Some("AXOutline"), "AXValue"));
+        assert!(optional_finder_attribute(Some("AXWindow"), "AXValue"));
+        assert!(optional_finder_attribute(Some("AXImage"), "AXDescription"));
+        assert!(optional_finder_attribute(Some("AXGroup"), "AXSubrole"));
+        assert!(!optional_finder_attribute(Some("AXTextField"), "AXValue"));
+        assert!(!optional_finder_attribute(Some("AXTextField"), "AXSubrole"));
+        assert!(!optional_finder_attribute(
+            Some("AXGroup"),
+            "AXProtectedContent"
+        ));
+        assert!(!optional_finder_attribute(
+            Some("AXWindow"),
+            "AXFocusedWindow"
+        ));
+    }
 
     #[test]
     fn chrome_titles_require_both_visible_ends_and_the_exact_application_suffix() {

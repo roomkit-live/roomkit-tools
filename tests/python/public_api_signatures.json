@@ -624,6 +624,7 @@
     "__init__": ["def"],
     "cursor_events": ["def"],
     "dock_items": ["async def"],
+    "double_click": ["async def", "target_id"],
     "label_target": ["async def", "label"],
     "perform": ["async def", "target_id", "click"],
     "stop": ["def"],

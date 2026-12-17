@@ -159,7 +159,7 @@ impl PythonMouse {
         py: Python<'py>,
         cancellation: &Cancellation,
         pixel: Option<[u32; 4]>,
-        action: Option<(String, bool)>,
+        action: Option<(String, u8)>,
         label: Option<String>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let mouse = self.0.clone();
@@ -169,7 +169,10 @@ impl PythonMouse {
                 (None, None, None) => mouse.dock_items(&token).await,
                 (None, None, Some(name)) => mouse.label_target(&name, &token).await,
                 (Some([x, y, w, h]), None, None) => mouse.target(x, y, w, h, &token).await,
-                (None, Some((id, click)), None) => mouse.perform(&id, click, &token).await,
+                (None, Some((id, clicks @ 0..=1)), None) => {
+                    mouse.perform(&id, clicks == 1, &token).await
+                }
+                (None, Some((id, 2)), None) => mouse.double_click(&id, &token).await,
                 _ => return Err(InvalidInputError::new_err("Choose one mouse operation")),
             }
             .map_err(|e| tool_error(&e))?;

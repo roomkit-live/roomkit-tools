@@ -49,6 +49,7 @@ final class Companion: NSView {
             "opening": ("Ouverture", .systemBlue),
             "typing": ("Saisie", .systemBlue),
             "clicking": ("Clic", .systemBlue),
+            "double_clicking": ("Double-clic", .systemBlue),
             "scrolling": ("Défilement", .systemBlue),
             "dragging": ("Glisser-déposer", .systemBlue),
             "moving": ("Déplacement", .systemBlue),
@@ -310,6 +311,7 @@ final class Companion: NSView {
             parkTimer?.invalidate()
             move(to: at)
             if event.phase == "click" { flash("Clic", color: .systemTeal) }
+            if event.phase == "double_click" { flash("Double-clic", color: .systemTeal) }
             return
         }
         if event.action == "drag" {

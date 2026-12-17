@@ -49,7 +49,7 @@ class NativeMouse:
     async def _request(
         self,
         pixel: tuple[int, int, int, int] | None = None,
-        action: tuple[str, bool] | None = None,
+        action: tuple[str, int] | None = None,
         label: str | None = None,
     ) -> dict[str, Any]:
         token = _native._Cancellation()
@@ -72,7 +72,13 @@ class NativeMouse:
 
     async def perform(self, target_id: str, click: bool) -> dict[str, Any]:
         """Move the real pointer to a resolved target and optionally left-click once."""
-        return await self._request(action=(target_id, click))
+        if not isinstance(click, bool):
+            raise TypeError("click must be a bool")
+        return await self._request(action=(target_id, int(click)))
+
+    async def double_click(self, target_id: str) -> dict[str, Any]:
+        """Move once and send a native left double-click to a resolved target."""
+        return await self._request(action=(target_id, 2))
 
     def cursor_events(self) -> list[dict[str, Any]]:
         """Start or drain pointer telemetry in desktop points."""

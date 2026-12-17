@@ -23,6 +23,7 @@ from live_browser import (
 )
 from live_desktop import (
     DESKTOP_PROMPT,
+    MOUSE,
     SCREEN_PROMPT,
     WINDOW_PROMPT,
     Desktop,
@@ -148,6 +149,10 @@ CHECK = tool(
 )
 INPUT_CAPTIONS = {
     "computer_click_mouse": ("Clic non vérifié.", "Clic envoyé, écran indisponible."),
+    "computer_double_click_mouse": (
+        "Double-clic non vérifié.",
+        "Double-clic envoyé, écran indisponible.",
+    ),
     "computer_press_key": ("Touche non vérifiée.", "Touche envoyée, écran indisponible."),
     "computer_type_text": ("Saisie non vérifiée.", "Saisie envoyée, écran indisponible."),
 }
@@ -238,6 +243,8 @@ class Conversation:
         if self.hearing:
             return "hearing"
         if self.tool:
+            if self.tool == "computer_double_click_mouse":
+                return "double_clicking"
             if self.tool == "computer_move_mouse":
                 return "moving"
             if self.tool in {
@@ -608,7 +615,8 @@ class Conversation:
                     if (
                         self.full_screen
                         and name in WRITES
-                        and not (result.get("selection_required") or result.get("error"))
+                        and not result.get("selection_required")
+                        and (result.get("sent") or not result.get("error"))
                     ):
                         result["screen"] = await self.desktop.share_screen(turn, "after " + name)
                 except UnsupportedResourceError as exc:
@@ -692,6 +700,8 @@ class Conversation:
                 failed, no_screen = INPUT_CAPTIONS[name]
                 if result.get("interrupted"):
                     self.caption("Interrompu par le clavier ou la souris.")
+                elif name == "computer_double_click_mouse" and result.get("sent") == "mouse_click":
+                    self.caption("Un seul clic envoyé.")
                 elif result.get("text_observed") is False:
                     self.caption(failed)
                 elif result.get("executed") is False:
@@ -727,8 +737,8 @@ class Conversation:
         if "tree_changed" in result:
             signals.append("tree changed" if result["tree_changed"] else "tree unchanged")
         if "sent" in result and not result.get("verified"):
-            status = "sent"
-            if name in {"computer_click_mouse", "computer_move_mouse"}:
+            status = "partial" if result.get("error") else "sent"
+            if name in MOUSE:
                 signals.append(result["sent"])
         if signals:
             detail = " · ".join(filter(None, [detail, *signals]))

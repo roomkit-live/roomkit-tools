@@ -7,7 +7,7 @@ use crate::native::{
     mouse::Request,
     tree::{self, Element as _},
 };
-use objc2_app_kit::NSRunningApplication;
+use objc2_app_kit::{NSEvent, NSRunningApplication};
 use objc2_core_foundation::{CFRetained, CFType, CGPoint};
 use objc2_core_graphics::{
     CGDisplayBounds, CGEvent as Event, CGEventField, CGEventFlags, CGEventSource,
@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 use std::{
     hash::{BuildHasher, RandomState},
     ptr::NonNull,
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tokio_util::sync::CancellationToken;
 
@@ -101,7 +101,7 @@ impl Target {
         let application = name
             .filter(|s| !s.is_empty() && s.len() <= 256)
             .ok_or_else(changed)?;
-        let text = if role == "AXStaticText" {
+        let text = if role == "AXStaticText" || (role == "AXTextField" && super::is_finder(pid)) {
             item.text("AXValue")?
         } else {
             None
@@ -250,23 +250,29 @@ fn labeled(salt: &RandomState, label: &str, cancel: &CancellationToken) -> Resul
             break;
         }
     }
+    let finder = super::is_finder(app.pid);
     let mut found = None;
     for node in matches {
         check(cancel)?;
-        if !matches!(
-            node.public_role()?.as_deref(),
-            Some(
-                "AXLink"
-                    | "AXButton"
-                    | "AXPopUpButton"
-                    | "AXMenuButton"
-                    | "AXCheckBox"
-                    | "AXRadioButton"
-                    | "AXTextField"
-                    | "AXComboBox"
-                    | "AXTab"
+        let role = node.public_role()?;
+        // Finder sidebar items are static text inside a row.
+        let sidebar = finder && role.as_deref() == Some("AXStaticText");
+        if !sidebar
+            && !matches!(
+                role.as_deref(),
+                Some(
+                    "AXLink"
+                        | "AXButton"
+                        | "AXPopUpButton"
+                        | "AXMenuButton"
+                        | "AXCheckBox"
+                        | "AXRadioButton"
+                        | "AXTextField"
+                        | "AXComboBox"
+                        | "AXTab"
+                )
             )
-        ) {
+        {
             continue;
         }
         let (Some([x, y]), Some([w, h])) = (node.pair("AXPosition", 1)?, node.pair("AXSize", 2)?)
@@ -281,6 +287,20 @@ fn labeled(salt: &RandomState, label: &str, cancel: &CancellationToken) -> Resul
         if !contains_hit(&node, &at)? {
             continue;
         }
+        // Chromium initially reports the button itself, then its text child
+        // after the renderer responds. Bind the hit used by the gesture only
+        // if it still belongs to this exact control.
+        let at = if chromium {
+            std::thread::sleep(Duration::from_millis(35));
+            check(cancel)?;
+            let current = hit(point)?;
+            if !contains_hit(&node, &current)? {
+                return Err(changed());
+            }
+            current
+        } else {
+            at
+        };
         if found.is_some() {
             return Err(ToolError::UnsupportedResource(
                 "Multiple visible controls share that label.".into(),
@@ -336,11 +356,11 @@ fn ready(previous: CGPoint, expected: CGPoint, cancel: &CancellationToken) -> Re
     ))
 }
 
-fn mouse_event(kind: Kind, point: CGPoint) -> Result<CFRetained<Event>> {
+fn mouse_event(kind: Kind, point: CGPoint, count: i64) -> Result<CFRetained<Event>> {
     let e = Event::new_mouse_event(None, kind, point, CGMouseButton::Left).ok_or_else(changed)?;
     Event::set_flags(Some(&e), CGEventFlags::empty());
     if kind != Kind::MouseMoved {
-        Event::set_integer_value_field(Some(&e), CGEventField::MouseEventClickState, 1);
+        Event::set_integer_value_field(Some(&e), CGEventField::MouseEventClickState, count);
     }
     Ok(e)
 }
@@ -349,7 +369,7 @@ fn gesture(
     salt: &RandomState,
     queue: Option<&cursor::Queue>,
     id: &str,
-    click: bool,
+    clicks: u8,
     cancel: &CancellationToken,
 ) -> Result<Value> {
     let mut fields = id.split(',');
@@ -385,7 +405,7 @@ fn gesture(
             start.x + (end.x - start.x) * u,
             start.y + (end.y - start.y) * u,
         );
-        let event = mouse_event(Kind::MouseMoved, p)?;
+        let event = mouse_event(Kind::MouseMoved, p, 0)?;
         ready(previous, last, cancel)?;
         Event::post(CGEventTapLocation::HIDEventTap, Some(&event));
         emit(p, "move");
@@ -396,16 +416,47 @@ fn gesture(
     std::thread::sleep(Duration::from_millis(140));
     verify()?;
     ready(end, end, cancel)?;
-    if click {
-        // Allocate both first and never suspend or check cancellation between them.
-        let up = mouse_event(Kind::LeftMouseUp, end)?;
-        let down = mouse_event(Kind::LeftMouseDown, end)?;
-        ready(end, end, cancel)?;
+    let started = Instant::now();
+    let mut sent = "mouse_move";
+    for count in 1..=clicks {
+        // A double-click consists of matched down/up pairs with states 1 and 2.
+        // Never suspend or check cancellation inside a pair.
+        if count == 2 {
+            std::thread::sleep(Duration::from_millis(55));
+        }
+        let prepare = || {
+            if count == 2 {
+                check(cancel)?;
+                verify()?;
+            }
+            let down = mouse_event(Kind::LeftMouseDown, end, count.into())?;
+            let up = mouse_event(Kind::LeftMouseUp, end, count.into())?;
+            ready(end, end, cancel)?;
+            // A slow accessibility lookup must not turn the pair into a late single click.
+            if count == 2 && started.elapsed().as_secs_f64() >= NSEvent::doubleClickInterval() {
+                return Err(changed());
+            }
+            Ok((down, up))
+        };
+        let (down, up) = match prepare() {
+            Ok(pair) => pair,
+            Err(err) if count == 1 => return Err(err),
+            Err(_) => {
+                return Ok(json!({"sent":sent,"verified":false,
+                "error":"Only the first click was sent. Check the screen before continuing."}));
+            }
+        };
         Event::post(CGEventTapLocation::HIDEventTap, Some(&down));
         Event::post(CGEventTapLocation::HIDEventTap, Some(&up));
-        emit(end, "click");
+        if count == 1 {
+            sent = "mouse_click";
+            emit(end, "click");
+        } else {
+            sent = "mouse_double_click";
+            emit(end, "double_click");
+        }
     }
-    Ok(json!({"sent":if click {"mouse_click"} else {"mouse_move"},"verified":false}))
+    Ok(json!({"sent":sent,"verified":false}))
 }
 
 pub(in crate::native) fn dispatch_mouse(
@@ -430,6 +481,7 @@ pub(in crate::native) fn dispatch_mouse(
             let p = CGPoint::new(scale(x, width, size.width), scale(y, height, size.height));
             Ok(Target::resolve(salt, p, &hit(p)?)?.report())
         }
-        Request::Perform(id, click) => gesture(salt, queue, &id, click, cancel),
+        Request::Perform(id, click) => gesture(salt, queue, &id, u8::from(click), cancel),
+        Request::DoubleClick(id) => gesture(salt, queue, &id, 2, cancel),
     })
 }

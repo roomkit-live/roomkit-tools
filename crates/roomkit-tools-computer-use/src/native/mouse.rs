@@ -14,6 +14,7 @@ pub(super) enum Request {
     Label(String),
     Pixel([u32; 4]),
     Perform(String, bool),
+    DoubleClick(String),
 }
 
 /// A local macOS physical mouse session. Construction neither observes nor moves the pointer.
@@ -83,6 +84,16 @@ impl NativeMouse {
         cancel: &CancellationToken,
     ) -> Result<Value> {
         self.request(Request::Perform(target_id.to_owned(), click), cancel)
+            .await
+    }
+
+    /// Move once and send a native left double-click at a resolved target.
+    /// The receipt distinguishes a completed pair from a stopped second click.
+    ///
+    /// # Errors
+    /// Rejects changed targets, local interference, or a stopped session.
+    pub async fn double_click(&self, target_id: &str, cancel: &CancellationToken) -> Result<Value> {
+        self.request(Request::DoubleClick(target_id.to_owned()), cancel)
             .await
     }
 

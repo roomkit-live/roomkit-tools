@@ -30,6 +30,10 @@ class NativeObservation(unittest.IsolatedAsyncioTestCase):
                 await mouse.label_target(label)
         with self.assertRaises(UnsupportedResourceError):
             await mouse.perform("not-issued", True)
+        with self.assertRaises(UnsupportedResourceError):
+            await mouse.double_click("not-issued")
+        with self.assertRaises(TypeError):
+            await mouse.perform("not-issued", 2)
         expected = InvalidInputError if sys.platform == "darwin" else UnsupportedResourceError
         with self.assertRaises(expected):
             await mouse.target(100, 30, 100, 75)
@@ -39,6 +43,8 @@ class NativeObservation(unittest.IsolatedAsyncioTestCase):
             await mouse.label_target("Details")
         with self.assertRaises(asyncio.CancelledError):
             await mouse.perform("not-issued", True)
+        with self.assertRaises(asyncio.CancelledError):
+            await mouse.double_click("not-issued")
         with self.assertRaises(asyncio.CancelledError):
             await mouse.dock_items()
 
@@ -128,7 +134,13 @@ class NativeChromeInput(unittest.IsolatedAsyncioTestCase):
             <a href="#guide"><span>Build Your First Agent</span></a>
             <a href="#hidden" style="position:absolute;top:5000px">Build Your First Agent</a>
             <button>Details</button><button>Details</button>
+            <p><button id="target">{title}</button></p>
             <script>
+              const target = document.getElementById('target');
+              const clicks = [];
+              target.onclick = e => clicks.push(e.detail);
+              target.ondblclick = e =>
+                document.title = 'Double ' + clicks.join(',') + '/' + e.detail;
               const field = document.querySelector('input');
               let submitted = 0;
               field.onbeforeinput = e => {{ if (e.data === 'x') e.preventDefault() }};
@@ -193,6 +205,17 @@ class NativeChromeInput(unittest.IsolatedAsyncioTestCase):
             await send("press_key", key="enter")
             await asyncio.sleep(0.5)
             self.assertEqual((await front())["title"], "Submitted 1")
+
+            # Only the unique button in this fixture may receive physical input.
+            button = await mouse.label_target(title)
+            self.assertEqual((await front())["window_id"], target["window_id"])
+            self.assertEqual(button["application"], "Google Chrome")
+            receipt = await mouse.double_click(button["target_id"])
+            self.assertEqual(receipt["sent"], "mouse_double_click")
+            async with asyncio.timeout(3):
+                while (current := await front()).get("title") != "Double 1,2/2":
+                    self.assertEqual(current.get("window_id"), target["window_id"])
+                    await asyncio.sleep(0.05)
         finally:
             driver.stop()
             if process.returncode is None:
