@@ -11,6 +11,7 @@ import unicodedata
 from pathlib import Path
 from uuid import uuid4
 
+from native_browser import CHROME, GOOGLE, SITES, chrome_window, page
 from native_cursor import NativeCursor
 from roomkit import Agent, ChannelCategory, InboundMessage, RoomKit, TextContent, WebSocketChannel
 from roomkit.core.exceptions import ToolFailedError, UnservedToolCallError
@@ -20,15 +21,7 @@ from roomkit_tools import (
     ComputerActTool,
     ComputerInspectWindow,
     ComputerInspectWindowTool,
-    NativeDriver,
     UnsupportedResourceError,
-)
-
-CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-GOOGLE = "https://www.google.com"
-SITES = {"https://www.roomkit.live", "https://roomkit.live"}
-ROW = re.compile(
-    r'^([ ]*)- \[(\d+)\] (AX\w+)(?: origin=(https?://[\w.:-]+))?(?: ("(?:[^"\\]|\\.)*"))?'
 )
 
 
@@ -41,38 +34,6 @@ def matches_request(text):
         )
         and not re.search(r"\b(pas|jamais|annule|arrete|stop)\b", normalized)
     )
-
-
-def page(tree):
-    """Only accept the top-level web area. Ignore nested frames and browser UI."""
-    root_depth = None
-    origin = None
-    links, text = [], []
-    nested = None
-    for line in tree.splitlines():
-        match = ROW.match(line)
-        if not match:
-            continue
-        indent, row, role, host, label = match.groups()
-        depth = len(indent)
-        if root_depth is None:
-            if role == "AXWebArea":
-                root_depth, origin = depth, host
-            continue
-        if depth <= root_depth:
-            break
-        if nested is not None and depth > nested:
-            continue
-        nested = None
-        if role == "AXWebArea":
-            nested = depth
-        elif label:
-            value = json.loads(label)
-            if role == "AXLink":
-                links.append((host, int(row), value))
-            elif role in {"AXHeading", "AXStaticText"}:
-                text.append(value)
-    return origin, links, text
 
 
 def result_link(links):
@@ -336,59 +297,17 @@ async def navigate(driver, window_id, command, args, narrator):
 
 async def execute(args):
     narrator = Narrator(args)
-    driver = NativeDriver()
     with tempfile.TemporaryDirectory(prefix="rk-voice-", ignore_cleanup_errors=True) as root:
         folder = Path(root)
         command = await listen(args, folder)
         if not matches_request(command):
             await narrator.say("Je n’ai pas reconnu la demande de recherche de RoomKit Live.")
             raise SystemExit(1)
-        title = f"RoomKit-Voice-{uuid4().hex}"
         url = "https://www.roomkit.live/" if args.direct else GOOGLE + "/search?q=roomkit+live"
         label = "Open RoomKit Live" if args.direct else "Search Google"
-        # An isolated start page gives the host a unique handle before any navigation.
-        html = f"<title>{title}</title><h1>RoomKit</h1><a href='{url}'>{label}</a>"
         print("Recognized RoomKit Live ·", label, flush=True)
-        proc = await asyncio.create_subprocess_exec(
-            CHROME,
-            "--user-data-dir=" + str(folder / "profile"),
-            "--no-first-run",
-            "--no-default-browser-check",
-            "--disable-extensions",
-            "--disable-sync",
-            "--disable-background-networking",
-            "--force-renderer-accessibility=complete",
-            "--window-size=1024,730",
-            "--new-window",
-            "data:text/html," + html,
-            stdout=asyncio.subprocess.DEVNULL,
-            stderr=asyncio.subprocess.DEVNULL,
-        )
-        try:
-            for _ in range(100):
-                listing = (await driver.list_windows({}))["data"]
-                matches = [
-                    w
-                    for w in listing["windows"]
-                    if w["title"] == title and w["application"] == "Google Chrome"
-                ]
-                if listing["truncated"] or len(matches) > 1:
-                    raise SystemExit("Ambiguous browser selection.")
-                if matches and proc.returncode is None:
-                    await asyncio.sleep(0.7)
-                    await navigate(driver, matches[0]["window_id"], command, args, narrator)
-                    return
-                await asyncio.sleep(0.1)
-            raise SystemExit("Check Chrome and macOS Screen Recording access for window titles.")
-        finally:
-            driver.stop()
-            if proc.returncode is None:
-                proc.terminate()
-                try:
-                    await asyncio.wait_for(proc.wait(), 5)
-                except TimeoutError:
-                    proc.kill()
-                    await proc.wait()
+        async with chrome_window(url, label) as (driver, window_id):
+            await navigate(driver, window_id, command, args, narrator)
 
 
 def main():

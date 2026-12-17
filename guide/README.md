@@ -31,6 +31,7 @@ distinguishes development builds from available previews.
 | [Web](web.md) | Fetching, origin policy, search providers, citations and budgets |
 | [Event sources](event-sources.md) | File changes, allowlisted desktop context and the devices that come and go on the local network, for a host session |
 | [Computer use](../crates/roomkit-tools-computer-use/README.md) | Native macOS window inspection and optional actions, Cua Driver for local and remote desktops |
+| [Realtime browser](realtime-browser.md) | Talk to a browser on macOS with RoomKit, OpenAI Realtime or Gemini Live and optional Jev checks |
 | [Desktop assistance](desktop.md) | Screen capture, camera photos, clipboard, paste, selection, window in front, volume, media keys, timers and opening applications beside a person |
 | [Local network](network.md) | The devices of the home network and the settings among them that deserve attention: multicast DNS, UPnP, announced names as data, optional device probes, devices that appear and leave |
 | [Images](images.md) | Supported formats, preview preparation and multimodal results |

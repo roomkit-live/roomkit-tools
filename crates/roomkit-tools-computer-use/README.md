@@ -214,6 +214,12 @@ on overflow. Use one consumer. No tool call exposes this feed to the model.
   URLs and screenshots. Only the host can signal verification after checking
   the application's response. The renderer can lag behind the actual input.
 
+### Talk to a realtime browser assistant
+
+[Run the conversational demo](../../guide/realtime-browser.md) with OpenAI Realtime
+or Gemini Live. The same session handles follow-up requests. Optional Jev checks
+assess each proposed action. Window image sharing is opt-in.
+
 ### Ask for RoomKit Live in French
 
 Use a Mac with Google Chrome in `/Applications`, Xcode command line tools,

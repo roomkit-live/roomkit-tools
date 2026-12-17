@@ -1,0 +1,219 @@
+"""Exercise a real RealtimeVoiceChannel with scripted provider events and a fake window."""
+
+import asyncio
+import json
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import AsyncMock, Mock, patch
+
+from roomkit import RoomKit
+from roomkit.classifiers import ClassifierError, MockClassifier
+from roomkit.voice.realtime import MockRealtimeProvider, MockRealtimeTransport
+
+EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
+with patch.object(sys, "path", [str(EXAMPLES), *sys.path]):
+    import live_browser
+    import roomkit_realtime_browser as demo
+
+SITE = """- [1] AXWebArea origin=https://www.roomkit.live "RoomKit"
+  - [2] AXStaticText "Voice and messaging with agents."
+  - [3] AXLink origin=https://www.roomkit.live "docs"
+  - [4] AXLink origin=https://www.roomkit.live "Pay now"
+  - [5] AXLink origin=https://roomkit.live.invalid "More"
+"""
+SAFE = {"addressed": 1.0, "aligned": 0.92, "risk": 0.02, "supported": 0.91}
+
+
+def inspection(text=SITE):
+    return {"text": text, "data": {"screenshot": {"base64": "pixels"}}}
+
+
+class Provider(MockRealtimeProvider):
+    def __init__(self):
+        super().__init__()
+        self.results = asyncio.Queue()
+
+    async def submit_tool_result(self, session, call_id, result):
+        await super().submit_tool_result(session, call_id, result)
+        self.results.put_nowait((call_id, result))
+
+
+class RealtimeTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.browser = demo.Browser(cursor=False)
+        self.driver = Mock(inspect_window=AsyncMock(return_value=inspection()), act=AsyncMock())
+        self.browser.driver = self.driver
+        self.browser.window = "local"
+        self.addAsyncCleanup(self.browser.close)
+        self.classifier = MockClassifier(SAFE)
+        self.chat = demo.Conversation(self.browser, live=True, classifier=self.classifier)
+        self.provider = Provider()
+        kit = await self.enterAsyncContext(RoomKit())
+        channel = demo.attach(kit, self.provider, MockRealtimeTransport(), self.chat, "alloy")
+        await kit.create_room(room_id="live")
+        await kit.attach_channel("live", "voice")
+        self.session = await channel.start_session("live", "local", connection=None)
+        self.addAsyncCleanup(channel.end_session, self.session)
+        self.count = 0
+
+    async def say(self, text):
+        await self.provider.simulate_speech_start(self.session)
+        await self.provider.simulate_transcription(self.session, text, "user")
+
+    async def ask(self, name, **args):
+        self.count += 1
+        key = str(self.count)
+        await self.provider.simulate_tool_call(self.session, key, name, args)
+        call_id, value = await asyncio.wait_for(self.provider.results.get(), 3)
+        self.assertEqual(call_id, key)
+        return json.loads(value)
+
+    async def test_conversation_uses_real_link_then_accepts_followup(self):
+        await self.say("Lis cette page.")
+        read = await self.ask("browser_read")
+        self.assertIn("Voice", read["excerpt"])
+        await self.say("Clique sur la documentation.")
+        await self.provider.simulate_transcription(self.session, "Stop", "assistant")
+        moved = inspection(SITE.replace("Voice and messaging with agents.", "Documentation"))
+        self.driver.inspect_window.side_effect = [inspection(), inspection(), moved, moved, moved]
+        result = await self.ask("browser_follow", version=read["version"], row=3)
+        self.assertEqual(result["origin"], "https://www.roomkit.live")
+        self.driver.act.assert_awaited_once_with(
+            {"window_id": "local", "action": {"type": "click_element", "row": 3, "name": "docs"}}
+        )
+        state, questions = self.classifier.calls[0]
+        self.assertEqual(state["target"]["name"], "docs")
+        self.assertEqual(state["user"], "Clique sur la documentation.")
+        self.assertEqual(set(questions), {"addressed", "aligned", "risk"})
+        await self.say("Est-ce qu'on parle de voix ?")
+        result = await self.ask("check_page", question="Voice?")
+        self.assertAlmostEqual(result["support"], 0.91)
+        self.assertFalse(self.chat.stopped.is_set())
+
+    async def test_only_links_returned_in_last_batch_can_be_clicked(self):
+        await self.say("Lis les autres liens.")
+        self.driver.inspect_window.return_value = inspection(
+            SITE
+            + "".join(
+                f'  - [{n}] AXLink origin=https://www.roomkit.live "Page {n}"\n'
+                for n in range(6, 28)
+            )
+        )
+        first = await self.ask("browser_read")
+        self.assertTrue(first["more_links"])
+        self.assertIn("error", await self.ask("browser_follow", version=first["version"], row=27))
+        second = await self.ask("browser_read", link_offset=18)
+        self.assertEqual(second["links"][-1]["row"], 27)
+        self.assertFalse(second["more_links"])
+        self.driver.act.assert_not_awaited()
+
+    async def test_preview_waits_for_final_and_keeps_chrome_closed(self):
+        self.chat.live = False
+        self.chat.classifier = None
+        await self.provider.simulate_speech_start(self.session)
+        await self.provider.simulate_transcription(self.session, "Ouvre", "user", False)
+        with patch.object(self.browser, "open") as launch:
+            pending = asyncio.create_task(self.ask("browser_open", host="roomkit.live"))
+            await asyncio.sleep(0.02)
+            self.assertFalse(pending.done())
+            await self.provider.simulate_transcription(self.session, "Ouvre RoomKit Live", "user")
+            self.assertFalse((await pending)["executed"])
+            launch.assert_not_awaited()
+
+    async def test_local_policy_runs_before_jev(self):
+        await self.say("Ouvre ce site.")
+        version = (await self.ask("browser_read"))["version"]
+        for host in ("evil.example", "roomkit.live:443", "roomkit.live/", "other@roomkit.live"):
+            self.assertIn("error", await self.ask("browser_open", host=host))
+        for row in (4, 5, 99):
+            self.assertIn("error", await self.ask("browser_follow", version=version, row=row))
+        self.assertEqual(self.classifier.calls, [])
+        self.driver.act.assert_not_awaited()
+
+    async def test_denial_uncertainty_and_outage_all_block(self):
+        await self.say("Cherche RoomKit.")
+        with patch.object(self.browser, "open") as launch:
+            for change in (
+                {"addressed": 0.2},
+                {"risk": 0.3},
+                {"aligned": 0.4},
+                {"risk": float("nan")},
+            ):
+                self.chat.classifier = MockClassifier(SAFE | change)
+                self.assertIn("error", await self.ask("browser_search", query="RoomKit"))
+            self.chat.classifier = MockClassifier(error=ClassifierError("secret details"))
+            error = await self.ask("browser_search", query="RoomKit")
+            self.assertNotIn("secret", error["error"])
+            launch.assert_not_awaited()
+
+    async def test_page_changes_while_jev_is_deciding(self):
+        await self.say("Ouvre les docs.")
+        version = (await self.ask("browser_read"))["version"]
+        self.driver.inspect_window.side_effect = [
+            inspection(),
+            inspection(SITE.replace("docs", "News")),
+        ]
+        result = await self.ask("browser_follow", version=version, row=3)
+        self.assertIn("error", result)
+        self.driver.act.assert_not_awaited()
+
+    async def test_new_speech_revokes_pending_approval(self):
+        await self.say("Cherche RoomKit.")
+        started = asyncio.Event()
+        release = asyncio.Event()
+
+        async def slow(state, questions):
+            started.set()
+            await release.wait()
+            return await self.classifier.classify(state, questions)
+
+        self.chat.classifier = Mock(classify=slow)
+        with patch.object(self.browser, "open") as launch:
+            pending = asyncio.create_task(self.ask("browser_search", query="RoomKit"))
+            await asyncio.wait_for(started.wait(), 1)
+            await self.say("Attends un peu.")
+            release.set()
+            self.assertIn("error", await pending)
+            launch.assert_not_awaited()
+
+    async def test_partial_stop_disables_input_and_cannot_be_undone(self):
+        await self.say("Ouvre RoomKit.")
+        await self.provider.simulate_transcription(self.session, "Arrête !", "user", False)
+        self.assertTrue(self.chat.stopped.is_set())
+        self.driver.stop.assert_called_once()
+        await self.say("Ouvre le site.")
+        self.assertIn("error", await self.ask("browser_open", host="roomkit.live"))
+        self.assertEqual(self.classifier.calls, [])
+
+    async def test_changed_frames_only_from_allowed_origin(self):
+        channel = AsyncMock()
+        await self.say("Regarde.")
+
+        async def send(last):
+            return await live_browser.send_frame(
+                self.browser, channel, self.session, self.chat.active, last
+            )
+
+        with patch.object(live_browser, "thumbnail", return_value=b"jpeg"):
+            first = await send(None)
+            self.assertIsNotNone(first)
+            self.assertEqual(await send(first), first)
+            other = inspection(SITE.replace("www.roomkit.live", "other.invalid"))
+            self.driver.inspect_window.side_effect = [inspection(), other, other]
+            self.assertIsNone(await send(None))
+            self.assertIsNone(await send(None))
+            channel.inject_image.assert_awaited_once()
+            self.assertTrue(channel.inject_image.await_args.kwargs["silent"])
+
+    async def test_untrusted_arguments_and_unapproved_redirects(self):
+        await self.say("Lis ce site.")
+        for args in ({"offset": True}, {"offset": -1}, {"window_id": "other"}):
+            self.assertIn("error", json.loads(await self.chat.handle("browser_read", args)))
+        self.driver.inspect_window.return_value = inspection(
+            SITE.replace("www.roomkit.live", "other.io")
+        )
+        denied = await self.ask("browser_read")
+        self.assertIn("error", denied)
+        self.assertNotIn("Voice", str(denied))
+        self.assertNotIn("check_page", {t["name"] for t in demo.Conversation(self.browser).tools})
