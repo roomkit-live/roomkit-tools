@@ -10,7 +10,7 @@ mod native;
 mod views;
 pub use display::{CursorStatus, NativeCursor, NativeScreen};
 pub use native::{NativeDriver, NativeMouse};
-pub use views::DesktopViews;
+pub use views::{ClickSequence, DesktopViews};
 
 const MAX_TEXT: usize = 100_000;
 const MAX_WINDOWS: usize = 256;

@@ -294,6 +294,7 @@ class Desktop:
         self.send_image = None
         self.views = None
         self.action_frame = None
+        self.sampled_frame = None
         self.local = LocalDesktop()
         self.listing = None
         self.offered = {}
@@ -524,6 +525,9 @@ class Desktop:
                     self.host.check_turn(turn)
                 else:
                     jpeg, width, height = self.screen.frame()
+                if self.views:
+                    # The stream may advance while this frame is being analysed.
+                    self.sampled_frame = self.screen.sequence
                 size = f"{width} x {height}"
                 await self.send_image(
                     jpeg,
@@ -694,7 +698,8 @@ class Desktop:
             self.action_frame = self.screen.sequence
         if kind != "mouse_move":
             self.release()
-            await asyncio.sleep(0.25)
+            if not self.views:
+                await asyncio.sleep(0.25)
         if "point" in proposal:
             receipt = {**receipt, "target": "label", "desktop_point": proposal["point"]}
         elif "screen_pixel" in proposal:

@@ -70,7 +70,7 @@ class Astra(OpenAIAIProvider):
                 model=model,
                 api="responses",
                 reasoning_effort=effort,
-                # Each new gesture needs to see the result of the previous one.
+                # One writer at a time. A click can carry locally verified follow-ups.
                 extra_body={"parallel_tool_calls": False},
             ),
             transport=transport,
@@ -86,7 +86,27 @@ class Astra(OpenAIAIProvider):
             if tool["name"] in MOUSE:
                 tool["parameters"]["properties"]["target"] = {
                     "type": "string",
-                    "description": "Current visual id, e.g. 42.1. Pass alone.",
+                    "description": "Current visual id, e.g. 42.1. Omit other selectors.",
+                }
+            if tool["name"] in {"computer_click_mouse", "computer_double_click_mouse"}:
+                tool["parameters"]["properties"]["then"] = {
+                    "type": "array",
+                    "description": (
+                        "For a known path, include the next 1-3 clicks in this app now. "
+                        "Each waits for an exact unique label on a fresh screen. "
+                        "Never guess an unknown filename. Omit for a single gesture."
+                    ),
+                    "minItems": 1,
+                    "maxItems": 3,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "label": {"type": "string"},
+                            "clicks": {"type": "integer", "enum": [1, 2]},
+                        },
+                        "required": ["label", "clicks"],
+                        "additionalProperties": False,
+                    },
                 }
 
     async def observe(self, jpeg, prompt, *, display=False, size=None):
@@ -162,8 +182,13 @@ async def attach_agent(kit, chat, planner):
             provider=planner,
             observations=ObservationPolicy(planner.views.observe, frozenset(WRITES)),
             system_prompt=SCREEN_PROMPT
-            + '\nSi la cible porte un identifiant [42.1], passe target="42.1" seul.'
-            " Utilise uniquement les identifiants de la dernière vue."
+            + '\nUtilise target="42.1" pour [42.1] dans la dernière vue.'
+            " Regroupe les clics connus dans le même appel avec then."
+            ' Pour Finder puis Documents puis RBC, passe dock_app="Finder",'
+            ' then=[{"label":"Documents","clicks":1},{"label":"RBC","clicks":2}].'
+            " Chaque geste attend sa cible sur le nouvel écran. Si le nom exact est"
+            " inconnu, observe le résultat avant de choisir la suite."
+            " Si la séquence s’arrête, reprends à la première étape manquante."
             + (
                 "\nLa transcription peut déformer un nom. Si la cible est claire,"
                 " utilise le libellé exact visible à l’écran."

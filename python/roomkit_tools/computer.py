@@ -136,6 +136,22 @@ class DesktopViews:
         return json.loads(self._native.resolve(key, jpeg, json.dumps(dock)))
 
 
+class ClickSequence:
+    """Bind short named continuations to fresh local frames in Rust."""
+
+    def __init__(self, steps: list[dict[str, Any]], sequence: int) -> None:
+        self._native = _native._ClickSequence(json.dumps(steps), sequence)
+
+    def remaining(self) -> int:
+        return self._native.remaining()
+
+    def candidate(self, views: DesktopViews, receipt: dict[str, Any]) -> str | None:
+        return self._native.candidate(views._native, json.dumps(receipt))
+
+    def accept(self, views: DesktopViews, key: str, application: str) -> int:
+        return self._native.accept(views._native, key, application)
+
+
 class NativeMouse:
     """Host-only control of the physical macOS pointer on the main display."""
 

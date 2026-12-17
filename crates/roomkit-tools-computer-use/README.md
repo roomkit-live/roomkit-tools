@@ -286,6 +286,16 @@ display and Dock. A Dock result carries a local target id. For a text hit,
 pass the returned four pixel arguments to `NativeMouse.target`. Only the
 mouse driver dispatches a gesture. Refresh after any stale reference.
 
+To follow a known path, construct `ClickSequence::new(steps, views.sequence())`
+before the first click. Supply one to three distinct follow-ups such as
+`[{"label":"Documents","clicks":1},{"label":"RBC","clicks":2}]`.
+Publish a new view after every gesture. While `remaining()` is positive,
+call `candidate` with the current view and the previous gesture receipt
+(including `sent` and `application`). On `None`, wait for another frame within
+the host's deadline. Resolve the returned id and call `accept` with the view,
+id and hit application. Send the returned click count through the driver.
+Stop on any error or user interruption. Never replay a previous coordinate.
+
 `NativeMouse` is a separate host capability in Rust and Python. It can
 move the pointer and send single or double left clicks on the main display.
 Window-bound `NativeDriver` actions never fall back to this path. Create

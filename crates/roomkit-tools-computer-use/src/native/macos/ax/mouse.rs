@@ -398,8 +398,16 @@ fn gesture(
     let start = pointer()?;
     let mut previous = start;
     let mut last = start;
-    for step in 1..=32 {
-        let t = f64::from(step) / 32.0;
+    // Keep nearby movements short, while long crossings stay visible.
+    let distance = (end.x - start.x).hypot(end.y - start.y);
+    let steps = match distance {
+        d if d < 2.0 => 1,
+        d if d < 160.0 => 8,
+        d if d < 500.0 => 13,
+        _ => 19,
+    };
+    for step in 1..=steps {
+        let t = f64::from(step) / f64::from(steps);
         let u = t * t * (3.0 - 2.0 * t);
         let p = CGPoint::new(
             start.x + (end.x - start.x) * u,
@@ -413,7 +421,8 @@ fn gesture(
         last = p;
         std::thread::sleep(Duration::from_millis(16));
     }
-    std::thread::sleep(Duration::from_millis(140));
+    // Recheck the hit after hover effects and before sending any button pair.
+    std::thread::sleep(Duration::from_millis(55));
     verify()?;
     ready(end, end, cancel)?;
     let started = Instant::now();

@@ -25,6 +25,7 @@
     "CancelTask",
     "CancelTaskTool",
     "ChecklistTool",
+    "ClickSequence",
     "ClipboardPaste",
     "ClipboardPasteTool",
     "ClipboardRead",
@@ -237,6 +238,7 @@
     "CodeOutlineTool"
   ],
   "roomkit_tools.computer": [
+    "ClickSequence",
     "ComputerActTool",
     "ComputerBackend",
     "ComputerInspectWindowTool",

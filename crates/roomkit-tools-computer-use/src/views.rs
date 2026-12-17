@@ -16,6 +16,8 @@ pub struct DesktopViews {
     pixels: Option<RgbImage>,
     targets: HashMap<String, Target>,
     published: bool,
+    // A duplicate is ambiguous even when it falls past the prompt's label budget.
+    labels: HashMap<String, Option<String>>,
 }
 impl fmt::Debug for DesktopViews {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -76,6 +78,7 @@ impl DesktopViews {
         self.sequence += 1;
         self.pixels = None;
         self.targets.clear();
+        self.labels.clear();
         self.published = false;
         self.sequence
     }
@@ -122,9 +125,6 @@ impl DesktopViews {
             self.targets.insert(key, Target::Dock(id.to_owned()));
         }
         for block in blocks {
-            if labels.len() >= 56 {
-                break;
-            }
             let Some(text) = block["text"].as_str() else {
                 continue;
             };
@@ -139,6 +139,18 @@ impl DesktopViews {
                 || w > size.0.saturating_sub(x)
                 || h > size.1.saturating_sub(y)
             {
+                continue;
+            }
+            let normalized = text.to_lowercase();
+            if let Some(key) = self.labels.get_mut(&normalized) {
+                *key = None;
+            } else if labels.len() < 56 {
+                self.labels.insert(
+                    normalized,
+                    Some(format!("{}.{}", sequence, labels.len() + 1)),
+                );
+            }
+            if labels.len() >= 56 {
                 continue;
             }
             let key = format!("{}.{}", sequence, labels.len() + 1);
@@ -171,6 +183,136 @@ impl DesktopViews {
     }
 }
 
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Step {
+    label: String,
+    clicks: u8,
+}
+
+/// A short list of named follow-ups to one click. No coordinates or native
+/// handles survive a step. The host supplies newly observed frames and hit tests.
+pub struct ClickSequence {
+    steps: std::collections::VecDeque<Step>,
+    previous: u64,
+    application: Option<String>,
+    expected: Option<&'static str>,
+}
+impl fmt::Debug for ClickSequence {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ClickSequence")
+            .field("remaining", &self.remaining())
+            .finish_non_exhaustive()
+    }
+}
+impl ClickSequence {
+    /// Validate the whole continuation before the host sends its initial click.
+    /// Each step has exactly a label and a click count of one or two.
+    /// # Errors
+    /// Rejects empty, malformed or oversized plans and repeated labels.
+    pub fn new(steps: Value, sequence: u64) -> Result<Self, ToolError> {
+        let invalid =
+            || ToolError::InvalidInput("Expected one to three distinct named clicks".into());
+        if !steps
+            .as_array()
+            .is_some_and(|items| (1..=3).contains(&items.len()))
+        {
+            return Err(invalid());
+        }
+        let mut steps: std::collections::VecDeque<Step> =
+            serde_json::from_value(steps).map_err(|_| invalid())?;
+        let mut seen = std::collections::HashSet::new();
+        for step in &mut steps {
+            step.label = step
+                .label
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .to_lowercase();
+            if !(1..=2).contains(&step.clicks)
+                || !(2..=72).contains(&step.label.chars().count())
+                || !seen.insert(&step.label)
+            {
+                return Err(invalid());
+            }
+        }
+        Ok(Self {
+            steps,
+            previous: sequence,
+            application: None,
+            expected: None,
+        })
+    }
+    /// How many follow-ups have not yet been authorized.
+    #[must_use]
+    pub fn remaining(&self) -> usize {
+        self.steps.len()
+    }
+
+    /// Ask each incoming view for the next exact label. None means keep watching.
+    /// # Errors
+    /// Stops on an ambiguous label, old view, partial gesture or application switch.
+    pub fn candidate(
+        &mut self,
+        views: &DesktopViews,
+        receipt: &Value,
+    ) -> Result<Option<String>, ToolError> {
+        let step = self.steps.front().ok_or_else(stale)?;
+        let app = receipt["application"]
+            .as_str()
+            .filter(|a| !a.is_empty())
+            .ok_or_else(stale)?;
+        let sent = receipt["sent"].as_str().ok_or_else(stale)?;
+        if views.sequence <= self.previous
+            || receipt.get("error").is_some()
+            || !matches!(sent, "mouse_click" | "mouse_double_click")
+            || self.expected.is_some_and(|expected| expected != sent)
+            || self
+                .application
+                .as_deref()
+                .is_some_and(|prior| prior != app)
+        {
+            return Err(stale());
+        }
+        self.application.get_or_insert_with(|| app.to_owned());
+        match views.labels.get(&step.label) {
+            Some(Some(key)) => Ok(Some(key.clone())),
+            Some(None) => Err(ToolError::UnsupportedResource(
+                "Ambiguous visible label".into(),
+            )),
+            None => Ok(None),
+        }
+    }
+
+    /// Consume one step only after revalidating the reference and its hit application.
+    /// Returns the number of clicks to send through the native driver.
+    /// # Errors
+    /// Rejects a stale reference, the wrong label or a different application.
+    pub fn accept(
+        &mut self,
+        views: &DesktopViews,
+        key: &str,
+        application: &str,
+    ) -> Result<u8, ToolError> {
+        let step = self.steps.front().ok_or_else(stale)?;
+        if self.application.as_deref() != Some(application)
+            || views.sequence <= self.previous
+            || views.labels.get(&step.label).and_then(Option::as_deref) != Some(key)
+        {
+            return Err(stale());
+        }
+        self.previous = views.sequence;
+        let clicks = step.clicks;
+        self.expected = Some(if clicks == 2 {
+            "mouse_double_click"
+        } else {
+            "mouse_click"
+        });
+        self.steps.pop_front();
+        Ok(clicks)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -184,6 +326,40 @@ mod tests {
             ExtendedColorType::Rgb8,
         )?;
         Ok(data)
+    }
+    #[test]
+    fn continuation_uses_only_new_unambiguous_same_app_hits()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let mut views = DesktopViews::new();
+        let jpeg = frame(255)?;
+        let mut plan = ClickSequence::new(
+            json!([{"label":"RBC","clicks":2},{"label":"2025.pdf","clicks":2}]),
+            views.sequence(),
+        )?;
+        let receipt = json!({"application":"Finder","sent":"mouse_click"});
+        let rbc = json!({"text":"RBC","rect":[1,2,3,4]});
+        assert!(plan.candidate(&views, &receipt).is_err());
+        for labels in [vec![], vec![rbc.clone(), rbc.clone()], vec![rbc]] {
+            let seq = views.clear();
+            views.prepare(seq, &jpeg, 32, 32)?;
+            views.publish(seq, &[], &labels)?;
+            let candidate = plan.candidate(&views, &receipt);
+            match labels.len() {
+                0 => assert!(candidate?.is_none()),
+                1 => {
+                    let key = candidate?.ok_or("missing key")?;
+                    assert!(plan.accept(&views, &key, "Other").is_err());
+                    assert_eq!(plan.accept(&views, &key, "Finder")?, 2);
+                    assert!(plan.candidate(&views, &receipt).is_err());
+                }
+                _ => assert!(candidate.is_err()),
+            }
+        }
+        views.clear();
+        assert!(plan.candidate(&views, &receipt).is_err());
+        assert_eq!(plan.remaining(), 1);
+        assert!(ClickSequence::new(json!([{"label":"RBC","clicks":1,"x":12}]), 0).is_err());
+        Ok(())
     }
     #[test]
     fn stale_regions_and_late_results_never_target_the_new_view()

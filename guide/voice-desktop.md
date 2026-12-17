@@ -94,9 +94,34 @@ The [demo adapter](../examples/live_views.py) connects RoomKit's
 can return `metadata["blocks"]` with text and top-left `[x, y, width, height]`
 rectangles in display-image pixels.
 
+### Following a known path
+
+Astra can give the Mac several named targets in one tool call. For example,
+“Ouvre Finder, va dans Documents puis ouvre le dossier RBC” can produce
+
+```python
+computer_click_mouse(
+    dock_app="Finder",
+    then=[{"label": "Documents", "clicks": 1}, {"label": "RBC", "clicks": 2}],
+)
+```
+
+The host waits for the complete call. It validates up to three follow-up
+clicks before starting. After each gesture it looks for the next exact,
+unique label in new frames from the local stream. It checks the pixels and
+the application under the pointer before clicking. Intermediate frames stay
+on the Mac. The next model request carries the gesture receipts and the
+latest available observation.
+
+A missing or ambiguous label, changed target, different application or new
+speech stops the sequence. If you say “ouvre le PDF de 2025” without an
+exact filename, Astra can inspect the folder before choosing the file.
+Look for `Local ·` as gestures happen and `Local sequence` for the total.
+A sent gesture still needs a visual check of its effect.
+
 ### What runs in Rust
 
-`NativeScreen`, `DesktopViews`, `NativeCursor` and `CursorStatus` live in
+`NativeScreen`, `DesktopViews`, `ClickSequence`, `NativeCursor` and `CursorStatus` live in
 `roomkit-tools-computer-use`. The Python package exposes them via PyO3.
 The separate `roomkit-providers-apple-vision` crate implements the Rust
 `VisionProvider` contract. Python's `AppleVisionOCR` calls that provider.
@@ -112,7 +137,8 @@ Each `TEN-VAD · speech start` triggers a screen capture. The silence
 threshold is 420 ms. At `TEN-VAD · speech end`,
 Cohere starts transcribing the audio locally.
 After transcription, a RoomKit `Agent` uses OpenAI Responses with one tool
-call at a time. Only the newest observation accompanies the next request.
+call at a time. One call can include a sequence of clicks. Only the newest
+observation accompanies the next request.
 The conversation keeps text and tool results. Screenshots stay out of its
 stored history. Spoken “Stop” ends the session locally.
 
@@ -333,8 +359,8 @@ system pointer. Other window actions leave the system pointer in place.
 Its label follows connection, listening, speech
 detection, thinking, tool activity, confirmation, refusal and actual audio
 playback. The agent's pointer moves to targets reported by the native
-driver, follows posted drag events and parks near the top right after
-the action. Actions without target coordinates only change the label.
+driver, follows posted drag events and stays at the last target between
+actions. Actions without target coordinates only change the label.
 The pointer can lag input and does not certify success.
 
 ## How an action reaches the Mac

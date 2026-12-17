@@ -41,7 +41,7 @@ from roomkit import RealtimeVoiceChannel, RoomKit
 from roomkit.classifiers import ClassifierError, YesNoQuestion
 from roomkit.tools import current_tool_call
 from roomkit.voice.base import VoiceSessionState
-from roomkit_tools import AccessRefusedError, ToolError, UnsupportedResourceError
+from roomkit_tools import AccessRefusedError, ClickSequence, ToolError, UnsupportedResourceError
 
 SAMPLE_RATE = 24_000
 GEMINI_MODEL = "gemini-live-1"
@@ -176,8 +176,10 @@ def validate(tools, name, args):
             or type(value) is not {"string": str, "integer": int, "array": list}[field["type"]]
         ):
             raise Refused("Invalid argument.")
-        if isinstance(value, list) and (
-            len(value) > 5 or any(not isinstance(m, str) or len(m) > 10 for m in value)
+        if (
+            key != "then"
+            and isinstance(value, list)
+            and (len(value) > 5 or any(not isinstance(m, str) or len(m) > 10 for m in value))
         ):
             raise Refused("Invalid keyboard modifiers.")
         if key == "text" and name == "computer_type_text":
@@ -593,11 +595,62 @@ class Conversation:
                 self.browser.allowed.update(new_site)
         return await self.browser.perform(turn, name, args)
 
+    async def follow_clicks(self, turn, plan, result):
+        """Keep the tool round open as local frames arrive. No intermediate model requests."""
+        desktop = self.desktop
+        index = desktop.views.index
+        receipt = result
+        steps = result["follow_ups"] = []
+        try:
+            while plan.remaining():
+                self.browser.check_turn(turn)
+                self.tool = "computer_screen"
+                if not result.get("screen", {}).get("display") or receipt.get("error"):
+                    raise Refused("No complete observation or gesture.")
+                loop = asyncio.get_running_loop()
+                deadline = loop.time() + 0.85
+                while (key := plan.candidate(index, receipt)) is None:
+                    # Keep the last usable image if the stream stops changing.
+                    async with asyncio.timeout_at(deadline):
+                        await desktop.screen.fresh_frame(desktop.sampled_frame)
+                    self.browser.check_turn(turn)
+                    result["screen"] = await desktop.share_screen(turn, "following")
+                    if not result["screen"].get("display") or loop.time() > deadline:
+                        raise Refused("Next label not observed.")
+                target = await desktop.views.resolve(key, desktop.screen, desktop.mouse)
+                self.browser.check_turn(turn)
+                count = plan.accept(index, key, target["application"])
+                name = "computer_click_mouse" if count == 1 else "computer_double_click_mouse"
+                self.tool = name
+                action = "mouse_click" if count == 1 else "mouse_double_click"
+                proposal = {**target, "action": {"type": action, "target": key}}
+                if self.classifier:
+                    await self.check_step(turn, name, proposal, None)
+                self.browser.check_turn(turn)
+                desktop.screen.check()
+                receipt = await desktop.execute(turn, proposal)
+                steps.append({"target": key, **receipt})
+                print(
+                    f"Local · {name} · target {key} · {receipt.get('sent', 'unverified')}",
+                    flush=True,
+                )
+                result["screen"] = await desktop.share_screen(turn, "after " + name)
+                if receipt.get("error") or receipt.get("sent") != action:
+                    raise Refused("Partial gesture. Check latest view.")
+        except (TimeoutError, ToolError, Refused, ClassifierError) as exc:
+            self.browser.check_turn(turn)
+            result["sequence_stopped"] = (
+                "Stopped after the reported gestures. Inspect the last view and resume "
+                "only the remaining steps."
+            )
+            print(f"Local · sequence stopped · {type(exc).__name__}", flush=True)
+
     async def handle(self, name, args):
         turn = self.browser.turn
         started = time.monotonic()
         label = name if name in {t["name"] for t in self.tools} else "unknown"
         reason = None
+        result = None
         try:
             call = current_tool_call()
             if call is not None:
@@ -621,6 +674,10 @@ class Conversation:
                     if self.full_screen and self.desktop.views and name in WRITES:
                         sequence = self.desktop.screen.sequence
                         self.desktop.action_frame = sequence if isinstance(sequence, int) else None
+                    plan = None
+                    if "then" in args:
+                        args = args.copy()
+                        plan = ClickSequence(args.pop("then"), self.desktop.views.sequence)
                     result = await self.execute(turn, name, args)
                     if (
                         self.full_screen
@@ -628,7 +685,11 @@ class Conversation:
                         and not result.get("selection_required")
                         and (result.get("sent") or not result.get("error") or "version" in result)
                     ):
+                        if plan is not None and result.get("sent"):
+                            print(f"Local · {name} · {result['sent']}", flush=True)
                         result["screen"] = await self.desktop.share_screen(turn, "after " + name)
+                        if plan is not None:
+                            await self.follow_clicks(turn, plan, result)
                 except LabelUnavailable as exc:
                     result = {
                         "error": str(exc),
@@ -655,7 +716,14 @@ class Conversation:
         except TimeoutError:
             result = {"error": "No final transcript in time. Wait for a fresh user request."}
         except Refused as exc:
-            result = {"error": str(exc)}
+            if result and result.get("sent") and turn != self.browser.turn:
+                # Steering cancels pending steps, but delivered gestures still happened.
+                result.pop("screen", None)
+                result.update(error=str(exc), interrupted=True)
+                if "follow_ups" in result:
+                    result["sequence_stopped"] = "Interrupted. Follow the latest instruction."
+            else:
+                result = {"error": str(exc)}
         except ClassifierError as exc:
             cause = exc.__cause__
             # Do not print provider response bodies or API keys.
@@ -778,6 +846,11 @@ class Conversation:
             status = "partial" if result.get("error") else "sent"
             if name in MOUSE:
                 signals.append(result["sent"])
+        if "follow_ups" in result:
+            label = "Local sequence"
+            status = "stopped" if "sequence_stopped" in result else "sent"
+            count = sum(bool(step.get("sent")) for step in [result, *result["follow_ups"]])
+            signals = [f"gestures sent {count}"]
         if signals:
             detail = " · ".join(filter(None, [detail, *signals]))
         elapsed = (time.monotonic() - started) * 1000

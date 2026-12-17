@@ -139,6 +139,12 @@
     "definition": ["staticmethod"],
     "manage_checklist": ["async def", "action", "*", "title=None", "labels=None"]
   },
+  "roomkit_tools.ClickSequence": {
+    "__init__": ["def", "steps", "sequence"],
+    "accept": ["def", "views", "key", "application"],
+    "candidate": ["def", "views", "receipt"],
+    "remaining": ["def"]
+  },
   "roomkit_tools.ClipboardPaste": {
     "__init__": ["def", "tool"],
     "definition": ["property"],

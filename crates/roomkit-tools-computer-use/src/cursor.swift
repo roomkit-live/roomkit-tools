@@ -21,8 +21,6 @@ final class Companion: NSView {
     private static let badgeFont = roundedFont(size: 11.5, weight: .semibold)
     private static let ink = NSColor(srgbRed: 0.09, green: 0.11, blue: 0.18, alpha: 1)
     private var status: (String, NSColor)?
-    private var parkTimer: Timer?
-    private var parkPoint: CGPoint?
     private var tip = CGPoint(x: 36, y: 44)
     private var trail: [CGPoint] = []
     private var label = "Ready"
@@ -67,16 +65,6 @@ final class Companion: NSView {
         }
         status = modes[state] ?? modes["idle"]
         needsDisplay = true
-    }
-
-    func returnAfterAction(to home: CGPoint) {
-        parkTimer?.invalidate()
-        parkPoint = home
-        parkTimer = Timer.scheduledTimer(withTimeInterval: 1.8, repeats: false) { [weak self] _ in
-            guard let self, revealed.isEmpty else { return }
-            parkPoint = nil
-            fly(to: home, caption: "")
-        }
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -148,10 +136,6 @@ final class Companion: NSView {
     func show(_ text: String, final: Bool) {
         dismissTimer?.invalidate()
         revealTimer?.invalidate()
-        // Keep the text still while it is being read, even after a click.
-        if text.isEmpty, let home = parkPoint, parkTimer?.isValid != true {
-            returnAfterAction(to: home)
-        }
         if complete || !text.hasPrefix(revealed) { revealed = "" }
         complete = final
         caption = text
@@ -311,7 +295,6 @@ final class Companion: NSView {
         }
         if event.action == "mouse" {
             timer?.invalidate()
-            parkTimer?.invalidate()
             move(to: at)
             if event.phase == "click" { flash("Clic", color: .systemTeal) }
             if event.phase == "double_click" { flash("Double-clic", color: .systemTeal) }
@@ -373,11 +356,6 @@ func present(_ event: Cue) {
             let desktop = NSRect(x: frame.minX, y: screen.frame.maxY - frame.maxY,
                                  width: frame.width, height: frame.height)
             companion.consume(event, screenFrame: desktop)
-            if event.point != nil {
-                let home = CGPoint(x: display.visibleFrame.maxX - frame.minX - 195,
-                                   y: display.visibleFrame.maxY - frame.minY - 23)
-                companion.returnAfterAction(to: home)
-            }
         }
         panel.orderFrontRegardless()
         return

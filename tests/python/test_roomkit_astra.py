@@ -135,6 +135,147 @@ class AstraTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("cache_read_input_tokens=1000", line)
         self.assertIn("output_tokens=8", line)
 
+    def finder_frames(self, labels):
+        import io
+
+        from PIL import Image
+        from roomkit.video import VisionResult
+
+        jpeg = io.BytesIO()
+        Image.new("RGB", (100, 80), "white").save(jpeg, "JPEG")
+        screen = self.chat.desktop.screen
+        screen.frame.side_effect = None
+        screen.frame.return_value = (jpeg.getvalue(), 100, 80)
+        screen.sequence = 0
+
+        async def fresh(after):
+            self.assertEqual(screen.sequence, after)
+            screen.sequence += 1
+            return screen.frame()
+
+        screen.fresh_frame = AsyncMock(side_effect=fresh)
+        self.mouse.dock_items.return_value["items"][0].update(
+            application="Finder", target_id="finder"
+        )
+        self.mouse.target = AsyncMock(return_value={"application": "Finder", "target_id": "row"})
+        self.mouse.double_click = AsyncMock(return_value={"sent": "mouse_double_click"})
+        self.planner.views.pipeline.process_vision = AsyncMock(
+            side_effect=[
+                VisionResult(
+                    description="",
+                    metadata={
+                        "blocks": [{"text": label, "rect": [4, 5, 20, 14]} for label in group]
+                    },
+                )
+                for group in labels
+            ]
+        )
+        return screen
+
+    async def test_named_clicks_follow_incoming_frames_without_another_model_request(self):
+        screen = self.finder_frames([[], ["Loading"], ["Documents"], ["RBC"], ["2025.pdf"]])
+        self.answers = [
+            {
+                "dock_app": "Finder",
+                "then": [{"label": "Documents", "clicks": 1}, {"label": "RBC", "clicks": 2}],
+            },
+            "RBC ouvert.",
+        ]
+        await self.command("Ouvre Finder puis Documents puis RBC.")
+        self.assertEqual(
+            self.mouse.perform.await_args_list, [call("finder", True), call("row", True)]
+        )
+        self.mouse.double_click.assert_awaited_once_with("row")
+        self.assertEqual(screen.fresh_frame.await_count, 4)
+        self.assertEqual(len(self.requests), 2)
+        final = json.dumps(self.requests[-1][1]["input"])
+        self.assertEqual(final.count('"input_image"'), 1)
+        self.assertIn("2025.pdf", final)
+        self.assertIn("mouse_double_click", final)
+        self.assertNotIn("Loading", final)
+
+    async def test_continuation_timeout_keeps_last_frame_without_clicking_again(self):
+        screen = self.finder_frames([[], ["Images"]])
+        fresh = screen.fresh_frame.side_effect
+
+        async def stream(after):
+            if after == 1:
+                raise TimeoutError
+            return await fresh(after)
+
+        screen.fresh_frame.side_effect = stream
+        self.answers = [
+            {"dock_app": "Finder", "then": [{"label": "Documents", "clicks": 1}]},
+            "Dossier introuvable.",
+        ]
+        await self.command("Ouvre Finder et Documents.")
+        self.mouse.perform.assert_awaited_once_with("finder", True)
+        final = json.dumps(self.requests[-1][1]["input"])
+        self.assertIn("sequence_stopped", final)
+        self.assertIn("Images", final)
+
+    async def test_partial_double_click_stops_before_next_visible_label(self):
+        self.finder_frames([[], ["RBC"], ["2025.pdf"]])
+        self.mouse.double_click.return_value = {"sent": "mouse_click", "error": "Partial."}
+        self.answers = [
+            {
+                "dock_app": "Finder",
+                "then": [{"label": "RBC", "clicks": 2}, {"label": "2025.pdf", "clicks": 2}],
+            },
+            "Clic incomplet.",
+        ]
+        await self.command("Ouvre RBC puis 2025.pdf.")
+        self.mouse.double_click.assert_awaited_once_with("row")
+        final = json.dumps(self.requests[-1][1]["input"])
+        self.assertIn("sequence_stopped", final)
+        self.assertIn("Partial.", final)
+
+    async def test_named_click_stops_at_wrong_application(self):
+        self.finder_frames([[], ["Documents"]])
+        self.mouse.target.return_value.update(application="Other")
+        self.answers = [
+            {"dock_app": "Finder", "then": [{"label": "Documents", "clicks": 1}]},
+            "Autre app.",
+        ]
+        await self.command("Ouvre Finder et Documents.")
+        self.mouse.perform.assert_awaited_once_with("finder", True)
+        self.assertIn("sequence_stopped", json.dumps(self.requests[-1][1]["input"]))
+
+    async def test_invalid_continuation_sends_no_initial_click(self):
+        self.answers = [
+            {"dock_app": "Chrome", "then": [{"label": "Documents", "x": 12, "clicks": 1}]},
+            "Erreur.",
+        ]
+        await self.command("Ouvre Chrome.")
+        self.mouse.perform.assert_not_awaited()
+
+    async def test_speech_between_clicks_cancels_the_continuation(self):
+        self.finder_frames([[], ["Documents"], ["Images"]])
+        resolving, release = asyncio.Event(), asyncio.Event()
+
+        async def hit(*args):
+            resolving.set()
+            await release.wait()
+            return {"application": "Finder", "target_id": "old"}
+
+        self.mouse.target.side_effect = hit
+        self.answers = [
+            {"dock_app": "Finder", "then": [{"label": "Documents", "clicks": 1}]},
+            "Je m’arrête.",
+        ]
+        first = asyncio.create_task(self.command("Ouvre Finder et Documents."))
+        try:
+            await asyncio.wait_for(resolving.wait(), 3)
+            await self.command("Ne clique plus.")
+        finally:
+            release.set()
+        await first
+        self.mouse.perform.assert_awaited_once_with("finder", True)
+        resumed = json.dumps(self.requests[-1][1]["input"])
+        self.assertIn("Ne clique plus.", resumed)
+        self.assertIn("mouse_click", resumed)
+        self.assertIn("interrupted", resumed)
+
     async def test_late_action_frame_cannot_replace_new_speech(self):
         desktop = self.chat.desktop
         desktop.action_frame = 7

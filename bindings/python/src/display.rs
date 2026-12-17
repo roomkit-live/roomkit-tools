@@ -1,7 +1,7 @@
 //! Python access to Rust screen, overlay and desktop reference sessions.
 use crate::{InvalidInputError, runtime::future_into_py, tool_error};
 use pyo3::prelude::*;
-use roomkit_tools_computer_use::{DesktopViews, NativeCursor, NativeScreen};
+use roomkit_tools_computer_use::{ClickSequence, DesktopViews, NativeCursor, NativeScreen};
 use std::sync::Arc;
 fn invalid(e: &serde_json::Error) -> PyErr {
     InvalidInputError::new_err(e.to_string())
@@ -142,5 +142,32 @@ impl Views {
             .detach(|| self.state().resolve(key, jpeg, &dock))
             .map_err(|e| tool_error(&e))?;
         serde_json::to_string(&target).map_err(|e| invalid(&e))
+    }
+}
+
+#[pyclass(name = "_ClickSequence", module = "roomkit_tools._native")]
+pub(super) struct Sequence(ClickSequence);
+#[pymethods]
+impl Sequence {
+    #[new]
+    fn new(steps: &str, sequence: u64) -> PyResult<Self> {
+        let parsed = serde_json::from_str(steps).map_err(|e| invalid(&e))?;
+        ClickSequence::new(parsed, sequence)
+            .map(Self)
+            .map_err(|e| tool_error(&e))
+    }
+    fn remaining(&self) -> usize {
+        self.0.remaining()
+    }
+    fn candidate(&mut self, views: &Views, receipt: &str) -> PyResult<Option<String>> {
+        let receipt = serde_json::from_str(receipt).map_err(|e| invalid(&e))?;
+        self.0
+            .candidate(&views.state(), &receipt)
+            .map_err(|e| tool_error(&e))
+    }
+    fn accept(&mut self, views: &Views, key: &str, application: &str) -> PyResult<u8> {
+        self.0
+            .accept(&views.state(), key, application)
+            .map_err(|e| tool_error(&e))
     }
 }

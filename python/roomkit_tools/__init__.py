@@ -25,6 +25,7 @@ from .checklist import ChecklistTool
 from .clock import ConvertTimeTool, CurrentTimeTool, DateInfoTool
 from .code import CodeOutlineTool
 from .computer import (
+    ClickSequence,
     ComputerActTool,
     ComputerBackend,
     ComputerInspectWindowTool,
@@ -249,6 +250,7 @@ __all__ = [
     "MemoryBackend",
     "MemoryTool",
     "LocalNetwork",
+    "ClickSequence",
     "CursorStatus",
     "DesktopViews",
     "NativeCursor",
