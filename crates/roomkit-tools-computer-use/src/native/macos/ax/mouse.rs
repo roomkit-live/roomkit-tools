@@ -216,22 +216,39 @@ fn contains_hit(control: &Element, hit: &Element) -> Result<bool> {
 
 fn labeled(salt: &RandomState, label: &str, cancel: &CancellationToken) -> Result<Value> {
     let windows = visible(None, cancel)?;
-    let app = application(windows.first().ok_or_else(changed)?.target.pid)?;
+    let front = windows.first().ok_or_else(changed)?;
+    let app = application(front.target.pid)?;
     if !app.property("AXFrontmost")? {
         return Err(changed());
     }
     let window = app.child("AXFocusedWindow")?;
     let name = normalized(label);
     let mut matches = Vec::new();
-    let (_, truncated) = tree::visit(window.clone(), cancel, |_, node, first| {
-        if first.is_some_and(|v| normalized(v) == name) {
-            matches.push(node.clone());
+    let chromium = super::request_page(&app, front);
+    for attempt in 0..=1 {
+        if attempt != 0 {
+            // Retry observation only, never the gesture, on a cold renderer.
+            std::thread::sleep(Duration::from_millis(100));
+            check(cancel)?;
+            if !app.property("AXFrontmost")?
+                || app.child("AXFocusedWindow")?.object != window.object
+            {
+                return Err(changed());
+            }
         }
-    })?;
-    if truncated {
-        return Err(ToolError::UnsupportedResource(
-            "Incomplete control list. Inspect the screen.".into(),
-        ));
+        let (_, truncated) = tree::visit(window.clone(), cancel, |_, node, first| {
+            if first.is_some_and(|v| normalized(v) == name) {
+                matches.push(node.clone());
+            }
+        })?;
+        if truncated {
+            return Err(ToolError::UnsupportedResource(
+                "Incomplete control list. Inspect the screen.".into(),
+            ));
+        }
+        if !chromium || !matches.is_empty() {
+            break;
+        }
     }
     let mut found = None;
     for node in matches {

@@ -168,6 +168,17 @@ class NativeChromeInput(unittest.IsolatedAsyncioTestCase):
             driver.enable_control(target["window_id"])
             await asyncio.sleep(0.6)
 
+            # Resolve before any inspect_window call can warm up Chromium.
+            mouse = NativeMouse()
+            self.addCleanup(mouse.stop)
+            link = await mouse.label_target("build  your first Agent")
+            self.assertEqual(link["application"], "Google Chrome")
+            self.assertEqual(len(link["point"]), 2)
+            with self.assertRaisesRegex(UnsupportedResourceError, "Multiple visible controls"):
+                await mouse.label_target("Details")
+            with self.assertRaisesRegex(UnsupportedResourceError, "No visible control"):
+                await mouse.label_target("No such link")
+
             async def send(kind, **args):
                 self.assertEqual((await front())["window_id"], target["window_id"])
                 await driver.inspect_window(target)
@@ -182,16 +193,6 @@ class NativeChromeInput(unittest.IsolatedAsyncioTestCase):
             await send("press_key", key="enter")
             await asyncio.sleep(0.5)
             self.assertEqual((await front())["title"], "Submitted 1")
-            # Resolve the visible link without moving the system pointer.
-            mouse = NativeMouse()
-            self.addCleanup(mouse.stop)
-            link = await mouse.label_target("build  your first Agent")
-            self.assertEqual(link["application"], "Google Chrome")
-            self.assertEqual(len(link["point"]), 2)
-            with self.assertRaisesRegex(UnsupportedResourceError, "Multiple visible controls"):
-                await mouse.label_target("Details")
-            with self.assertRaisesRegex(UnsupportedResourceError, "No visible control"):
-                await mouse.label_target("No such link")
         finally:
             driver.stop()
             if process.returncode is None:
