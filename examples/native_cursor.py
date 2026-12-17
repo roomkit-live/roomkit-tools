@@ -1,8 +1,9 @@
-"""Reusable host-side display of a NativeDriver's cursor telemetry on macOS."""
+"""Connect demo telemetry and RoomKit session events to the native panel."""
 
 import asyncio
-import json
-from pathlib import Path
+
+from roomkit_tools import CursorStatus, ToolError
+from roomkit_tools import NativeCursor as Panel
 
 
 class NativeCursor:
@@ -17,8 +18,14 @@ class NativeCursor:
         self.caption = None
         self.events = {}
         self.changed = asyncio.Event()
-        self._process = None
+        self._panel = Panel()
         self._task = None
+
+    def update(self, status: CursorStatus, text: str | None = None, *, final: bool = True):
+        """Show an agent event and optional caption without changing pointer focus."""
+        self.state = status.value
+        if text is not None:
+            self.caption = (text, final) if text else None
 
     def follow(self, driver):
         driver.cursor_events()
@@ -30,40 +37,19 @@ class NativeCursor:
     def check(self):
         if self._task and self._task.done():
             self._task.result()
-        if self._process and self._process.returncode is not None:
-            raise RuntimeError("The cursor panel closed. Stopping voice control.")
+        if self.visible:
+            try:
+                self._panel.check()
+            except ToolError as exc:
+                raise RuntimeError("The cursor panel closed. Stopping voice control.") from exc
 
     async def __aenter__(self):
         if self.driver is not None:
             self.follow(self.driver)
         if self.visible:
-            self._process = await asyncio.create_subprocess_exec(
-                "xcrun",
-                "swift",
-                str(Path(__file__).with_suffix(".swift")),
-                stdin=asyncio.subprocess.PIPE,
-                stdout=asyncio.subprocess.PIPE,
-                # The parent owns Ctrl+C and closes the panel via EOF after teardown.
-                start_new_session=True,
-            )
-            try:
-                async with asyncio.timeout(15):
-                    if await self._process.stdout.readline() != b"ready\n":
-                        raise RuntimeError("The cursor panel did not start.")
-            except BaseException:
-                await self._close()
-                raise
+            await self._panel.start()
         self._task = asyncio.create_task(self._pump())
         return self
-
-    async def _close(self):
-        if self._process is not None:
-            self._process.stdin.close()
-            try:
-                await asyncio.wait_for(self._process.wait(), 2)
-            except TimeoutError:
-                self._process.kill()
-                await self._process.wait()
 
     async def __aexit__(self, exc_type, exc, traceback):
         try:
@@ -73,38 +59,33 @@ class NativeCursor:
                 if not self._task.cancelled():
                     try:
                         self._task.result()
-                    except (BrokenPipeError, ConnectionResetError):
+                    except (BrokenPipeError, ConnectionResetError, ToolError):
                         if exc is None and self.state != "stopped":
                             raise
         finally:
-            await self._close()
+            if self.visible:
+                await self._panel.close()
 
     async def _draw(self, event):
         if self.visible:
-            self._process.stdin.write(json.dumps(event).encode() + b"\n")
-            await self._process.stdin.drain()
+            await self._panel.draw(event)
+
+    async def _status(self, status, text, complete):
+        if self.visible:
+            await self._panel.update(status, text, complete)
 
     async def _pump(self):
         previous = None
         caption = None
         while True:
-            if previous != self.state:
+            if previous != self.state or self.caption != caption:
                 previous = self.state
-                await self._draw(
-                    {"phase": "status", "action": previous, "window": 0, "frame": [0, 0, 0, 0]}
+                text, complete = (
+                    (self.caption or ("", True)) if self.caption != caption else (None, True)
                 )
-            if self.caption != caption:
                 caption = self.caption
-                text, final = caption or ("", True)
-                await self._draw(
-                    {
-                        "phase": "caption",
-                        "action": "final" if final else "partial",
-                        "text": text,
-                        "window": 0,
-                        "frame": [0, 0, 0, 0],
-                    }
-                )
+                if previous is not None:
+                    await self._status(CursorStatus(previous), text, complete)
             for driver in tuple(self.sources):
                 for event in driver.cursor_events():
                     self.last = event

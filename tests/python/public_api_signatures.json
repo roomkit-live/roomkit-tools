@@ -269,6 +269,29 @@
     "definition": ["classmethod"],
     "get_current_time": ["async def", "timezone=None", "*", "compare=None"]
   },
+  "roomkit_tools.CursorStatus": {
+    "Blocked": ["member", "'blocked'"],
+    "Checking": ["member", "'checking'"],
+    "Clicking": ["member", "'clicking'"],
+    "Completed": ["member", "'completed'"],
+    "Confirm": ["member", "'confirm'"],
+    "Connecting": ["member", "'connecting'"],
+    "DoubleClicking": ["member", "'double_clicking'"],
+    "Dragging": ["member", "'dragging'"],
+    "Executing": ["member", "'acting'"],
+    "Hearing": ["member", "'hearing'"],
+    "Interrupted": ["member", "'interrupted'"],
+    "Listening": ["member", "'idle'"],
+    "Moving": ["member", "'moving'"],
+    "Observing": ["member", "'looking'"],
+    "Opening": ["member", "'opening'"],
+    "Scrolling": ["member", "'scrolling'"],
+    "Speaking": ["member", "'speaking'"],
+    "Stopped": ["member", "'stopped'"],
+    "Thinking": ["member", "'thinking'"],
+    "Transcribing": ["member", "'transcribing'"],
+    "Typing": ["member", "'typing'"]
+  },
   "roomkit_tools.DateInfoTool": {
     "__init__": ["def", "*", "backend"],
     "call": ["async def", "arguments"],
@@ -312,6 +335,14 @@
     "__init__": ["def", "applications", "*", "domains=None", "keyboard_activity=None"],
     "close": ["def"],
     "with_browser_keyboard_activity": ["classmethod", "applications", "*", "domains", "keyboard_activity=None"]
+  },
+  "roomkit_tools.DesktopViews": {
+    "__init__": ["def"],
+    "clear": ["def"],
+    "prepare": ["def", "sequence", "jpeg", "width", "height"],
+    "publish": ["def", "sequence", "dock", "blocks"],
+    "resolve": ["def", "key", "jpeg", "dock"],
+    "sequence": ["def"]
   },
   "roomkit_tools.Diff": {
     "__init__": ["def", "tool"],
@@ -609,6 +640,14 @@
   "roomkit_tools.MutationPreview": {
     "__init__": ["def", "expected_revision", "text", "clipped"]
   },
+  "roomkit_tools.NativeCursor": {
+    "__init__": ["def"],
+    "check": ["def"],
+    "close": ["async def"],
+    "draw": ["async def", "event"],
+    "start": ["async def"],
+    "update": ["async def", "status", "text", "complete"]
+  },
   "roomkit_tools.NativeDriver": {
     "__bases__": ["bases", "roomkit_tools.ComputerBackend"],
     "__init__": ["def"],
@@ -629,6 +668,15 @@
     "perform": ["async def", "target_id", "click"],
     "stop": ["def"],
     "target": ["async def", "x", "y", "width", "height"]
+  },
+  "roomkit_tools.NativeScreen": {
+    "__init__": ["def"],
+    "check": ["def"],
+    "close": ["async def"],
+    "frame": ["def"],
+    "fresh_frame": ["async def", "after"],
+    "sequence": ["def"],
+    "start": ["async def"]
   },
   "roomkit_tools.NetworkBackend": {
     "check": ["async def", "arguments"],

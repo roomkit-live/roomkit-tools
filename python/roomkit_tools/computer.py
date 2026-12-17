@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from abc import ABC, abstractmethod
+from enum import StrEnum
 from typing import Any, ClassVar
 
 from . import _native
@@ -38,6 +39,101 @@ async def _call(
         return json.loads(body)
     finally:
         token.cancel()
+
+
+class CursorStatus(StrEnum):
+    """Host lifecycle events understood by the macOS overlay."""
+
+    Listening = "idle"
+    Transcribing = "transcribing"
+    Thinking = "thinking"
+    Observing = "looking"
+    Executing = "acting"
+    Moving = "moving"
+    Clicking = "clicking"
+    Completed = "completed"
+    Interrupted = "interrupted"
+    Connecting = "connecting"
+    Hearing = "hearing"
+    Speaking = "speaking"
+    Checking = "checking"
+    Opening = "opening"
+    Typing = "typing"
+    DoubleClicking = "double_clicking"
+    Scrolling = "scrolling"
+    Dragging = "dragging"
+    Confirm = "confirm"
+    Blocked = "blocked"
+    Stopped = "stopped"
+
+
+class NativeCursor:
+    """Show Rust driver events and captions on the macOS overlay."""
+
+    def __init__(self) -> None:
+        self._native = _native._NativeCursor()
+
+    async def start(self) -> None:
+        await self._native.start()
+
+    def check(self) -> None:
+        self._native.check()
+
+    async def draw(self, event: dict[str, Any]) -> None:
+        await self._native.draw(json.dumps(event, allow_nan=False))
+
+    async def update(self, status: CursorStatus, text: str | None, complete: bool) -> None:
+        await self._native.update(status.value, text, complete)
+
+    async def close(self) -> None:
+        await self._native.close()
+
+
+class NativeScreen:
+    """Keep the latest main-display frame in the Rust capture session."""
+
+    def __init__(self) -> None:
+        self._native = _native._NativeScreen()
+
+    async def start(self) -> None:
+        await self._native.start()
+
+    def check(self) -> None:
+        self._native.check()
+
+    def sequence(self) -> int:
+        return self._native.sequence()
+
+    def frame(self) -> tuple[bytes, int, int]:
+        return self._native.frame()
+
+    async def fresh_frame(self, after: int) -> tuple[bytes, int, int]:
+        return await self._native.fresh_frame(after)
+
+    async def close(self) -> None:
+        await self._native.close()
+
+
+class DesktopViews:
+    """Bind OCR and Dock observations to one Rust-owned image at a time."""
+
+    def __init__(self) -> None:
+        self._native = _native._DesktopViews()
+
+    def sequence(self) -> int:
+        return self._native.sequence()
+
+    def clear(self) -> int:
+        return self._native.clear()
+
+    def prepare(self, sequence: int, jpeg: bytes, width: int, height: int) -> bytes:
+        return self._native.prepare(sequence, jpeg, width, height)
+
+    def publish(self, sequence: int, dock: list[dict], blocks: list[dict]) -> str:
+        return self._native.publish(sequence, json.dumps(dock), json.dumps(blocks))
+
+    def resolve(self, key: str, jpeg: bytes, dock: list[dict]) -> dict[str, Any]:
+        return json.loads(self._native.resolve(key, jpeg, json.dumps(dock)))
 
 
 class NativeMouse:

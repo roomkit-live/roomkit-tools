@@ -3,10 +3,14 @@
 
 #[forbid(unsafe_code)]
 mod capture;
+mod display;
 #[forbid(unsafe_code)]
 mod grid;
 mod native;
+mod views;
+pub use display::{CursorStatus, NativeCursor, NativeScreen};
 pub use native::{NativeDriver, NativeMouse};
+pub use views::DesktopViews;
 
 const MAX_TEXT: usize = 100_000;
 const MAX_WINDOWS: usize = 256;

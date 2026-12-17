@@ -103,7 +103,10 @@ class AstraTests(unittest.IsolatedAsyncioTestCase):
                 "name": item.pop("tool", "computer_click_mouse"),
                 "arguments": json.dumps(item),
             }
-        return httpx2.Response(200, json={"status": "completed", "output": [item]})
+        response = {"status": "completed", "output": [item]}
+        if hasattr(self, "usage"):
+            response["usage"] = self.usage
+        return httpx2.Response(200, json=response)
 
     def speech(self, event):
         self.vad.process.return_value = VADEvent(type=event, audio_bytes=b"private voice!")
@@ -117,6 +120,37 @@ class AstraTests(unittest.IsolatedAsyncioTestCase):
         self.speech(VADEventType.SPEECH_END)
         async with asyncio.timeout(5):
             await asyncio.gather(*(self.turns.tasks - prior))
+
+    async def test_cached_input_accounted_for_separately(self):
+        self.answers = ["Oui."]
+        self.usage = {
+            "input_tokens": 1100,
+            "input_tokens_details": {"cached_tokens": 1000},
+            "output_tokens": 8,
+        }
+        with patch("builtins.print") as log:
+            await self.command("Tu me vois ?")
+        line = next(c.args[0] for c in log.call_args_list if c.args[0].startswith("Astra ·"))
+        self.assertIn("input_tokens=100 ", line)
+        self.assertIn("cache_read_input_tokens=1000", line)
+        self.assertIn("output_tokens=8", line)
+
+    async def test_late_action_frame_cannot_replace_new_speech(self):
+        desktop = self.chat.desktop
+        desktop.action_frame = 7
+
+        async def late_frame(sequence):
+            self.assertEqual(sequence, 7)
+            self.host.turn += 1
+            desktop.screen_size = (self.host.turn, 1512, 982)
+            return (b"previous turn", 1512, 982)
+
+        desktop.screen.fresh_frame = late_frame
+        desktop.send_image = AsyncMock()
+        with self.assertRaisesRegex(live_astra.Refused, "Interrupted"):
+            await desktop.share_screen(self.host.turn, "after computer_click_mouse")
+        desktop.send_image.assert_not_awaited()
+        self.assertEqual(desktop.screen_size, (self.host.turn, 1512, 982))
 
     async def test_one_current_frame_per_round_and_no_audio_on_the_wire(self):
         self.answers = [{"dock_app": "Chrome"}, {"label": "Build Your First Agent"}, "Lien ouvert."]
@@ -156,8 +190,30 @@ class AstraTests(unittest.IsolatedAsyncioTestCase):
                 images, ["data:image/jpeg;base64," + base64.b64encode(bytes([index])).decode()]
             )
         self.assertIn("Ouvre Chrome", json.dumps(self.requests[-1][1]["input"]))
-        self.assertIsNone(self.planner.image)
+        self.assertIsNone(self.planner.views._view)
         self.assertEqual(self.chat.status(False), "idle")
+
+    async def test_visual_reference_drives_real_mouse_dispatch_and_expires(self):
+        import io
+
+        from PIL import Image
+
+        jpeg = io.BytesIO()
+        Image.new("RGB", (80, 60), "white").save(jpeg, "JPEG")
+        self.chat.desktop.screen.frame.side_effect = None
+        self.chat.desktop.screen.frame.return_value = (jpeg.getvalue(), 80, 60)
+        seen = []
+
+        async def click():
+            key = f"{self.planner.views.sequence}.1"
+            self.assertIn(f"[{key}] Dock", json.dumps(self.requests[-1][1]["input"]))
+            seen.append(key)
+            return {"target": key}
+
+        self.answers = [click, "Chrome ouvert."]
+        await self.command("Ouvre Chrome.")
+        self.mouse.perform.assert_awaited_once_with("chrome", True)
+        self.assertNotIn(f"[{seen[0]}] Dock", json.dumps(self.requests[-1][1]["input"]))
 
     async def test_capture_failure_does_not_reuse_the_pre_click_image(self):
         self.chat.desktop.screen.frame.side_effect = [(b"old", 1512, 982), OSError()]

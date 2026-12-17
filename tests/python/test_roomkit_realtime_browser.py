@@ -98,21 +98,19 @@ class CaptionTests(unittest.IsolatedAsyncioTestCase):
         chat = demo.Conversation(browser, log_transcript=False)
         events = asyncio.Queue()
 
-        async def record(event):
-            if event["phase"] == "caption":
-                events.put_nowait(event)
+        async def record(status, text, complete):
+            if text is not None:
+                events.put_nowait((text, complete))
 
         async with demo.NativeCursor(visible=False) as cursor:
             browser.cursor = cursor
-            with patch.object(cursor, "_draw", side_effect=record):
+            with patch.object(cursor, "_status", side_effect=record):
                 chat.hear(None, "Salut", "assistant", False)
-                first = await asyncio.wait_for(events.get(), 1)
-                self.assertEqual((first["text"], first["action"]), ("Salut", "partial"))
+                self.assertEqual(await asyncio.wait_for(events.get(), 1), ("Salut", False))
                 chat.hear(None, "Salut !", "assistant", True)
-                last = await asyncio.wait_for(events.get(), 1)
-                self.assertEqual((last["text"], last["action"]), ("Salut !", "final"))
+                self.assertEqual(await asyncio.wait_for(events.get(), 1), ("Salut !", True))
                 chat.speech_start(None)
-                self.assertEqual((await asyncio.wait_for(events.get(), 1))["text"], "")
+                self.assertEqual(await asyncio.wait_for(events.get(), 1), ("", True))
                 chat.hear(None, "old reply", "assistant", True)
                 self.assertIsNone(cursor.caption)
         chat.stop()

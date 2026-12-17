@@ -30,8 +30,12 @@ from .computer import (
     ComputerInspectWindowTool,
     ComputerListWindowsTool,
     CuaDriver,
+    CursorStatus,
+    DesktopViews,
+    NativeCursor,
     NativeDriver,
     NativeMouse,
+    NativeScreen,
 )
 from .desktop import (
     ActiveWindowTool,
@@ -245,6 +249,10 @@ __all__ = [
     "MemoryBackend",
     "MemoryTool",
     "LocalNetwork",
+    "CursorStatus",
+    "DesktopViews",
+    "NativeCursor",
+    "NativeScreen",
     "NativeDriver",
     "NativeMouse",
     "NetworkBackend",

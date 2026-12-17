@@ -63,6 +63,50 @@ The default reasoning effort is `low` for quick interaction. Try
 `./examples/roomkit_astra.sh --effort medium` to compare. The `Cohere · local` line measures transcription after speech detection.
 The `Astra` line measures each model response, excluding gesture time.
 
+The launcher prefers adjacent `roomkit` and `roomkit-providers` checkouts
+with the observation and OCR APIs. Otherwise it installs the pinned source
+revisions from GitHub. A first run may need to compile native dependencies.
+Request numbers count generations in the session. RoomKit reports uncached
+input, output and cache reads separately when the provider supplies them.
+The turn summary shows total generation time, tool calls and rounds. Compare repeated
+runs of the same task and verify the final screen before counting a success.
+
+### How the agent chooses a target
+
+On speech and after actions, the Astra demo selects a frame for RoomKit's
+`VideoPipeline`. Apple Vision reads text on the Mac while Accessibility
+lists visible Dock apps. The model gets the screenshot with a bounded list
+of untrusted labels. For example, it can call
+`computer_double_click_mouse(target="42.2")` for `[42.2] "RBC"`.
+The index keeps native handles and target coordinates local. Before
+dispatch it checks the current Dock identity or compares the text region
+with the latest capture. The native mouse checks the target again during
+the gesture. A changed view invalidates its identifiers. An expired target
+requests a fresh view without clicking. A matching patch cannot prove the
+meaning of a control or the outcome of the action.
+
+Small or stylized text can be misread. The full image and the existing
+label, Dock and coordinate arguments remain available. A missing or late
+analysis omits its labels. If a post-action capture times out, the previous
+view expires. The agent can request another capture with `computer_screen`.
+The [demo adapter](../examples/live_views.py) connects RoomKit's
+`VideoPipeline` to `roomkit_tools.DesktopViews`. Alternative vision providers
+can return `metadata["blocks"]` with text and top-left `[x, y, width, height]`
+rectangles in display-image pixels.
+
+### What runs in Rust
+
+`NativeScreen`, `DesktopViews`, `NativeCursor` and `CursorStatus` live in
+`roomkit-tools-computer-use`. The Python package exposes them via PyO3.
+The separate `roomkit-providers-apple-vision` crate implements the Rust
+`VisionProvider` contract. Python's `AppleVisionOCR` calls that provider.
+Rust owns the streams, OCR session, frame counters, labels, target checks
+and overlay protocol. Its embedded macOS helpers use ScreenCaptureKit,
+Vision and AppKit via the Xcode command line tools. See the
+[native host examples](../crates/roomkit-tools-computer-use/README.md#reuse-the-cursor-in-another-host).
+
+### Speech and steering
+
 RoomKit's local audio backend feeds TEN-VAD and the offline MLX recognizer.
 Each `TEN-VAD · speech start` triggers a screen capture. The silence
 threshold is 420 ms. At `TEN-VAD · speech end`,
@@ -84,7 +128,7 @@ a new instruction, the demo discards any pending gesture based on the old
 request. A gesture that already reached the Mac can have taken effect.
 
 Check for `Listening · Mac desktop · FULL SCREEN`. The
-[ScreenCaptureKit helper](../examples/native_screen.swift) starts local
+[ScreenCaptureKit helper](../crates/roomkit-tools-computer-use/src/screen.swift) starts local
 capture when the demo launches. It keeps the latest frame in memory, at
 up to six frames per second and 1568 pixels on the longest side. Other
 displays and covered windows are outside this view.

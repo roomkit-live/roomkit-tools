@@ -1,29 +1,36 @@
 """Full-screen Mac demo. Cohere hears the microphone locally, RoomKit runs the agent."""
 
 import asyncio
-import base64
 import os
 import time
 from contextlib import AsyncExitStack, aclosing
 from pathlib import Path
 
 from live_browser import Refused
-from live_desktop import SCREEN_PROMPT
+from live_desktop import MOUSE, SCREEN_PROMPT, WRITES
 from live_orders import STOP
-from roomkit import Agent, ChannelCategory, InboundMessage, TextContent, WebSocketChannel
+from live_views import DisplayObservations
+from roomkit import (
+    Agent,
+    ChannelCategory,
+    HookExecution,
+    HookTrigger,
+    InboundMessage,
+    ObservationPolicy,
+    TextContent,
+    WebSocketChannel,
+)
 from roomkit.local_models import ModelNotDownloadedError
 from roomkit.providers.ai import (
-    AIImagePart,
-    AIMessage,
-    AITextPart,
     AITool,
     StreamDone,
     StreamTextDelta,
     StreamToolCall,
 )
 from roomkit.providers.openai import OpenAIAIProvider, OpenAIConfig
-from roomkit.voice import AudioFrame
+from roomkit.voice import AudioFrame, SpeechGate
 from roomkit.voice.pipeline.vad import SherpaOnnxVADConfig, SherpaOnnxVADProvider, VADEventType
+from roomkit_tools import CursorStatus
 
 VAD_SILENCE_MS = 420
 COHERE = "mlx-community/cohere-transcribe-2.0-6bit"
@@ -54,9 +61,9 @@ def local_stt():
 
 
 class Astra(OpenAIAIProvider):
-    """Attach the latest observation to this request only, outside the room history."""
+    """Relay stream events to the desktop while the agent owns its observations."""
 
-    def __init__(self, chat, model, effort, *, transport=None):
+    def __init__(self, chat, model, effort, *, transport=None, vision=None):
         super().__init__(
             OpenAIConfig(
                 api_key=os.environ["OPENAI_API_KEY"],
@@ -69,46 +76,56 @@ class Astra(OpenAIAIProvider):
             transport=transport,
         )
         self.chat = chat
-        self.image = None
-        self.revision = 0
-        self.ready = asyncio.Event()
-        self.ready.set()
+        self.generations = 0
+        self.views = DisplayObservations(vision)
+        self.gate = SpeechGate()
+        self.segment = 0
+        chat.desktop.views = self.views
         chat.desktop.send_image = self.observe
+        for tool in chat.tools:
+            if tool["name"] in MOUSE:
+                tool["parameters"]["properties"]["target"] = {
+                    "type": "string",
+                    "description": "Current visual id, e.g. 42.1. Pass alone.",
+                }
 
-    async def observe(self, jpeg, prompt, *, display=False):
-        uri = "data:image/jpeg;base64," + base64.b64encode(jpeg).decode("ascii")
-        self.image = AIMessage(role="user", content=[AITextPart(text=prompt), AIImagePart(url=uri)])
+    async def observe(self, jpeg, prompt, *, display=False, size=None):
+        await self.views.prepare(
+            jpeg, prompt, display=display, size=size, mouse=self.chat.desktop.mouse
+        )
+
+    async def close(self):
+        self.gate.stop()
+        await self.views.close()
+        await super().close()
 
     async def handle(self, name, args):
         result = await self.chat.handle(name, args)
         # RoomKit reads steering messages at the end of a tool round.
         # Keep that round open while a spoken correction is being decoded.
-        await self.ready.wait()
+        await self.gate.wait(None)
         return result
 
     async def generate_structured_stream(self, context):
         chat = self.chat
         # A speech onset pauses dispatch. Only a non-empty transcript changes
         # the instructions a generation was based on.
-        revision = self.revision
+        revision = self.gate.revision
         if chat.final.is_set():
             # A new turn can start directly when no running loop took the message.
-            self.ready.set()
-        await self.ready.wait()
+            self.gate.resume(self.segment)
+        await self.gate.wait(None)
         if chat.stopped.is_set() or not chat.final.is_set():
             raise asyncio.CancelledError
-        if self.image and revision == self.revision:
-            context = context.model_copy(update={"messages": [*context.messages, self.image]})
-            # Never reuse a pre-click frame if the post-click capture fails.
-            self.image = None
         chat.reply = ""
+        self.generations += 1
         start = time.monotonic()
         async with aclosing(super().generate_structured_stream(context)) as stream:
             async for event in stream:
-                await self.ready.wait()
+                current = await self.gate.wait(revision)
                 if chat.stopped.is_set():
                     raise asyncio.CancelledError
-                if revision != self.revision:
+                if not current:
                     # RoomKit must finish this round and read the new message.
                     # Don't display its stale answer or arm its tool calls.
                     if isinstance(event, StreamDone):
@@ -121,7 +138,16 @@ class Astra(OpenAIAIProvider):
                     chat.hear(None, event.text, "assistant", False)
                 elif isinstance(event, StreamDone):
                     elapsed = (time.monotonic() - start) * 1000
-                    print(f"Astra · {event.finish_reason} · {elapsed:.0f} ms", flush=True)
+                    counters = " ".join(
+                        f"{key}={value}"
+                        for key, value in event.usage.items()
+                        if key in {"input_tokens", "output_tokens", "cache_read_input_tokens"}
+                    )
+                    print(
+                        f"Astra · {event.finish_reason} · {elapsed:.0f} ms"
+                        f" · request {self.generations} {counters}".rstrip(),
+                        flush=True,
+                    )
                     if event.finish_reason == "stop":
                         chat.hear(None, "", "assistant", True)
                 yield event
@@ -134,7 +160,10 @@ async def attach_agent(kit, chat, planner):
         Agent(
             "operator",
             provider=planner,
+            observations=ObservationPolicy(planner.views.observe, frozenset(WRITES)),
             system_prompt=SCREEN_PROMPT
+            + '\nSi la cible porte un identifiant [42.1], passe target="42.1" seul.'
+            " Utilise uniquement les identifiants de la dernière vue."
             + (
                 "\nLa transcription peut déformer un nom. Si la cible est claire,"
                 " utilise le libellé exact visible à l’écran."
@@ -153,6 +182,25 @@ async def attach_agent(kit, chat, planner):
             steer_room_turns=True,
         )
     )
+
+    @kit.hook(HookTrigger.ON_AI_RESPONSE, execution=HookExecution.ASYNC)
+    async def report_turn(event, _context):
+        if event.room_id != "live" or event.channel_id != "operator":
+            return
+        # A completed turn does not certify the application's resulting state.
+        print(
+            f"Turn · {event.loop_end_reason} · tools {event.tool_calls_count}"
+            f" · rounds {event.round_count} · {event.latency_ms} ms",
+            flush=True,
+        )
+        if chat.browser.cursor and not chat.hearing and not chat.stopped.is_set():
+            status = (
+                CursorStatus.Completed
+                if event.loop_end_reason == "completed"
+                else CursorStatus.Interrupted
+            )
+            chat.browser.cursor.update(status)
+
     await kit.create_room(room_id="live")
     await kit.attach_channel("live", "commands")
     await kit.attach_channel("live", "operator", category=ChannelCategory.INTELLIGENCE)
@@ -177,8 +225,8 @@ class LocalTurns:
         if not event:
             return
         if event.type == VADEventType.SPEECH_START:
-            self.planner.ready.clear()
-            self.planner.image = None
+            self.planner.segment = self.planner.gate.begin()
+            self.planner.views.clear()
             print("TEN-VAD · speech start", flush=True)
             chat.speech_start(session)
         elif event.type == VADEventType.SPEECH_END and chat.hearing:
@@ -203,6 +251,7 @@ class LocalTurns:
             print(f"Cohere · local · {(time.monotonic() - start) * 1000:.0f} ms", flush=True)
             text = result.text.strip()
             if STOP.match(text):
+                self.planner.gate.stop()
                 chat.hear(None, text, "user", True)
                 self.cancel_others()
                 return
@@ -220,7 +269,8 @@ class LocalTurns:
                 return
             text = " ".join(self.segments)
             self.segments.clear()
-            self.planner.revision += 1
+            if not self.planner.gate.commit(self.planner.segment, text):
+                return
             chat.hear(None, text, "user", True)
             return text
 
@@ -253,12 +303,12 @@ class LocalTurns:
             # A steered message returns as soon as RoomKit accepts it. The
             # original task still owns the agent, cursor and pending image.
             if turn == chat.browser.turn:
-                self.planner.ready.set()
+                self.planner.gate.resume(self.planner.segment)
             self.tasks.discard(asyncio.current_task())
             if not self.tasks and not chat.hearing:
                 chat.pending.clear()
                 chat.response_end(None)
-                self.planner.image = None
+                self.planner.views.clear()
 
     async def close(self):
         self.chat.stop()
@@ -294,7 +344,16 @@ async def listen(kit, chat, transport, model, effort):
             raise Refused(
                 f"Local STT unavailable ({type(exc).__name__}). Check MLX and the Cohere model."
             ) from exc
-        planner = Astra(chat, model, effort)
+        from roomkit_providers.vision import AppleVisionOCR
+
+        vision = AppleVisionOCR()
+        try:
+            await vision.warmup()
+        except Exception as exc:
+            await vision.close()
+            print(f"OCR unavailable ({type(exc).__name__}) · screen only", flush=True)
+            vision = None
+        planner = Astra(chat, model, effort, vision=vision)
         stack.push_async_callback(planner.close)
         await attach_agent(kit, chat, planner)
         turns = LocalTurns(kit, chat, planner, stt, vad)
@@ -313,6 +372,11 @@ async def listen(kit, chat, transport, model, effort):
         while not chat.stopped.is_set():
             cursor.check()
             chat.desktop.screen.check()
-            cursor.state = chat.status(False)
+            if turns.transcribing.locked() and not chat.hearing:
+                cursor.update(CursorStatus.Transcribing)
+            elif chat.screen_task and not chat.screen_task.done() and not chat.hearing:
+                cursor.update(CursorStatus.Observing)
+            else:
+                cursor.state = chat.status(False)
             await asyncio.sleep(0.06)
         cursor.state = "stopped"

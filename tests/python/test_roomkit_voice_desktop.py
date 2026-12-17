@@ -926,18 +926,16 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(self.chat.confirmation)
         mouse.perform.assert_not_awaited()
 
-    async def test_local_stream_keeps_latest_frame_and_clears_it_on_close(self):
-        pipe = asyncio.StreamReader()
-        pipe.feed_data(b"640 480 3\nold800 600 4\nnext")
-        process = Mock(stdout=pipe, wait=AsyncMock(return_value=0))
-        process.stdin.close.side_effect = pipe.feed_eof
-        with patch.object(asyncio, "create_subprocess_exec", return_value=process):
+    async def test_demo_binds_one_native_stream_and_closes_it(self):
+        capture = Mock(start=AsyncMock(), close=AsyncMock())
+        capture.frame.return_value = (b"next", 800, 600)
+        capture.sequence.return_value = 2
+        with patch("native_screen.Capture", return_value=capture):
             async with demo.NativeScreen() as screen:
                 self.assertEqual(screen.frame(), (b"next", 800, 600))
-        process.stdin.close.assert_called_once()
-        self.assertIsNone(screen.latest)
-        with self.assertRaises(live_browser.Refused):
-            screen.frame()
+                self.assertEqual(screen.sequence, 2)
+        capture.start.assert_awaited_once()
+        capture.close.assert_awaited_once()
 
     async def test_local_stream_opens_and_closes_without_sending_an_idle_frame(self):
         args = Mock(
@@ -1109,6 +1107,9 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
         states = asyncio.Queue()
         cursor = NativeCursor(visible=False)
         cursor._draw = AsyncMock(side_effect=states.put_nowait)
+        cursor._status = AsyncMock(
+            side_effect=lambda status, text, complete: states.put_nowait({"action": status.value})
+        )
         async with cursor, asyncio.timeout(2):
             self.assertEqual((await states.get())["action"], "connecting")
             cursor.follow(self.driver)

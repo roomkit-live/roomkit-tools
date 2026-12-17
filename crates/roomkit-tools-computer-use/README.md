@@ -219,18 +219,39 @@ uv run --no-project --isolated --with '.[roomkit]' python examples/roomkit_nativ
 
 The [visual cursor](../../guide/assets/native-cursor.gif) is a transparent
 macOS panel separate from the target. Window-bound input leaves the
-physical pointer under the user’s control. Both demos use the same [Python host](../../examples/native_cursor.py)
-and [Swift renderer](../../examples/native_cursor.swift). From a script in
-`examples/`, wrap the calls sharing a driver in the context manager.
+physical pointer under the user’s control. Both hosts call the same
+[Rust controller](src/display.rs). Rust starts the embedded
+[AppKit renderer](src/cursor.swift) and closes it at the end of the session.
+The Python package calls the controller through PyO3.
+
+```rust,no_run
+use roomkit_tools_computer_use::{CursorStatus, NativeCursor};
+use roomkit_tools_core::ToolError;
+
+async fn show_status() -> Result<(), ToolError> {
+    let cursor = NativeCursor::new();
+    cursor.start().await?;
+    let result = cursor.update(CursorStatus::Observing, Some("Finder"), true).await;
+    cursor.close().await;
+    result
+}
+```
 
 ```python
-from native_cursor import NativeCursor
+from roomkit_tools import CursorStatus, NativeCursor
 
-async def watch(driver, run_tools):
-    async with NativeCursor(driver) as cursor:
-        if await run_tools(driver):  # The host checked the visible result.
-            await cursor.verified()
+async def show_status():
+    cursor = NativeCursor()
+    await cursor.start()
+    try:
+        await cursor.update(CursorStatus.Observing, "Finder", True)
+    finally:
+        await cursor.close()
 ```
+
+To show pointer telemetry, pass the events from a driver to `cursor.draw`.
+The [voice example](../../examples/native_cursor.py) connects its session
+events to this API and can follow several drivers.
 
 A Rust or Python host can draw its own overlay. The first call to
 `driver.cursor_events()` enables the feed. Call it again to drain the shared
@@ -251,6 +272,19 @@ on overflow. Use one consumer. No tool call exposes this feed to the model.
   the application's response. The renderer can lag behind the actual input.
 
 ### Move the physical mouse on macOS
+
+The macOS `NativeScreen` session retains the latest complete JPEG locally.
+Call `start`, read `frame` for a JPEG and its size, and record `sequence`
+at dispatch. Await `fresh_frame` with that sequence to observe a later frame.
+Call `close` when the session ends. Captures include notifications.
+
+Use one `DesktopViews` per session. Call `clear` for a new sequence, then
+`prepare(sequence, jpeg, width, height)` to get RGB24 pixels for vision.
+Call `publish(sequence, dock, blocks)` once to get the bounded label list.
+Pass the model's chosen id to `resolve(key, jpeg, dock)` with the latest
+display and Dock. A Dock result carries a local target id. For a text hit,
+pass the returned four pixel arguments to `NativeMouse.target`. Only the
+mouse driver dispatches a gesture. Refresh after any stale reference.
 
 `NativeMouse` is a separate host capability in Rust and Python. It can
 move the pointer and send single or double left clicks on the main display.

@@ -618,6 +618,9 @@ class Conversation:
                     raise Refused("Wait for a fresh user request.")
                 self.tool = name
                 try:
+                    if self.full_screen and self.desktop.views and name in WRITES:
+                        sequence = self.desktop.screen.sequence
+                        self.desktop.action_frame = sequence if isinstance(sequence, int) else None
                     result = await self.execute(turn, name, args)
                     if (
                         self.full_screen
@@ -750,6 +753,8 @@ class Conversation:
             or ", ".join(result.get("browsers", []))
         )
         signals = []
+        if name in MOUSE and "sent" in result and "target" in args:
+            signals.append(f"target {args['target']}")
         if "desktop_point" in result:
             x, y = result["desktop_point"]
             signals.append(f"label at ({x:.0f},{y:.0f})")

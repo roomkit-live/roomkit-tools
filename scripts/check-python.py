@@ -133,7 +133,7 @@ ROOMKIT_EXAMPLES = [
     ("roomkit_search.py", "--service", "fixture-openai"),
 ]
 # vLLM uses a mock HTTP transport in the adapter tests.
-ROOMKIT_VERSION = "0.124.0"
+ROOMKIT_REVISION = "679720ecafb4b360baa7dd553cff4cb857722f2a"
 
 
 def run(*arguments: str, cwd: Path) -> None:
@@ -312,7 +312,8 @@ def install_and_test(
         "--python",
         str(python),
         f"{package}[roomkit]",
-        f"roomkit[vllm]=={ROOMKIT_VERSION}",
+        f"roomkit[vllm] @ git+https://github.com/roomkit-live/roomkit.git@{ROOMKIT_REVISION}",
+        "pillow",
         "numpy",  # RoomKit computes PCM levels in the realtime audio tests.
         cwd=work,
     )

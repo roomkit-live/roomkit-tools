@@ -17,6 +17,7 @@ use tokio_util::sync::CancellationToken;
 mod agents;
 mod computer;
 mod desktop;
+mod display;
 mod docs;
 mod ends;
 mod events;
@@ -421,6 +422,9 @@ rooted_binding!(
 fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<computer::PythonComputerDriver>()?;
     module.add_class::<computer::PythonMouse>()?;
+    module.add_class::<display::Screen>()?;
+    module.add_class::<display::Cursor>()?;
+    module.add_class::<display::Views>()?;
     module.add_class::<desktop::PythonLocalDesktop>()?;
     module.add_class::<network::PythonLocalNetwork>()?;
     module.add_class::<events::PythonSchedule>()?;
