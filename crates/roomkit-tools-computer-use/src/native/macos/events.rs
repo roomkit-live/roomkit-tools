@@ -41,6 +41,7 @@ fn ready() -> Result<()> {
 struct Release<'a> {
     window: &'a Window,
     up: Owned,
+    drag: Option<(&'a Snapshot, CGPoint)>,
 }
 
 impl Drop for Release<'_> {
@@ -48,6 +49,9 @@ impl Drop for Release<'_> {
         let target = self.window.target;
         if started(target.pid) == Some(target.started) {
             Event::post_to_pid(target.pid, Some(&self.up));
+            if let Some((snapshot, p)) = self.drag {
+                snapshot.emit("release", Some([p.x, p.y]));
+            }
         }
     }
 }
@@ -137,7 +141,8 @@ pub(super) fn pointer(
             delta_x,
             delta_y,
         } => {
-            let event = mouse(window, Kind::LeftMouseDown, point(x, y)?)?;
+            let at = point(x, y)?;
+            let event = mouse(window, Kind::LeftMouseDown, at)?;
             Event::set_type(Some(&event), Kind::ScrollWheel);
             Event::set_integer_value_field(
                 Some(&event),
@@ -150,6 +155,7 @@ pub(super) fn pointer(
                 i64::from(delta_x),
             );
             verify()?;
+            snapshot.emit("target", Some([at.x, at.y]));
             Event::post_to_pid(pid, Some(&event));
             return Ok("Sent scroll input. Verify the result.");
         }
@@ -161,8 +167,13 @@ pub(super) fn pointer(
     let up = mouse(window, Kind::LeftMouseUp, origin)?;
     let down = mouse(window, Kind::LeftMouseDown, origin)?;
     verify()?;
+    snapshot.emit("target", Some([origin.x, origin.y]));
     Event::post_to_pid(pid, Some(&down));
-    let release = Release { window, up };
+    let mut release = Release {
+        window,
+        up,
+        drag: end.map(|_| (snapshot, origin)),
+    };
     if let Some(end) = end {
         for step in 1..=12 {
             std::thread::sleep(Duration::from_millis(10));
@@ -175,9 +186,11 @@ pub(super) fn pointer(
             ready()?;
             verify()?;
             Event::post_to_pid(pid, Some(&event));
+            snapshot.emit("move", Some([p.x, p.y]));
         }
         verify()?;
         position(&release.up, window, end)?;
+        release.drag = Some((snapshot, end));
     }
     drop(release);
     Ok("Sent pointer input. Verify the result.")
@@ -244,7 +257,11 @@ pub(super) fn key(
     ready()?;
     check(cancel)?;
     Event::post_to_pid(window.target.pid, Some(&down));
-    drop(Release { window, up });
+    drop(Release {
+        window,
+        up,
+        drag: None,
+    });
     Ok("Sent key input. Verify the result.")
 }
 

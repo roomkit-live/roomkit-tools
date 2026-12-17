@@ -42,6 +42,15 @@ impl PythonComputerDriver {
             .map_err(|e| tool_error(&e))
     }
 
+    fn cursor_events(&self) -> PyResult<String> {
+        let driver = self
+            .local
+            .as_ref()
+            .ok_or_else(|| InvalidInputError::new_err("Expected the native driver"))?;
+        serde_json::to_string(&driver.cursor_events())
+            .map_err(|e| InvalidInputError::new_err(e.to_string()))
+    }
+
     fn stop(&self) {
         if let Some(driver) = &self.local {
             driver.stop();

@@ -53,6 +53,10 @@ let inspect = ComputerInspectWindowTool::new(desktop);
   text fields and protected subtrees before reading their labels or values.
   Results depend on the application's accessibility support. Traversal
   stops at 1,024 nodes, depth 32 or 100,000 bytes and reports truncation.
+  Accessible `AXWebArea` and `AXLink` rows can include an `origin=https://example.org`
+  annotation before their quoted labels. This reports the HTTP(S) scheme,
+  host and nondefault port from the accessibility URL. Page titles, link text
+  and other ordinary labels may still contain URLs or sensitive data.
 - `include_screenshot` defaults to false. On macOS 14 or later it asks
   [ScreenCaptureKit](https://developer.apple.com/documentation/screencapturekit/scscreenshotmanager)
   for that window only. Allow Screen Recording in System Settings under
@@ -175,12 +179,94 @@ uv run --no-project --isolated --with '.[roomkit]' python examples/roomkit_nativ
   the sample checks that the button was released at the starting point.
 - **`--no-cursor`** skips the visual cues and their pauses.
 
-The [visual cursor](../../guide/assets/native-cursor.gif) lives in the example.
-It uses a transparent panel above the form, separate from its captured pixels.
-It leaves the system pointer alone. The form supplies control positions for
-named actions. For pixel actions the cue uses the capture dimensions, then
-follows drag events received by the form. A cue shows the intended target.
-The agent verifies the effect by reading the resulting window.
+### Reuse the cursor in another host
+
+The [visual cursor](../../guide/assets/native-cursor.gif) is a transparent
+macOS panel separate from the target. The pointer stays under the user's
+control. Both demos use the same [Python host](../../examples/native_cursor.py)
+and [Swift renderer](../../examples/native_cursor.swift). From a script in
+`examples/`, wrap the calls sharing a driver in the context manager.
+
+```python
+from native_cursor import NativeCursor
+
+async def watch(driver, run_tools):
+    async with NativeCursor(driver) as cursor:
+        if await run_tools(driver):  # The host checked the visible result.
+            await cursor.verified()
+```
+
+A Rust or Python host can draw its own overlay. The first call to
+`driver.cursor_events()` enables the feed. Call it again to drain the shared
+queue. It keeps at most 64 events across all driver clones and drops the oldest
+on overflow. Use one consumer. No tool call exposes this feed to the model.
+
+- `window` is the native window number, `frame` is `[left, top, width, height]`
+  and `point` is `[x, y]` or null. Coordinates are global top-left desktop
+  points, including negative display origins. Use the opaque `window_id`
+  for tools.
+- `action` identifies the action type. The `target` phase shows a resolved
+  control center when available, a pointer destination or the window corner.
+  A drag emits `move` and `release` as events are posted. The terminal
+  `phase` can be `sent`, `blocked`, `failed` or `cancelled`. A refusal
+  before native dispatch can produce no events.
+- These are best-effort cues. The feed omits typed text, labels, titles,
+  URLs and screenshots. Only the host can signal verification after checking
+  the application's response. The renderer can lag behind the actual input.
+
+### Ask for RoomKit Live in French
+
+Use a Mac with Google Chrome in `/Applications`, Xcode command line tools,
+Accessibility access and permission to read window titles. For speech input
+use macOS 26+, the macOS 26 SDK and an installed French speech model.
+Allow microphone access only for `--mic`. This example uses the system's
+French voice Amélie. Choose another installed voice with `--voice`.
+
+```sh
+uv run --no-project --isolated --with '.[roomkit]' python examples/roomkit_voice_browser.py --mic
+```
+
+After the prompt, say “Va sur Google, cherche RoomKit Live, clique sur le
+résultat, dis-moi quand tu arrives sur le site et explique-moi de quoi ça parle.”
+
+The microphone records a single 10-second command. A temporary helper uses
+Apple's local Speech framework. The host removes the recording after the
+command and sends the transcript to a RoomKit agent in memory. The example
+uses a bounded local policy for this particular task. It needs no model key.
+
+1. The host opens a fresh Chrome profile, binds only its temporary start
+   window and clicks a fixed Google search URL for `roomkit live`.
+2. The agent selects a named result only when its HTTPS origin is
+   `roomkit.live` or `www.roomkit.live`. Nested frames are ignored. A
+   consent page or verification challenge can require manual input in
+   this window. The default wait is 60 seconds per page. Use `--wait`
+   to change it. If verification fails, the agent stops.
+3. The host announces arrival after checking the main web area's origin,
+   reads it again, then speaks a short French summary based on concepts
+   present in the page. If it cannot match the expected content, it quotes
+   an excerpt or reports that there was too little text. The host closes
+   its browser process and removes the temporary profile on exit.
+
+To exercise both the recognizer and speech output without the microphone,
+generate a sample command, or pass your own audio file.
+
+```sh
+say -v Amélie -o /tmp/roomkit-command.aiff "Cherche RoomKit Live sur Google et lis le site."
+uv run --no-project --isolated --with '.[roomkit]' python examples/roomkit_voice_browser.py --audio /tmp/roomkit-command.aiff
+```
+
+For a test independent of Google and speech recognition, request direct
+navigation explicitly. The agent still clicks an accessibility link in
+Chrome and reads the live website. There is no automatic switch to this mode.
+
+```sh
+uv run --no-project --isolated --with '.[roomkit]' python examples/roomkit_voice_browser.py --text "Ouvre RoomKit Live" --direct
+```
+
+Use `--save-audio DIR` to save each response as an AIFF file in an existing
+directory, `--silent` for text output, or `--no-cursor` to hide the overlay.
+Only the fixed search and normal browser traffic leave the machine. The
+profile is temporary, but this is a live desktop with real network requests.
 
 ## Cua Driver
 

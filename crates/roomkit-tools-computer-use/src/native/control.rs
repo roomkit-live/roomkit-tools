@@ -21,6 +21,7 @@ pub(super) struct Binding {
 
 pub(super) struct Snapshot {
     pub(super) window: Window,
+    pub(super) cursor: Option<(super::cursor::Queue, &'static str)>,
     pub(super) pixels: Option<PixelSize>,
     // No raw accessibility payload or screenshot is retained.
     #[cfg(any(test, target_os = "macos"))]
@@ -33,6 +34,7 @@ impl Snapshot {
         let _ = tree;
         Self {
             window,
+            cursor: None,
             pixels,
             #[cfg(any(test, target_os = "macos"))]
             fingerprint: {
@@ -179,17 +181,29 @@ impl NativeDriver {
         }
         let window_id = input.window_id.clone();
         let after = input.observe;
+        let cursor = self.session.cursor.get().cloned();
         // Keep the permit with the worker until all held events have been
         // released, even if the caller drops its future during delivery.
         let (message, permit) = self
             .run(&self.session.stop, move |os, token| {
-                let snapshot = permit.take().ok_or_else(inspect_again)?;
+                let mut snapshot = permit.take().ok_or_else(inspect_again)?;
                 snapshot.validate(&input.action)?;
                 if os.current(target)? != snapshot.window {
                     return Err(inspect_again());
                 }
                 check(token)?;
-                let message = os.perform(&snapshot, &input, token)?;
+                snapshot.cursor = cursor.map(|q| (q, super::cursor::kind(&input.action)));
+                let result = os.perform(&snapshot, &input, token);
+                snapshot.emit(
+                    match &result {
+                        Ok(_) => "sent",
+                        Err(ToolError::Cancelled) => "cancelled",
+                        Err(ToolError::AccessRefused(_)) => "blocked",
+                        Err(_) => "failed",
+                    },
+                    None,
+                );
+                let message = result?;
                 Ok((message, permit))
             })
             .await?;

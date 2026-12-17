@@ -3,7 +3,7 @@ mod input;
 use super::super::{Result, Window, check, stale, tree};
 pub(super) use input::perform;
 use objc2_core_foundation::{
-    CFArray, CFBoolean, CFGetTypeID, CFNumber, CFRetained, CFString, CFType, CFTypeID,
+    CFArray, CFBoolean, CFGetTypeID, CFNumber, CFRetained, CFString, CFType, CFTypeID, CFURL,
 };
 use roomkit_tools_core::ToolError;
 use std::ptr::NonNull;
@@ -191,6 +191,41 @@ impl tree::Element for Element {
         Ok(Some(role))
     }
 
+    fn origin(&self, role: &str) -> Result<Option<String>> {
+        if !matches!(role, "AXLink" | "AXWebArea") {
+            return Ok(None);
+        }
+        let Some(raw) = self.attribute("AXURL")? else {
+            return Ok(None);
+        };
+        let Some(url) = raw.downcast_ref::<CFURL>() else {
+            return Ok(None);
+        };
+        let (Some(scheme), Some(host)) = (url.scheme(), url.host_name()) else {
+            return Ok(None);
+        };
+        let scheme = scheme.to_string().to_ascii_lowercase();
+        let host = host.to_string().to_ascii_lowercase();
+        if !matches!(scheme.as_str(), "https" | "http")
+            || host.is_empty()
+            || !host
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
+        {
+            return Ok(None);
+        }
+        let port = url.port_number();
+        let suffix = if matches!(
+            (scheme.as_str(), port),
+            (_, -1) | ("https", 443) | ("http", 80)
+        ) {
+            String::new()
+        } else {
+            format!(":{port}")
+        };
+        Ok(Some(format!("{scheme}://{host}{suffix}")))
+    }
+
     fn labels(&self) -> Result<Vec<String>> {
         let mut labels = Vec::new();
         for key in ["AXTitle", "AXDescription", "AXValue"] {
@@ -207,6 +242,30 @@ impl tree::Element for Element {
     fn children(&self, limit: usize) -> Result<(Vec<Self>, bool)> {
         self.elements("AXChildren", limit)
     }
+}
+
+// Chrome appends its name to the AX title and can elide the middle
+// of long titles in the corresponding WindowServer entry.
+fn title_matches(window: &Window, title: &str) -> bool {
+    if title == window.title || window.title.is_empty() || title.is_empty() {
+        return true;
+    }
+    if window.application.as_deref() != Some("Google Chrome") {
+        return false;
+    }
+    let Some(full) = title.strip_suffix(" - Google Chrome") else {
+        return false;
+    };
+    if full == window.title {
+        return true;
+    }
+    window.title.split_once('…').is_some_and(|(first, last)| {
+        !first.is_empty()
+            && !last.is_empty()
+            && full.len() > first.len() + last.len()
+            && full.starts_with(first)
+            && full.ends_with(last)
+    })
 }
 
 fn locate(window: &Window, cancel: &CancellationToken) -> Result<(Element, Element)> {
@@ -237,10 +296,8 @@ fn locate(window: &Window, cancel: &CancellationToken) -> Result<(Element, Eleme
         }
     }
     let root = matched.ok_or_else(stale)?;
-    if !window.title.is_empty()
-        && let Some(ax_title) = root.text("AXTitle")?
-        && !ax_title.is_empty()
-        && ax_title != window.title
+    if let Some(ax_title) = root.text("AXTitle")?
+        && !title_matches(window, &ax_title)
     {
         return Err(stale());
     }
@@ -254,4 +311,32 @@ pub(super) fn read(window: &Window, cancel: &CancellationToken) -> Result<(Strin
         return Err(stale());
     }
     Ok(observed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::native::Target;
+
+    #[test]
+    fn chrome_titles_require_both_visible_ends_and_the_exact_application_suffix() {
+        let mut window = Window {
+            application: Some("Google Chrome".into()),
+            title: "RoomKit".into(),
+            frame: [0.0; 4],
+            target: Target {
+                pid: 1,
+                number: 1,
+                started: (1, 1),
+            },
+        };
+        assert!(title_matches(&window, "RoomKit - Google Chrome"));
+        assert!(!title_matches(&window, "RoomKit - Another App"));
+        window.title = "Room…Kit".into();
+        assert!(title_matches(&window, "Room Test Kit - Google Chrome"));
+        assert!(!title_matches(&window, "Different Kit - Google Chrome"));
+        assert!(!title_matches(&window, "Room Test - Google Chrome"));
+        window.application = Some("Another App".into());
+        assert!(!title_matches(&window, "Room Test Kit - Google Chrome"));
+    }
 }

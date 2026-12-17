@@ -613,6 +613,7 @@
     "__bases__": ["bases", "roomkit_tools.ComputerBackend"],
     "__init__": ["def"],
     "act": ["async def", "arguments"],
+    "cursor_events": ["def"],
     "enable_control": ["def", "window_id"],
     "inspect_window": ["async def", "arguments"],
     "is_available": ["def"],

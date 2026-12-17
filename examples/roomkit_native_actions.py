@@ -2,12 +2,13 @@
 
 import argparse
 import asyncio
-import json
+import math
 import re
 import sys
 from pathlib import Path
 from uuid import uuid4
 
+from native_cursor import NativeCursor
 from roomkit import Agent, ChannelCategory, InboundMessage, RoomKit, TextContent, WebSocketChannel
 from roomkit.core.exceptions import ToolRefusedError
 from roomkit.providers.ai import AIProvider, AIResponse, AIToolCall, AIToolResultPart
@@ -35,60 +36,18 @@ async def select_sample(driver, title):
 
 
 class DemoAct(ComputerAct):
-    """Put a visual cue in front of the actual RoomKit handler in this demo only."""
+    """Pace the demonstration without delaying any input in the native driver."""
 
-    def __init__(self, driver, sample):
+    def __init__(self, driver, cursor):
         super().__init__(ComputerActTool(driver))
-        self.sample = sample
-        self.pixels = {}
-        self.drag_ready = asyncio.Event()
-
-    @property
-    def visible(self):
-        return self.sample.stdin is not None
-
-    async def wait_for(self, event):
-        async with asyncio.timeout(5):
-            line = await self.sample.stdout.readline()
-            if line != (event + "\n").encode():
-                raise RuntimeError(f"Expected {event!r} from the sample, received {line!r}.")
-
-    async def notify(self, action, **details):
-        if self.visible:
-            cue = json.dumps({"action": action, **details})
-            self.sample.stdin.write((cue + "\n").encode())
-            await self.sample.stdin.drain()
-
-    async def feedback(self, state):
-        if self.visible:
-            await self.notify(state)
-            await asyncio.sleep(0.65)
+        self.cursor = cursor
 
     async def handler(self, name, arguments):
-        action = arguments["action"]
-        kind = action["type"]
-        if self.visible:
-            # Send only the control label or coordinates. Never mirror typed text.
-            if kind in {"click", "drag", "scroll"}:
-                prefix = "from_" if kind == "drag" else ""
-                await self.notify(
-                    kind, x=action[prefix + "x"], y=action[prefix + "y"], **self.pixels
-                )
-            else:
-                await self.notify(kind, name=action.get("name"))
-            await self.wait_for("landed")
-        if kind == "drag":
-            self.drag_ready.set()
         try:
-            result = await super().handler(name, arguments)
-        except ToolRefusedError:
-            await self.feedback("blocked")
-            raise
-        if self.visible:
-            if kind in {"click", "scroll"}:
-                await self.wait_for("aligned")
-            await asyncio.sleep(0.32)
-        return result
+            return await super().handler(name, arguments)
+        finally:
+            if self.cursor.visible:
+                await asyncio.sleep(0.80)
 
 
 def named_control(tree, name):
@@ -193,15 +152,15 @@ async def fill_order(window_id, inspect, act):
     if not provider.verified:
         raise SystemExit("The agent could not verify the order.")
     print(f"Verified {provider.verified} after {provider.turns} decisions.")
-    await act.feedback("verified")
+    await act.cursor.verified()
 
 
-async def exercise(driver, window_id, sample, *, pointer, agent):
+async def exercise(driver, window_id, sample, cursor, *, pointer, agent):
     # Only the host chooses the target. The RoomKit handler has no tool to rebind it.
     driver.enable_control(window_id)
     target = {"window_id": window_id}
     inspect = ComputerInspectWindowTool(driver)
-    act = DemoAct(driver, sample)
+    act = DemoAct(driver, cursor)
 
     async def read(pixels=False):
         result = await inspect.call({**target, "include_screenshot": pixels})
@@ -264,33 +223,49 @@ async def exercise(driver, window_id, sample, *, pointer, agent):
         await choose("Check result", expect="Checked 2 · Voilà été 4")
 
     if pointer:
+
+        async def compare_position(phase):
+            async with asyncio.timeout(5):
+                actual = tuple(map(float, (await sample.stdout.readline()).split()))
+                while phase not in cursor.events:
+                    cursor.changed.clear()
+                    await cursor.changed.wait()
+                emitted = cursor.events.pop(phase)["point"]
+                if math.dist(emitted, actual) > 1:
+                    raise RuntimeError("Cursor and received event disagree.")
+
+        cursor.events.clear()
+
         # The fixture reserves its bottom strip for pointer tests on every display scale.
         async def point():
             image = await read(pixels=True)
             width, height = map(int, re.search(r"Window pixels: (\d+) x (\d+)", image).groups())
-            act.pixels = {"width": width, "height": height}
             return int(width * 0.3), int(height * 0.89)
 
         x, y = await point()
         await send({"type": "click", "x": x, "y": y}, expect='"Clicked"')
+        await compare_position("target")
         x, y = await point()
         await send(
             {"type": "scroll", "x": x, "y": y, "delta_x": 0, "delta_y": -2}, expect='"Scrolled -2"'
         )
 
+        await compare_position("target")
+
         async def drag(*, interrupt):
             x, y = await point()
             action = {"type": "drag", "from_x": x, "from_y": y, "to_x": x * 2, "to_y": y}
-            act.drag_ready.clear()
+            cursor.events.clear()
             async with asyncio.TaskGroup() as group:
                 task = group.create_task(send(action))
                 # Wait for the actual first drag event before testing cancellation.
-                await act.drag_ready.wait()
-                if act.visible:
-                    await act.wait_for("aligned")
-                await act.wait_for("dragging")
+                await compare_position("target")
+                async with asyncio.timeout(5):
+                    if await sample.stdout.readline() != b"dragging\n":
+                        raise RuntimeError("Did not receive a drag.")
                 if interrupt:
                     driver.stop()
+            await compare_position("release")
             if task.cancelled() != interrupt:
                 raise SystemExit("Unexpected cancellation state.")
             await verify('"Released at start"' if interrupt else '"Dropped"')
@@ -306,9 +281,9 @@ async def exercise(driver, window_id, sample, *, pointer, agent):
 
     if pointer:
         await drag(interrupt=True)
-    if act.visible and pointer:
+    if cursor.visible and pointer:
         await asyncio.sleep(0.55)
-    await act.feedback("verified")
+    await act.cursor.verified()
 
 
 async def main():
@@ -336,8 +311,6 @@ async def main():
         title,
         *(["--agent"] if args.agent else []),
         *(["--pointer"] if args.pointer else []),
-        *([] if args.no_cursor else ["--cursor"]),
-        stdin=asyncio.subprocess.DEVNULL if args.no_cursor else asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
     )
     try:
@@ -345,7 +318,10 @@ async def main():
             if await sample.stdout.readline() != b"ready\n":
                 raise SystemExit("Could not open the sample.")
             window = await select_sample(driver, title)
-            await exercise(driver, window, sample, pointer=args.pointer, agent=args.agent)
+            async with NativeCursor(driver, visible=not args.no_cursor) as cursor:
+                await exercise(
+                    driver, window, sample, cursor, pointer=args.pointer, agent=args.agent
+                )
     finally:
         driver.stop()
         if sample.returncode is None:

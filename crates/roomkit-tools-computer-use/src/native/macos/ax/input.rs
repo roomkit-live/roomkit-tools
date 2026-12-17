@@ -28,6 +28,25 @@ fn accepted(status: i32) -> Result<()> {
 }
 
 impl Element {
+    fn indicate(&self, snapshot: &Snapshot) {
+        if snapshot.cursor.is_none() {
+            return;
+        }
+        if let (Ok(Some([x, y])), Ok(Some([w, h]))) =
+            (self.pair("AXPosition", 1), self.pair("AXSize", 2))
+        {
+            let [left, top, width, height] = snapshot.window.frame;
+            let p = [x + w / 2.0, y + h / 2.0];
+            if w > 0.0
+                && h > 0.0
+                && (left..left + width).contains(&p[0])
+                && (top..top + height).contains(&p[1])
+            {
+                snapshot.emit("target", Some(p));
+            }
+        }
+    }
+
     fn set(&self, key: &str, value: &CFType) -> Result<()> {
         // SAFETY: live element, key and typed CF attribute value for this call.
         accepted(unsafe {
@@ -148,6 +167,7 @@ impl Destination<'_> {
         if item.labels()?.first().is_none_or(|label| label != name) {
             return Err(inspect_again());
         }
+        item.indicate(snapshot);
         self.verify()?;
         if matches!(role.as_str(), "AXTextField" | "AXTextArea" | "AXComboBox") {
             item.set("AXFocused", CFBoolean::new(true))?;
@@ -222,6 +242,7 @@ pub(in crate::native::macos) fn perform(
             ) {
                 return Err(unsupported());
             }
+            field.indicate(snapshot);
             dest.verify()?;
             field.set("AXSelectedText", &CFString::from_str(text))?;
             Ok("Inserted text through Accessibility.")
@@ -231,9 +252,13 @@ pub(in crate::native::macos) fn perform(
             y,
             width,
             height,
-        } => dest.frame(*x, *y, *width, *height),
+        } => {
+            let [left, top, w, h] = window.frame;
+            snapshot.emit("target", Some([left + w - 1.0, top + h - 1.0]));
+            dest.frame(*x, *y, *width, *height)
+        }
         ComputerAction::PressKey { key, modifiers } => {
-            dest.field()?;
+            dest.field()?.indicate(snapshot);
             dest.verify()?;
             events::key(window, key, modifiers, cancel)
         }

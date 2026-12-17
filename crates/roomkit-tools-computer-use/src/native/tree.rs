@@ -9,6 +9,9 @@ const MAX_DEPTH: usize = 32;
 pub(super) trait Element: Sized {
     /// None hides the entire subtree, including its labels and children.
     fn public_role(&self) -> Result<Option<String>>;
+    fn origin(&self, _role: &str) -> Result<Option<String>> {
+        Ok(None)
+    }
     fn labels(&self) -> Result<Vec<String>>;
     fn children(&self, limit: usize) -> Result<(Vec<Self>, bool)>;
 }
@@ -35,6 +38,10 @@ pub(super) fn visit<E: Element>(
         row += 1;
         let labels = node.labels()?;
         let mut line = format!("{}- [{row}] {role}", "  ".repeat(depth));
+        if let Some(origin) = node.origin(&role)? {
+            line.push_str(" origin=");
+            line.push_str(&origin);
+        }
         for label in &labels {
             let quoted = serde_json::to_string(label).map_err(|_| super::stale())?;
             line.push(' ');

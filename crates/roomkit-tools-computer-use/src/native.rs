@@ -2,6 +2,8 @@
 
 #[forbid(unsafe_code)]
 mod control;
+#[forbid(unsafe_code)]
+mod cursor;
 use control::{Binding, Permit, Snapshot};
 #[cfg(target_os = "macos")]
 mod macos;
@@ -84,6 +86,7 @@ struct Session {
     handles: Mutex<HashMap<String, Target>>,
     workers: Arc<Semaphore>,
     control: OnceLock<Binding>,
+    cursor: OnceLock<cursor::Queue>,
     stop: CancellationToken,
 }
 
@@ -125,6 +128,7 @@ impl NativeDriver {
                 handles: Mutex::default(),
                 workers: Arc::new(Semaphore::new(2)),
                 control: OnceLock::new(),
+                cursor: OnceLock::new(),
                 stop: CancellationToken::new(),
             }),
         }

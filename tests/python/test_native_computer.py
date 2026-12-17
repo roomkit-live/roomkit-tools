@@ -21,6 +21,7 @@ class NativeObservation(unittest.IsolatedAsyncioTestCase):
     async def test_read_only_and_no_implicit_discovery(self):
         driver = NativeDriver()
         self.assertEqual(driver.is_available(), sys.platform == "darwin")
+        self.assertEqual(driver.cursor_events(), [])
         inspect = ComputerInspectWindowTool(driver)
         with self.assertRaises(UnsupportedResourceError):
             await inspect.call({"window_id": "12:34"})

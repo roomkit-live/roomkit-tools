@@ -50,6 +50,10 @@ class NativeDriver(ComputerBackend):
         """Bind input to one listed window for the lifetime of this driver."""
         self._native.enable_control(window_id)
 
+    def cursor_events(self) -> list[dict[str, Any]]:
+        """Start or drain the host's bounded cursor feed. Coordinates use desktop points."""
+        return json.loads(self._native.cursor_events())
+
     def stop(self) -> None:
         """Permanently stop native input, including queued actions. Reads remain available."""
         self._native.stop()

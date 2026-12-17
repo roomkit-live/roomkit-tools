@@ -1,0 +1,195 @@
+// Host overlay for any NativeDriver window. Input is newline-delimited JSON from Rust.
+import AppKit
+
+struct Cue: Decodable {
+    let window: Int
+    let frame: [Double]
+    let point: [Double]?
+    let phase: String
+    let action: String
+}
+
+final class Companion: NSView {
+    private var tip = CGPoint(x: 36, y: 44)
+    private var trail: [CGPoint] = []
+    private var label = "Ready"
+    private var tint = NSColor.systemIndigo
+    private var pulse: TimeInterval = 0
+    private var timer: Timer?
+    private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
+    private var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    private func move(to point: CGPoint) {
+        if !reduceMotion && tip != point {
+            trail.append(tip)
+            if trail.count > 9 { trail.removeFirst() }
+        }
+        tip = point
+        needsDisplay = true
+    }
+
+    func fly(to target: CGPoint, caption: String) {
+        label = caption
+        tint = .systemIndigo
+        let start = tip
+        let began = now
+        let duration = reduceMotion ? 0.0 : 0.48
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: 1 / 60, repeats: true) { [weak self] tick in
+            guard let self else {
+                tick.invalidate()
+                return
+            }
+            let elapsed = now - began
+            if elapsed >= duration {
+                tick.invalidate()
+                move(to: target)
+                flash(caption, color: .systemIndigo)
+                return
+            }
+            let t = elapsed / duration
+            let u = t * t * (3 - 2 * t)
+            let arc = min(26, hypot(target.x - start.x, target.y - start.y) * 0.14)
+            move(
+                to: CGPoint(
+                    x: start.x + (target.x - start.x) * u,
+                    y: start.y + (target.y - start.y) * u + sin(.pi * u) * arc))
+        }
+    }
+
+    func flash(_ caption: String, color: NSColor) {
+        label = caption
+        tint = color
+        pulse = now
+        needsDisplay = true
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: 1 / 60, repeats: true) { [weak self] tick in
+            guard let self else {
+                tick.invalidate()
+                return
+            }
+            if !trail.isEmpty { trail.removeFirst() }
+            needsDisplay = true
+            if now - pulse >= 0.48 { tick.invalidate() }
+        }
+    }
+
+    // A drag follows the events posted by the Rust backend.
+    func track(_ point: CGPoint) {
+        move(to: point)
+        label = "Dragging"
+        tint = .systemTeal
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        func circle(_ p: CGPoint, _ r: CGFloat) -> NSBezierPath {
+            NSBezierPath(ovalIn: NSRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r))
+        }
+        for (index, point) in trail.enumerated() {
+            let alpha = CGFloat(index + 1) / 10
+            tint.withAlphaComponent(alpha * 0.58).setFill()
+            circle(point, 1.8 + alpha * 2.5).fill()
+        }
+        let t = (now - pulse) / 0.48
+        if !reduceMotion && t < 1 {
+            let ripple = circle(tip, 5 + 25 * t)
+            tint.withAlphaComponent(1 - t).setStroke()
+            ripple.lineWidth = 2.5
+            ripple.stroke()
+        }
+
+        let arrow = NSBezierPath()
+        arrow.move(to: tip)
+        for (x, y) in [(6.5, -24.0), (11.0, -14.0), (22.0, -11.5)] {
+            arrow.line(to: CGPoint(x: tip.x + x, y: tip.y + y))
+        }
+        arrow.close()
+        arrow.lineJoinStyle = .round
+        let style: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 11, weight: .semibold),
+            .foregroundColor: NSColor.white,
+        ]
+        let text = "RoomKit  ·  " + label
+        let width = ceil(text.size(withAttributes: style).width) + 23
+        let x = tip.x + 17 + width < bounds.width ? tip.x + 17 : tip.x - width - 6
+        let y = tip.y < 47 ? tip.y + 15 : tip.y - 39
+        let badge = NSRect(x: max(2, x), y: y, width: width, height: 23)
+        NSGraphicsContext.saveGraphicsState()
+        let shadow = NSShadow()
+        shadow.shadowBlurRadius = 5
+        shadow.shadowColor = .black.withAlphaComponent(0.26)
+        shadow.shadowOffset = NSSize(width: 0, height: -1.5)
+        shadow.set()
+        NSColor.white.setStroke()
+        arrow.lineWidth = 4
+        arrow.stroke()
+        tint.setFill()
+        arrow.fill()
+        NSColor(calibratedWhite: 0.11, alpha: 0.96).setFill()
+        NSBezierPath(roundedRect: badge, xRadius: 10, yRadius: 10).fill()
+        NSGraphicsContext.restoreGraphicsState()
+        tint.setFill()
+        circle(CGPoint(x: badge.minX + 9, y: badge.midY), 3).fill()
+        text.draw(at: NSPoint(x: badge.minX + 16, y: badge.minY + 5), withAttributes: style)
+    }
+    func consume(_ event: Cue) {
+        switch event.phase {
+        case "blocked", "failed": flash("Blocked", color: .systemOrange)
+        case "cancelled": flash("Stopped", color: .systemOrange)
+        case "verified": flash("Verified", color: .systemGreen)
+        default: break
+        }
+        guard let p = event.point, p.count == 2 else { return }
+        let at = CGPoint(x: p[0] - event.frame[0], y: event.frame[3] - p[1] + event.frame[1])
+        if event.action == "drag" {
+            timer?.invalidate()
+            track(at)
+            if event.phase == "release" { flash("Released", color: .systemTeal) }
+            return
+        }
+        let labels = [
+            "click_element": "Select", "click": "Click", "type_text": "Typing",
+            "scroll": "Scroll", "press_key": "Key", "set_window_frame": "Resize",
+        ]
+        fly(to: at, caption: labels[event.action] ?? "Working")
+    }
+}
+
+let app = NSApplication.shared
+app.setActivationPolicy(.accessory)
+let panel = NSPanel(
+    contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
+    backing: .buffered, defer: false)
+panel.backgroundColor = .clear
+panel.isOpaque = false
+panel.hasShadow = false
+panel.hidesOnDeactivate = false
+panel.ignoresMouseEvents = true
+panel.setAccessibilityElement(false)
+let companion = Companion(frame: .zero)
+companion.setAccessibilityElement(false)
+panel.contentView = companion
+
+// WindowServer points have a top-left origin. AppKit's origin is bottom-left.
+func present(_ event: Cue) {
+    guard event.frame.count == 4, let screen = NSScreen.screens.first else { return }
+    let f = event.frame
+    let frame = NSRect(x: f[0], y: screen.frame.maxY - f[1] - f[3], width: f[2], height: f[3])
+    if frame != panel.frame { panel.setFrame(frame, display: true) }
+    panel.order(.above, relativeTo: event.window)
+    companion.consume(event)
+}
+
+DispatchQueue.global().async {
+    while let line = readLine() {
+        if let cue = try? JSONDecoder().decode(Cue.self, from: Data(line.utf8)) {
+            DispatchQueue.main.async { present(cue) }
+        }
+    }
+    DispatchQueue.main.async { app.terminate(nil) }
+}
+DispatchQueue.main.async { FileHandle.standardOutput.write(Data("ready\n".utf8)) }
+app.run()

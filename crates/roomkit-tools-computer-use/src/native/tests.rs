@@ -421,3 +421,39 @@ fn scroll_is_bounded_and_native_only() {
         Err(ToolError::UnsupportedResource(_))
     ));
 }
+
+#[tokio::test]
+async fn cursor_feed_is_opt_in_bounded_shared_and_redacted() {
+    let fake = Arc::new(Fake::default());
+    let driver = fake.driver();
+    let input = select(&driver).await;
+    let token = CancellationToken::new();
+    driver.enable_control(&input.window_id).unwrap();
+    driver.inspect_window(input.clone(), &token).await.unwrap();
+    let mut action = press(&input);
+    action.action = ComputerAction::TypeText {
+        text: "sensitive typing".into(),
+    };
+    action.observe = Some(ComputerObservation::Tree);
+    driver.act(action.clone(), &token).await.unwrap();
+    assert_eq!(driver.cursor_events(), Vec::<serde_json::Value>::new());
+    driver.act(action, &token).await.unwrap();
+    let events = driver.clone().cursor_events();
+    assert_eq!(
+        events,
+        vec![serde_json::json!({
+            "action":"type_text","phase":"sent","frame":[-120.0,0.0,100.0,50.0],
+            "window":34,"point":null,
+        })]
+    );
+    assert_eq!(driver.cursor_events(), Vec::<serde_json::Value>::new());
+    let mut snapshot = Snapshot::new(fake.window(), None, "private text");
+    snapshot.cursor = driver.session.cursor.get().cloned().map(|q| (q, "drag"));
+    for i in 0..68 {
+        snapshot.emit("move", Some([f64::from(i), 2.0]));
+    }
+    let events = driver.cursor_events();
+    assert_eq!(events.len(), 64);
+    assert_eq!(events[0]["point"][0], 4.0);
+    assert_eq!(events[63]["point"][0], 67.0);
+}

@@ -15,6 +15,13 @@ User-visible changes by release.
   cursor, a local RoomKit order-entry agent and pointer alignment checks.
   [Watch the sample form](guide/assets/native-cursor.gif).
 
+- Add the host-only `NativeDriver.cursor_events()` feed for local overlays in
+  Python and Rust. On macOS, accessible web areas and links can include
+  HTTP(S) origins. Support Chrome's abbreviated window titles.
+- Add a [French voice and browser example](examples/roomkit_voice_browser.py)
+  with local speech recognition, a temporary Chrome profile, a verified site
+  arrival notice and a spoken summary.
+
 ## 0.6.0
 
 - Add [`manage_automations`](guide/automations.md) for Rust, Python and RoomKit.

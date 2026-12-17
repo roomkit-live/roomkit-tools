@@ -1,0 +1,77 @@
+"""Reusable host-side display of a NativeDriver's cursor telemetry on macOS."""
+
+import asyncio
+import json
+from pathlib import Path
+
+
+class NativeCursor:
+    """Use as an async context manager around the tools sharing one driver."""
+
+    def __init__(self, driver, *, visible=True):
+        self.driver = driver
+        self.visible = visible
+        self.last = None
+        self.events = {}
+        self.changed = asyncio.Event()
+        self._process = None
+        self._task = None
+
+    async def __aenter__(self):
+        self.driver.cursor_events()
+        if self.visible:
+            self._process = await asyncio.create_subprocess_exec(
+                "xcrun",
+                "swift",
+                str(Path(__file__).with_suffix(".swift")),
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+            )
+            try:
+                async with asyncio.timeout(15):
+                    if await self._process.stdout.readline() != b"ready\n":
+                        raise RuntimeError("The cursor panel did not start.")
+            except BaseException:
+                await self._close()
+                raise
+        self._task = asyncio.create_task(self._pump())
+        return self
+
+    async def _close(self):
+        if self._process is not None:
+            self._process.stdin.close()
+            try:
+                await asyncio.wait_for(self._process.wait(), 2)
+            except TimeoutError:
+                self._process.kill()
+                await self._process.wait()
+
+    async def __aexit__(self, *exc):
+        try:
+            if self._task:
+                self._task.cancel()
+                await asyncio.gather(self._task, return_exceptions=True)
+                if not self._task.cancelled():
+                    self._task.result()
+        finally:
+            await self._close()
+
+    async def _draw(self, event):
+        if self.visible:
+            self._process.stdin.write(json.dumps(event).encode() + b"\n")
+            await self._process.stdin.drain()
+
+    async def _pump(self):
+        while True:
+            for event in self.driver.cursor_events():
+                self.last = event
+                self.events[event["phase"]] = event
+                self.changed.set()
+                await self._draw(event)
+            await asyncio.sleep(1 / 90)
+
+    async def verified(self):
+        """Only the host that verified an effect may show the green confirmation."""
+        if self.visible and self.last:
+            await self._draw({**self.last, "phase": "verified", "point": None})
+            await asyncio.sleep(0.65)
