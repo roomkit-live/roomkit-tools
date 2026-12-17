@@ -609,6 +609,14 @@
   "roomkit_tools.MutationPreview": {
     "__init__": ["def", "expected_revision", "text", "clipped"]
   },
+  "roomkit_tools.NativeDriver": {
+    "__bases__": ["bases", "roomkit_tools.ComputerBackend"],
+    "__init__": ["def"],
+    "act": ["async def", "arguments"],
+    "inspect_window": ["async def", "arguments"],
+    "is_available": ["def"],
+    "list_windows": ["async def", "arguments"]
+  },
   "roomkit_tools.NetworkBackend": {
     "check": ["async def", "arguments"],
     "is_available": ["def"],

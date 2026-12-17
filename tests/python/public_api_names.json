@@ -104,6 +104,7 @@
     "Move",
     "MoveTool",
     "MutationPreview",
+    "NativeDriver",
     "NetworkBackend",
     "NetworkCheck",
     "NetworkCheckTool",
@@ -235,7 +236,8 @@
     "ComputerBackend",
     "ComputerInspectWindowTool",
     "ComputerListWindowsTool",
-    "CuaDriver"
+    "CuaDriver",
+    "NativeDriver"
   ],
   "roomkit_tools.desktop": [
     "ActiveWindowTool",

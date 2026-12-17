@@ -1,6 +1,6 @@
-mod capture;
-mod grid;
-use capture::PixelSize;
+#[cfg(test)]
+use crate::MAX_WINDOWS;
+use crate::{MAX_IMAGE, MAX_TEXT, capture::PixelSize, grid, window_list};
 
 use std::{
     fmt::Write as _,
@@ -27,10 +27,6 @@ use crate::{
     ComputerInspectWindowInput, ComputerInspectWindowResult, ComputerListWindowsInput,
     ComputerListWindowsResult, ComputerObservation, ComputerWindow,
 };
-
-const MAX_TEXT: usize = 100_000;
-const MAX_WINDOWS: usize = 256;
-const MAX_IMAGE: usize = 4 * 1024 * 1024;
 
 #[derive(Deserialize)]
 struct Listed {
@@ -361,7 +357,7 @@ impl ComputerBackend for CuaDriver {
                     cancel,
                 )
                 .await?;
-            window_list(response.response)
+            driver_windows(response.response)
         })
     }
 
@@ -514,37 +510,15 @@ fn find_launcher(program: &str) -> Option<PathBuf> {
         })
 }
 
-fn window_list(response: CallToolResult) -> Result<Output<ComputerListWindowsResult>, ToolError> {
+fn driver_windows(
+    response: CallToolResult,
+) -> Result<Output<ComputerListWindowsResult>, ToolError> {
     let listed: Listed = structured(response.structured_content)?;
-    let mut truncated = listed.windows.len() > MAX_WINDOWS;
-    let mut windows = Vec::new();
-    let mut lines = Vec::new();
-    let mut bytes = 0;
-    for w in listed.windows.into_iter().take(MAX_WINDOWS) {
-        let window = ComputerWindow {
-            window_id: format!("{}:{}", w.pid, w.window_id),
-            application: w.app_name,
-            title: w.title,
-        };
-        let line = serde_json::to_string(&window).map_err(|e| failure("encode window list", e))?;
-        bytes += line.len() + 1;
-        if bytes > MAX_TEXT {
-            truncated = true;
-            break;
-        }
-        lines.push(line);
-        windows.push(window);
-    }
-    if windows.is_empty() && !truncated {
-        lines.push("No visible windows.".into());
-    }
-    if truncated {
-        lines.push("[window list truncated]".into());
-    }
-    Ok(Output::new(
-        ComputerListWindowsResult { windows, truncated },
-        lines.join("\n"),
-    ))
+    window_list(listed.windows.into_iter().map(|w| ComputerWindow {
+        window_id: format!("{}:{}", w.pid, w.window_id),
+        application: w.app_name,
+        title: w.title,
+    }))
 }
 
 fn observation(
@@ -699,7 +673,7 @@ mod tests {
             json!({"window_id":34,"pid":12,"app_name":"Editor","title":"draft"});
             MAX_WINDOWS + 1
         ];
-        let list = window_list(response(json!({"windows":windows}), vec![])).unwrap();
+        let list = driver_windows(response(json!({"windows":windows}), vec![])).unwrap();
         assert_eq!(list.data.windows.len(), MAX_WINDOWS);
         assert!(list.data.truncated);
         let first = list.data.windows.first().unwrap();

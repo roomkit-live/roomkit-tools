@@ -48,7 +48,7 @@ pub struct ComputerInspectWindowResult {
     pub window_id: String,
     /// Accessibility tree in reading order.
     pub accessibility_tree: String,
-    /// Cua or the tool clipped the accessibility tree.
+    /// The backend or the tool clipped the accessibility tree.
     pub truncated: bool,
     /// Encoded window image when requested.
     pub screenshot: Option<ImagePayload>,

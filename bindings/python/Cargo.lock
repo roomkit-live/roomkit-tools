@@ -2383,7 +2383,13 @@ name = "roomkit-tools-computer-use"
 version = "0.6.0"
 dependencies = [
  "base64",
+ "block2",
  "image",
+ "libc",
+ "objc2",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-foundation",
  "rmcp",
  "roomkit-tools-core",
  "roomkit-tools-image",

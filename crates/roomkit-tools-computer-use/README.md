@@ -1,5 +1,89 @@
 # roomkit-tools-computer-use
 
+The host selects a `ComputerBackend` and exposes individual tools. Both
+backends use the same listing and inspection schemas in Rust and Python.
+
+| Backend | Observation | Input |
+| --- | --- | --- |
+| `NativeDriver` | Local macOS windows, accessibility text and optional PNG | Read-only |
+| `CuaDriver` | Cua Driver over stdio MCP, locally or in a Space | `computer_act` |
+
+## Local macOS observations
+
+Build from this checkout. The Rust implementation runs inside the host.
+Constructing a driver and calling `is_available()` read no windows and
+request no permission. Availability means the platform backend is present.
+On other systems it returns false and native observations report an
+unsupported resource. The driver never selects Cua automatically.
+
+Share one driver between tools. The host can keep the window list private
+and select one exact title before running an inspection.
+
+```python
+from roomkit_tools import NativeDriver, ComputerListWindowsTool, ComputerInspectWindowTool
+
+async def observe(title):
+    desktop = NativeDriver()
+    listing = await ComputerListWindowsTool(desktop).call({})
+    if not title.strip() or listing["data"]["truncated"]:
+        raise ValueError("Need a title and a complete listing")
+    (window,) = [w for w in listing["data"]["windows"] if w["title"] == title]
+    return await ComputerInspectWindowTool(desktop).call({"window_id": window["window_id"]})
+```
+
+```rust,no_run
+use roomkit_tools_computer_use::{
+    ComputerBackend, ComputerInspectWindowTool, ComputerListWindowsTool, NativeDriver,
+};
+use std::sync::Arc;
+
+let desktop: Arc<dyn ComputerBackend> = Arc::new(NativeDriver::new());
+let listing = ComputerListWindowsTool::new(Arc::clone(&desktop));
+let inspect = ComputerInspectWindowTool::new(desktop);
+```
+
+- `computer_list_windows` enumerates visible, normal-layer windows using
+  CoreGraphics. Titles can be empty when macOS withholds them. Handles
+  belong to this driver and its clones. A refresh retires missing handles.
+  Treat them as transient. A changed process lifetime, a closed window
+  or a target that moves during a read can require another listing.
+- `computer_inspect_window` needs Accessibility permission for the host
+  application or terminal. The backend matches a unique accessibility
+  window by process and frame. Ambiguous matches fail. It omits secure
+  text fields and protected subtrees before reading their labels or values.
+  Results depend on the application's accessibility support. Traversal
+  stops at 1,024 nodes, depth 32 or 100,000 bytes and reports truncation.
+- `include_screenshot` defaults to false. On macOS 14 or later it asks
+  [ScreenCaptureKit](https://developer.apple.com/documentation/screencapturekit/scscreenshotmanager)
+  for that window only. Allow Screen Recording in System Settings under
+  Privacy & Security for pixels and, when required, window titles. Capture
+  uses the window's own pixel scale. The frame uses desktop points, possibly
+  negative. Grid labels use the original image's top-left pixel coordinates.
+  Captures are limited to 8,192 pixels per side, 16 megapixels and 4 MiB
+  encoded PNG. A grid accepts up to 8 megapixels.
+- Window titles, ordinary accessibility text and **unredacted pixels** may
+  contain secrets. The native driver never captures the entire screen as a
+  fallback. Only enable tools and image delivery for content the model may see.
+- The driver admits two blocking workers per instance. A 30-second deadline
+  includes waiting. Cancellation discards the result and stops further work
+  at the next checkpoint. An OS call already in progress can finish later.
+  Omit `computer_act` when configuring this backend. It refuses all actions.
+
+### Run from the repository root
+
+The first command opens a temporary calculator display using the Swift
+toolchain. The model is scripted and local. The agent and window reads are
+real. The host selects the sample before the agent receives a tool result.
+Omit `--screenshot` for text only. The second command uses a window you
+opened and accepts `--grid` for a labelled capture.
+
+```sh
+uv run --no-project --isolated --with '.[roomkit]' python examples/roomkit_native_window.py --demo --screenshot
+cargo run --locked -p roomkit-tools-computer-use --example native_window -- 'Calculator'
+```
+
+## Cua Driver
+
 Observe a desktop using Cua Driver's stdio MCP server. The host selects the
 command, arguments and desktop. Each call starts a process with that command
 and the host's environment. A local installation uses `cua-driver mcp`.

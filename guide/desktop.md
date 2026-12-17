@@ -5,8 +5,9 @@ person drives; each tool does one thing when asked: look at the screen, take a
 photo with a camera, read or fill the clipboard, paste where the person
 clicked, read the selection, name the window in front, set the volume, press a
 media key, start a timer, open an application or a web page. They differ from the [computer use](../crates/roomkit-tools-computer-use/README.md)
-tools, where the agent operates a window itself in several steps through Cua
-Driver: these need no driver and suit a voice assistant.
+tools, which keep a window handle across several calls. For those tools,
+choose `NativeDriver` for read-only macOS access or `CuaDriver` for actions
+and remote desktops.
 
 | Tool | What it does |
 | --- | --- |

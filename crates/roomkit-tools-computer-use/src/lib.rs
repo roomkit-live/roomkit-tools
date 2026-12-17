@@ -1,12 +1,26 @@
-//! Desktop observation and input tools backed by a host-selected Cua Driver MCP command.
-#![forbid(unsafe_code)]
+//! Desktop observation and input tools for a host-selected backend.
+#![deny(unsafe_code)]
 
+#[forbid(unsafe_code)]
+mod capture;
+#[forbid(unsafe_code)]
+mod grid;
+mod native;
+pub use native::NativeDriver;
+
+const MAX_TEXT: usize = 100_000;
+const MAX_WINDOWS: usize = 256;
+const MAX_IMAGE: usize = 4 * 1024 * 1024;
+
+#[forbid(unsafe_code)]
 mod action;
 pub use action::{
     ComputerActInput, ComputerActResult, ComputerActTool, ComputerAction, ComputerDeliveryMode,
     ComputerObservation,
 };
+#[forbid(unsafe_code)]
 mod cua;
+#[forbid(unsafe_code)]
 mod types;
 
 pub use cua::CuaDriver;
@@ -58,6 +72,38 @@ pub trait ComputerBackend: Debug + Send + Sync {
         arguments: ComputerInspectWindowInput,
         cancel: &'a CancellationToken,
     ) -> ComputerFuture<'a, ComputerInspectWindowResult>;
+}
+
+fn window_list(
+    listed: impl ExactSizeIterator<Item = ComputerWindow>,
+) -> Result<Output<ComputerListWindowsResult>, ToolError> {
+    let mut truncated = listed.len() > MAX_WINDOWS;
+    let mut windows = Vec::new();
+    let mut lines = Vec::new();
+    let mut bytes = 0;
+    for window in listed.take(MAX_WINDOWS) {
+        let line = serde_json::to_string(&window).map_err(|e| ToolError::Io {
+            operation: "encode window list",
+            source: e.into(),
+        })?;
+        bytes += line.len() + 1;
+        if bytes > MAX_TEXT {
+            truncated = true;
+            break;
+        }
+        lines.push(line);
+        windows.push(window);
+    }
+    if windows.is_empty() && !truncated {
+        lines.push("No visible windows.".into());
+    }
+    if truncated {
+        lines.push("[window list truncated]".into());
+    }
+    Ok(Output::new(
+        ComputerListWindowsResult { windows, truncated },
+        lines.join("\n"),
+    ))
 }
 
 /// Enumerate the visible windows on the configured desktop.

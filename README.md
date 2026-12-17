@@ -95,6 +95,11 @@ Rust adapter covers the file, code, command, process, web, desktop, network,
 image, PDF, OCR, plan and documentation tools, and `ask_user`; agent
 delegation is not available there yet.
 
+The source checkout includes a read-only `NativeDriver` for macOS. It lists
+windows and reads accessibility text in Rust, with optional single-window
+PNGs on macOS 14+. The [computer use guide](https://github.com/roomkit-live/roomkit-tools/blob/main/crates/roomkit-tools-computer-use/README.md)
+also covers Cua Driver for input and remote desktops.
+
 The desktop assistance tools work beside a person: they look at the screen,
 through the camera and read the clipboard without filtering anything, so the
 person keeps passwords and other secrets off the screen and out of the

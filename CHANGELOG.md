@@ -4,6 +4,10 @@ User-visible changes by release.
 
 ## Unreleased
 
+- Add the read-only [`NativeDriver`](crates/roomkit-tools-computer-use/README.md)
+  in Rust and Python for macOS window discovery, accessibility text and
+  optional single-window screenshots. Cua Driver remains available.
+
 ## 0.6.0
 
 - Add [`manage_automations`](guide/automations.md) for Rust, Python and RoomKit.

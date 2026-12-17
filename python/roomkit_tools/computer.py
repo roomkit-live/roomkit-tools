@@ -29,16 +29,44 @@ class ComputerBackend(ABC):
         raise _native.UnsupportedResourceError("This desktop backend only supports observation.")
 
 
+async def _call(
+    driver: _native._ComputerDriver, name: str, arguments: dict[str, Any]
+) -> dict[str, Any]:
+    token = _native._Cancellation()
+    try:
+        body = await driver.call(name, json.dumps(arguments, allow_nan=False), token)
+        return json.loads(body)
+    finally:
+        token.cancel()
+
+
+class NativeDriver(ComputerBackend):
+    """Read-only local window observations. Share one instance between list and inspect."""
+
+    def __init__(self) -> None:
+        self._native = _native._ComputerDriver.native()
+
+    def is_available(self) -> bool:
+        """Whether this system has a backend. Permission checks happen on use."""
+        return self._native.is_available()
+
+    async def list_windows(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        return await _call(self._native, "computer_list_windows", arguments)
+
+    async def inspect_window(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        return await _call(self._native, "computer_inspect_window", arguments)
+
+
 class CuaDriver(ComputerBackend):
     """Command and arguments that launch Cua Driver over stdio on the chosen desktop."""
 
     def __init__(self, program: str, args: list[str]) -> None:
-        self._native = _native._CuaDriver(program, args)
+        self._native = _native._ComputerDriver(program, args)
 
     @classmethod
     def detect_local(cls) -> CuaDriver | None:
         """Return the installed local driver, if discoverable."""
-        driver = _native._CuaDriver.detect_local()
+        driver = _native._ComputerDriver.detect_local()
         if driver is None:
             return None
         backend = cls.__new__(cls)
@@ -49,29 +77,20 @@ class CuaDriver(ComputerBackend):
     def for_space(cls, space: str) -> CuaDriver:
         """Use the installed Cua Driver in a Linux desktop Space."""
         backend = cls.__new__(cls)
-        backend._native = _native._CuaDriver.for_space(space)
+        backend._native = _native._ComputerDriver.for_space(space)
         return backend
 
     def is_available(self) -> bool:
         return self._native.is_available()
 
-    async def _call(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
-        """Observe the desktop with the same cancellation and limits as Rust."""
-        token = _native._Cancellation()
-        try:
-            body = await self._native.call(name, json.dumps(arguments, allow_nan=False), token)
-            return json.loads(body)
-        finally:
-            token.cancel()
-
     async def list_windows(self, arguments: dict[str, Any]) -> dict[str, Any]:
-        return await self._call("computer_list_windows", arguments)
+        return await _call(self._native, "computer_list_windows", arguments)
 
     async def inspect_window(self, arguments: dict[str, Any]) -> dict[str, Any]:
-        return await self._call("computer_inspect_window", arguments)
+        return await _call(self._native, "computer_inspect_window", arguments)
 
     async def act(self, arguments: dict[str, Any]) -> dict[str, Any]:
-        return await self._call("computer_act", arguments)
+        return await _call(self._native, "computer_act", arguments)
 
 
 class _DesktopTool:
@@ -83,7 +102,7 @@ class _DesktopTool:
     @classmethod
     def definition(cls) -> dict[str, Any]:
         """Return fresh schemas derived from the Rust contracts."""
-        return json.loads(_native._CuaDriver.definition_json(cls._name))
+        return json.loads(_native._ComputerDriver.definition_json(cls._name))
 
 
 class ComputerListWindowsTool(_DesktopTool):

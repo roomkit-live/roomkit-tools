@@ -12,6 +12,8 @@ host permissions.
 | Standalone filesystem | `python examples/discover_files.py` | List, glob, grep and read with actual Rust tools |
 | RoomKit read | `python examples/roomkit_read.py` | A full RoomKit conversation with one selected tool |
 | Delegated read | `python examples/roomkit_delegate.py` | A principal delegates to a researcher and receives its report |
+| Native window, macOS | `python examples/roomkit_native_window.py --demo` | Swift opens a test window. A scripted RoomKit agent reads it with the Rust backend. Add `--screenshot` for a PNG or replace `--demo` with `--title 'Calculator'` for an existing window. |
+| Native window, Rust | `cargo run --locked -p roomkit-tools-computer-use --example native_window -- 'Calculator'` | Inspect an exact window title. Add `--grid` for a labelled capture. See [permissions](../crates/roomkit-tools-computer-use/README.md). |
 | Image viewing | `python examples/roomkit_image.py` | Actual image parts reach the model context |
 
 Standalone examples need only `roomkit-tools`. RoomKit examples need the

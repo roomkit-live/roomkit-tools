@@ -1,6 +1,6 @@
 [package]
 name = "roomkit-tools-computer-use"
-description = "Observe desktop windows through Cua Driver"
+description = "Observe desktop windows natively or through Cua Driver"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -17,8 +17,16 @@ image.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 schemars.workspace = true
-tokio = { workspace = true, features = ["macros", "io-util", "process", "time"] }
+tokio = { workspace = true, features = ["macros", "io-util", "process", "time", "rt", "sync"] }
 tokio-util.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2.workspace = true
+libc.workspace = true
+objc2.workspace = true
+objc2-core-foundation.workspace = true
+objc2-core-graphics.workspace = true
+objc2-foundation.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt-multi-thread"] }

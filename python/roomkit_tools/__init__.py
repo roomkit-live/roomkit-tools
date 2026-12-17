@@ -30,6 +30,7 @@ from .computer import (
     ComputerInspectWindowTool,
     ComputerListWindowsTool,
     CuaDriver,
+    NativeDriver,
 )
 from .desktop import (
     ActiveWindowTool,
@@ -243,6 +244,7 @@ __all__ = [
     "MemoryBackend",
     "MemoryTool",
     "LocalNetwork",
+    "NativeDriver",
     "NetworkBackend",
     "NetworkCheck",
     "NetworkCheckTool",

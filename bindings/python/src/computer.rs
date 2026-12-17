@@ -1,24 +1,32 @@
 //! Python bindings for the same two native desktop observations.
 use pyo3::prelude::*;
 use roomkit_tools_computer_use::{
-    ComputerActTool, ComputerBackend, ComputerInspectWindowTool, ComputerListWindowsTool, CuaDriver,
+    ComputerActTool, ComputerBackend, ComputerInspectWindowTool, ComputerListWindowsTool,
+    CuaDriver, NativeDriver,
 };
 use std::sync::Arc;
 
 use super::{Cancellation, InvalidInputError, ToolError, tool_error};
 
-#[pyclass(name = "_CuaDriver", frozen, module = "roomkit_tools._native")]
+#[pyclass(name = "_ComputerDriver", frozen, module = "roomkit_tools._native")]
 #[derive(Clone, Debug)]
-pub(super) struct PythonCuaDriver {
-    backend: Arc<CuaDriver>,
+pub(super) struct PythonComputerDriver {
+    backend: Arc<dyn ComputerBackend>,
 }
 
 #[pymethods]
-impl PythonCuaDriver {
+impl PythonComputerDriver {
     #[new]
     fn new(program: String, args: Vec<String>) -> Self {
         Self {
             backend: Arc::new(CuaDriver::new(program, args)),
+        }
+    }
+
+    #[staticmethod]
+    fn native() -> Self {
+        Self {
+            backend: Arc::new(NativeDriver::new()),
         }
     }
 

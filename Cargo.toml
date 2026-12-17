@@ -90,6 +90,10 @@ zbus = { version = "6", default-features = false, features = ["tokio"] }
 # Windows' clipboard, keystrokes, windows, captures, sound and notifications,
 # through Win32 and WinRT in the desktop crate's one unsafe module.
 windows = { version = "0.101", default-features = false }
+# Window discovery, process lifetimes and single-window captures on macOS.
+libc = "0.2"
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFArray", "CFData", "CFDictionary", "CFNumber", "CFString", "CFCGTypes", "objc2"] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "CGWindow", "CGImage", "CGGeometry", "objc2"] }
 objc2 = { version = "0.6.5", default-features = false, features = ["std", "exception"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSDictionary", "NSEnumerator", "NSError", "NSObject", "NSString", "NSValue", "objc2-core-foundation"] }
 objc2-av-foundation = { version = "0.3.2", default-features = false, features = [
@@ -131,12 +135,8 @@ quick-xml = { version = "0.42", default-features = false }
 socket2 = { version = "0.6", features = ["all"] }
 
 [workspace.lints.rust]
-# Two exceptions: `new_session` in crates/roomkit-tools-process/src/unix.rs
-# (`setsid` between fork and exec), allowed on that function only, and the
-# `win32` module of crates/roomkit-tools-desktop, Win32 on Windows, which has no
-# safe interface. Every other library crate root, every example target and
-# every other module of those two crates forbids unsafe code; integration tests
-# deny it.
+# Unsafe calls are confined to platform integrations (including the desktop
+# and computer-use backends) and the process setup between fork and exec.
 unsafe_code = "deny"
 missing_docs = "warn"
 missing_debug_implementations = "warn"
