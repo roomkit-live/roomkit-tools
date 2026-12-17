@@ -32,7 +32,41 @@ uv run --no-project --isolated --with '.[roomkit]' \
 
 Wait for `Listening · Mac desktop · vision on`. If the terminal says
 `browser only`, restart with `--desktop`. The `--vision` flag adds images
-to the observations available in the selected mode.
+to the observations available in the selected mode. To see the Dock
+and other visible windows together, use the following option.
+
+## Share the main display
+
+**`--full-screen` sends unredacted images of the entire main display to
+the voice provider.** This can include other apps, private messages,
+notifications and credentials. Close sensitive content first. Allow Screen
+Recording for the terminal in macOS. This option requires `--desktop` and
+includes `--vision`.
+
+```sh
+uv run --no-project --isolated --with '.[roomkit]' \
+  --with 'roomkit[local-audio,webrtc-aec,realtime-openai]>=0.124' --with pillow \
+  python examples/roomkit_realtime_browser.py --desktop --full-screen --full-duplex
+```
+
+Check for `Listening · Mac desktop · FULL SCREEN`. Make the Dock visible on
+the main display and try “Regarde le Dock. Quelle icône est à droite de
+Spotify ?” Then ask the assistant to open the app by name.
+
+- `Screen · speech` marks a snapshot triggered by speech detection. This can
+  happen before transcription, including on a false detection. If the
+  provider omits the speech event, the transcript can trigger the capture.
+- `Screen · requested` marks a fresh snapshot when the model calls
+  `computer_screen`, for example after “Regarde maintenant”.
+- `Screen · after app_open` shows the refresh following an action. The log
+  reports the image size and elapsed time or a capture error.
+
+The frames preserve the whole display and scale down to at most 1568 pixels
+on the longest edge. There is no continuous video while idle. A hidden Dock,
+covered controls and other monitors are outside this view. A separate window
+inspection supplies a close-up and accessible controls. To open an app the
+assistant can use its name or focus an existing window. Clicks and drags
+still target an inspected window. There is no direct click on the Dock.
 
 ## Open an app and verify the result
 
@@ -52,7 +86,8 @@ an installed app bundle. The host brings the selected window forward,
 checks that it is in front and returns its current controls and, with
 vision, a fresh image. A request for another observation uses
 `computer_current_window`. Keep sensitive windows out of the foreground.
-The Dock and the rest of the screen are outside a single window image.
+With `--vision` alone, the Dock and the rest of the screen stay outside
+the window image.
 
 Look for `front` and `image + text` in the terminal. The host reports
 `sent` for dispatched input. A change in the accessibility tree can help
@@ -107,8 +142,8 @@ that has already reached an app.
 
 For Gemini, use `GEMINI_API_KEY`, replace `realtime-openai` with
 `realtime-gemini` and add `--provider gemini`. For text-only observation,
-omit `--vision` and `--with pillow`. This keeps accessible controls,
-typing, keyboard shortcuts, scrolling and window placement available.
+omit `--vision`, `--full-screen` and `--with pillow`. This keeps accessible
+controls, typing, keyboard shortcuts, scrolling and window placement available.
 Scrolling uses a local capture to determine pixel scale.
 
 ## Follow the pointer

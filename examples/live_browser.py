@@ -339,13 +339,13 @@ class Browser:
         raise Refused("Unknown browser action.")
 
 
-def thumbnail(data):
+def thumbnail(data, *, size=(960, 720), quality=72):
     from PIL import Image
 
     with Image.open(io.BytesIO(base64.b64decode(data))) as image:
-        image.thumbnail((960, 720))
+        image.thumbnail(size)
         out = io.BytesIO()
-        image.convert("RGB").save(out, "JPEG", quality=72)
+        image.convert("RGB").save(out, "JPEG", quality=quality)
         return out.getvalue()
 
 

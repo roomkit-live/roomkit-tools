@@ -19,7 +19,15 @@ from live_browser import (
     origin_for,
     public_homepage,
 )
-from live_desktop import DESKTOP_PROMPT, Desktop, app_key, needs_confirmation, offset_of
+from live_desktop import (
+    DESKTOP_PROMPT,
+    SCREEN_PROMPT,
+    WINDOW_PROMPT,
+    Desktop,
+    app_key,
+    needs_confirmation,
+    offset_of,
+)
 from live_desktop import READS as DESKTOP_READS
 from live_desktop import WRITES as DESKTOP_WRITES
 from native_browser import BrowserStartupError
@@ -182,6 +190,8 @@ class Conversation:
                 raise ValueError("Desktop control requires a live session.")
             self.tools.extend(desktop.tools)
         self.using_desktop = False
+        self.full_screen = bool(desktop and desktop.full_screen)
+        self.screen_task = None
         self.stopped = asyncio.Event()
         self.final = asyncio.Event()
         self.transcript = ""
@@ -238,11 +248,22 @@ class Conversation:
         return "idle"
 
     def stop(self):
+        if self.screen_task:
+            self.screen_task.cancel()
         self.browser.stop()
         if self.desktop:
             self.desktop.stop()
         self.stopped.set()
         self.final.set()
+
+    def start_screen(self):
+        # Never block the realtime receive loop on macOS capture or JPEG encoding.
+        if self.full_screen and self.desktop.send_image:
+            if self.screen_task:
+                self.screen_task.cancel()
+            self.screen_task = asyncio.create_task(
+                self.desktop.share_screen(self.browser.turn, "speech")
+            )
 
     def speech_start(self, session):
         if self.stopped.is_set():
@@ -256,6 +277,7 @@ class Conversation:
         self.final.clear()
         self.transcript = ""
         self.remaining = 0
+        self.start_screen()
 
     def hear(self, session, text, role, final):
         if self.stopped.is_set():
@@ -274,6 +296,9 @@ class Conversation:
         elif final and text:
             if self.final.is_set():
                 self.speech_start(session)
+            elif self.screen_task is None:
+                # A provider can deliver a transcript without a speech-start event.
+                self.start_screen()
             self.remaining = 8
             if self.confirmation:
                 target, expected_turn, deadline = self.confirmation
@@ -476,6 +501,8 @@ class Conversation:
             if name in {"browser_open", "browser_launch"} and "host" in args:
                 label += " · " + origin_for(args["host"])
             await asyncio.wait_for(self.final.wait(), 4)
+            if self.screen_task:
+                await asyncio.gather(self.screen_task, return_exceptions=True)
             async with self.browser.lock:
                 self.browser.check_turn(turn)
                 if time.monotonic() > self.expires:
@@ -483,6 +510,16 @@ class Conversation:
                 self.tool = name
                 try:
                     result = await self.execute(turn, name, args)
+                    if (
+                        self.full_screen
+                        and name in WRITES
+                        and not (
+                            result.get("confirmation_required")
+                            or result.get("selection_required")
+                            or result.get("error")
+                        )
+                    ):
+                        result["screen"] = await self.desktop.share_screen(turn, "after " + name)
                 finally:
                     self.tool = None
                 self.browser.check_turn(turn)
@@ -596,6 +633,8 @@ Relis la page pour vérifier le résultat. Ne répète jamais une action à effe
         instructions += """
 Tu peux lire le texte et les contrôles des fenêtres. Décris ce que tu lis. Les images de la
 fenêtre sont disponibles en relançant la démo avec --vision."""
+    if conversation.desktop:
+        instructions += "\n" + (SCREEN_PROMPT if conversation.full_screen else WINDOW_PROMPT)
     instructions += "\nSites préautorisés pour une nouvelle navigation : " + ", ".join(
         sorted(browser.allowed)
     )
@@ -664,7 +703,9 @@ async def run(args, browser):
         full_duplex=args.full_duplex, aec_delay_ms=args.aec_delay_ms, prebuffer_ms=args.prebuffer_ms
     )
     classifier = JevClassifier(api_key=os.environ["TYPESAFE_API_KEY"]) if args.jev else None
-    desktop = Desktop(browser, vision=args.vision) if args.desktop else None
+    desktop = (
+        Desktop(browser, vision=args.vision, full_screen=args.full_screen) if args.desktop else None
+    )
     conversation = Conversation(
         browser,
         live=args.live,
@@ -694,10 +735,13 @@ async def run(args, browser):
                         )
 
                     desktop.send_image = send_image
+                vision = "vision on" if args.vision else "text only"
+                if args.full_screen:
+                    vision = "FULL SCREEN"
                 print(
                     "Listening ·",
                     "Mac desktop" if desktop else "browser only" if args.live else "preview only",
-                    "· vision on" if args.vision else "· text only",
+                    "· " + vision,
                     "· WebRTC AEC3" if transport.feeds_aec_reference else "· AEC off",
                     "· full duplex" if args.full_duplex else "· half duplex",
                     "· Jev on" if classifier else "· Jev off",
@@ -710,7 +754,17 @@ async def run(args, browser):
                         "For existing windows, restart with --desktop. Add --vision for images.",
                         flush=True,
                     )
-                if args.vision:
+                elif args.full_screen:
+                    print(
+                        "Sharing the main display on speech and actions, including notifications.",
+                        flush=True,
+                    )
+                else:
+                    print(
+                        "Windows only. To see the Dock, restart with --desktop --full-screen.",
+                        flush=True,
+                    )
+                if args.vision and not args.full_screen:
                     frames = asyncio.create_task(
                         changed_frames(browser, channel, session, conversation.active)
                     )
@@ -725,6 +779,8 @@ async def run(args, browser):
             finally:
                 conversation.stop()
                 cursor.state = "stopped"
+                if conversation.screen_task:
+                    await asyncio.gather(conversation.screen_task, return_exceptions=True)
                 if frames:
                     frames.cancel()
                     await asyncio.gather(frames, return_exceptions=True)
@@ -782,8 +838,17 @@ def main():
     )
     parser.add_argument("--allow-host", action="append", default=[], help="Extra HTTPS hostname.")
     parser.add_argument("--vision", action="store_true", help="Share changed window images.")
+    parser.add_argument(
+        "--full-screen",
+        action="store_true",
+        help="With --desktop, share the entire main display at speech start and after actions. "
+        "Includes other windows and notifications. Enables --vision.",
+    )
     parser.add_argument("--jev", action="store_true", help="Check actions with TypeSafe Jev.")
     args = parser.parse_args()
+    if args.full_screen and not args.desktop:
+        parser.error("--full-screen requires --desktop.")
+    args.vision = args.vision or args.full_screen
     args.live = args.live or args.desktop
     if args.aec_delay_ms is not None and not 0 <= args.aec_delay_ms <= 500:
         parser.error("--aec-delay-ms must be between 0 and 500.")

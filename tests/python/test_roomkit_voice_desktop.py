@@ -79,6 +79,129 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             demo.Conversation(self.host, desktop=self.desktop)
 
+    def use_screen(self):
+        self.desktop = demo.Desktop(self.host, full_screen=True)
+        self.desktop.send_image = AsyncMock()
+        self.chat = demo.Conversation(
+            self.host, live=True, desktop=self.desktop, log_transcript=False
+        )
+        self.addCleanup(self.chat.stop)
+        self.enterContext(patch.object(live_desktop, "thumbnail", return_value=b"screen JPEG"))
+        capture = self.enterContext(patch.object(live_desktop, "ScreenCaptureTool"))
+        capture.return_value.call = AsyncMock(
+            return_value={
+                "data": {
+                    "target": "screen",
+                    "image": {"base64": "test PNG"},
+                    "width": 1500,
+                    "height": 950,
+                }
+            }
+        )
+        return capture.return_value.call
+
+    async def test_window_vision_does_not_share_the_desktop(self):
+        with patch.object(live_desktop, "ScreenCaptureTool") as capture:
+            chat = demo.Conversation(
+                self.host, live=True, desktop=demo.Desktop(self.host, vision=True)
+            )
+            chat.desktop.send_image = AsyncMock()
+            self.addCleanup(chat.stop)
+            chat.speech_start(None)
+            chat.hear(None, "Regarde le Dock.", "user", True)
+            self.assertIn("error", json.loads(await chat.handle("computer_screen", {})))
+            self.assertIsNone(chat.screen_task)
+            capture.assert_not_called()
+
+    async def test_screen_arrives_during_speech_and_refresh_is_independent_of_window_access(self):
+        capture = self.use_screen()
+        async with RoomKit() as kit:
+            provider = MockRealtimeProvider()
+            channel = demo.attach(kit, provider, MockRealtimeTransport(), self.chat, "alloy")
+            await kit.create_room(room_id="live")
+            await kit.attach_channel("live", "voice")
+            session = await channel.start_session("live", "local", connection=None)
+            config = provider.calls[0].args
+            self.assertIn("computer_screen", {tool["name"] for tool in config["tools"]})
+            self.assertIn("computer_screen", config["system_prompt"])
+            capture.assert_not_awaited()
+            await provider.simulate_speech_start(session)
+            await self.chat.screen_task
+            capture.assert_awaited_once_with({"target": "screen"})
+            self.assertFalse(self.chat.final.is_set())
+            self.desktop.send_image.assert_awaited_once()
+            await provider.simulate_transcription(session, "Regarde à côté de Spotify.", "user")
+            result = await self.call("computer_screen")
+            self.assertEqual(result, {"display": "main", "image_pixels": "1500 x 950"})
+            self.assertEqual(self.desktop.send_image.await_count, 2)
+            self.assertFalse(self.desktop.has_image)
+            self.factory.assert_not_called()
+            await channel.end_session(session)
+
+    async def test_screen_refresh_cannot_supply_window_pixel_coordinates(self):
+        self.use_screen()
+        self.show(CHROME)
+        self.driver.inspect_window.return_value = {
+            "text": "Window pixels: 800 x 500, origin at the top left.\n" + PAGE,
+            "data": {"screenshot": {"base64": "fixture"}},
+        }
+        self.say("Regarde mon navigateur puis le Dock.")
+        window = await self.call("browser_read")
+        self.assertEqual(window["original_pixels"], "800 x 500")
+        self.assertTrue(self.desktop.has_image)
+        self.assertEqual((await self.call("computer_screen"))["display"], "main")
+        result = await self.call("computer_click", version=window["version"], x=30, y=20)
+        self.assertIn("No current image", result["error"])
+        self.driver.act.assert_not_awaited()
+
+    async def test_screen_after_action_keeps_the_receipt_on_capture_failure(self):
+        capture = self.use_screen()
+        self.chat.hear(None, "Ouvre Form.", "user", True)
+        await self.chat.screen_task
+        capture.assert_awaited_once()
+        capture.side_effect = live_desktop.AccessRefusedError("protected details")
+        result = await self.call("app_open", application="Form")
+        self.assertTrue(result["foreground"])
+        self.assertNotIn("error", result)
+        self.assertIn("Screen Recording", result["screen"]["error"])
+        self.assertEqual(capture.await_count, 2)
+        self.desktop.send_image.assert_awaited_once()
+
+    async def test_full_screen_after_input_but_not_while_waiting_for_confirmation(self):
+        capture = self.use_screen()
+        self.say("Utilise ce formulaire.")
+        version = await self.select()
+        result = await self.call("computer_click_element", version=version, row=3)
+        self.assertTrue(result["confirmation_required"])
+        capture.assert_awaited_once()
+        self.say("Oui.")
+        result = await self.call("computer_click_element", version=version, row=3)
+        self.assertEqual(result["sent"], "click_element")
+        self.assertEqual(result["screen"]["display"], "main")
+        self.assertEqual(capture.await_count, 3)
+        self.assertIn("after computer_click_element", self.desktop.send_image.await_args.args[1])
+
+    async def test_interrupting_or_stopping_drops_pending_screen(self):
+        capture = self.use_screen()
+        started = asyncio.Event()
+
+        async def slow(args):
+            started.set()
+            await asyncio.Event().wait()
+
+        capture.side_effect = slow
+        self.chat.speech_start(None)
+        await asyncio.wait_for(started.wait(), 1)
+        first = self.chat.screen_task
+        started.clear()
+        self.chat.speech_start(None)
+        await asyncio.wait_for(started.wait(), 1)
+        self.assertTrue(first.cancelled())
+        self.chat.stop()
+        await asyncio.gather(self.chat.screen_task, return_exceptions=True)
+        self.assertTrue(self.chat.screen_task.cancelled())
+        self.desktop.send_image.assert_not_awaited()
+
     def show(self, *windows):
         self.driver.list_windows.return_value["data"]["windows"] = list(windows)
         self.driver.inspect_window.return_value = observation(PAGE)

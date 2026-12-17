@@ -4,6 +4,11 @@ User-visible changes by release.
 
 ## Unreleased
 
+- Add [main display sharing](guide/voice-desktop.md#share-the-main-display)
+  to the Mac voice demo with `--desktop --full-screen`. The voice provider
+  receives snapshots at speech start, on request and after actions. These
+  include the Dock, other windows and notifications when visible.
+
 - Center the agent pointer on the active display when a realtime voice
   session starts.
 
