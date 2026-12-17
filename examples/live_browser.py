@@ -92,11 +92,15 @@ async def installed_browsers():
     return sorted(BROWSERS.intersection(result["data"]["applications"]))
 
 
-async def resolve_browser(name):
-    apps = await installed_browsers()
+def browser_key(name):
     aliases = {"chrome": "google chrome", "edge": "microsoft edge", "brave": "brave browser"}
     key = name.strip().casefold()
-    matches = [app for app in apps if app.casefold() == aliases.get(key, key)]
+    return aliases.get(key, key)
+
+
+async def resolve_browser(name):
+    apps = await installed_browsers()
+    matches = [app for app in apps if app.casefold() == browser_key(name)]
     if len(matches) != 1:
         raise Refused(
             "Browser not found. Use browser_list and ask which installed browser to open."
@@ -105,7 +109,6 @@ async def resolve_browser(name):
 
 
 async def launch_browser(application, origin):
-    # A handoff to the desktop never gives this session control of an existing window.
     args = {"application": application}
     if origin:
         args["url"] = origin + "/"
@@ -114,7 +117,6 @@ async def launch_browser(application, origin):
         "launched": application,
         "requested_origin": origin,
         "verified": False,
-        "message": "macOS received the request. This browser has no read or click access.",
     }
 
 

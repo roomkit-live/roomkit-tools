@@ -19,7 +19,7 @@ from live_browser import (
     origin_for,
     public_homepage,
 )
-from live_desktop import DESKTOP_PROMPT, Desktop, needs_confirmation
+from live_desktop import DESKTOP_PROMPT, Desktop, needs_confirmation, offset_of
 from live_desktop import READS as DESKTOP_READS
 from live_desktop import WRITES as DESKTOP_WRITES
 from native_browser import BrowserStartupError
@@ -34,12 +34,15 @@ SAMPLE_RATE = 24_000
 LIVE_PROMPT = """Tu as accès à cet ordinateur Mac et aux outils pour piloter ses navigateurs.
 Utilise-les pour exécuter les demandes de la personne. Quand la demande est claire, appelle
 immédiatement le bon outil. Ne te contente pas de donner des instructions ou de promettre
-une action. Tu peux ouvrir Chrome toi-même. Tu n'as pas besoin d'une fenêtre déjà ouverte.
-Pour « ouvre roomkit.live », appelle browser_open avec host="roomkit.live", puis browser_read.
+une action."""
+BROWSER_ONLY_PROMPT = """Tu peux ouvrir Chrome toi-même, même s'il est fermé.
+Pour lire une fenêtre personnelle déjà ouverte, explique comment relancer cette démo avec --desktop.
 Pour chercher un navigateur installé, utilise browser_list. Pour lancer une application de
 navigation nommée (par exemple Safari), utilise browser_launch avec son nom installé et,
 si demandé, le site. Cette ouverture système ne confirme pas l’arrivée sur le site.
-Utilise par défaut browser_open pour lire, cliquer et faire défiler une page dans Chrome.
+Utilise par défaut browser_open pour lire, cliquer et faire défiler une page dans Chrome."""
+NAVIGATION_PROMPT = """Pour « ouvre roomkit.live », appelle browser_open avec host="roomkit.live",
+puis browser_read.
 Pour une recherche Google utilise browser_search puis browser_follow sur le résultat HTTPS
 qui correspond à la demande, avec sa version et son numéro de ligne. Vérifie ensuite la page.
 Distingue l'adresse demandée de l'origine observée. Annonce ton arrivée après vérification,
@@ -99,20 +102,20 @@ TOOLS = [
     tool("browser_list", "Find installed web browsers on this Mac."),
     tool(
         "browser_launch",
-        "Launch a named installed browser, optionally with a homepage. "
-        "No inspection of personal windows.",
+        "Launch a named installed browser, optionally with a homepage.",
         browser="string",
         host="string",
     ),
     tool(
         "browser_open",
-        "Start Chrome and open a public HTTPS homepage. "
+        "Start a NEW temporary Chrome profile and open a public HTTPS homepage. "
         "Pass the domain, e.g. roomkit.live. No running browser required.",
         host="string",
     ),
     tool(
         "browser_read",
-        "Read text (offset by 1800) and links (link_offset by 18). Both offsets default to 0.",
+        "Refresh the current browser observation. In temporary Chrome, page text by 1800 "
+        "and links by 18. For desktop windows use next_offset for controls.",
         offset="integer",
         link_offset="integer",
     ),
@@ -220,7 +223,7 @@ class Conversation:
                 return "checking"
             if self.tool.endswith(("type_text", "press_key")):
                 return "typing"
-            if self.tool.endswith(("open", "launch", "search")):
+            if self.tool.endswith(("open", "launch", "search", "existing")):
                 return "opening"
             if self.tool in WRITES:
                 return "acting"
@@ -338,9 +341,24 @@ class Conversation:
 
     async def execute(self, turn, name, args):
         self.browser.check_turn(turn)
-        self.using_desktop = name in DESKTOP_READS or name in DESKTOP_WRITES
+        desktop_write = name in DESKTOP_WRITES
+        if desktop_write or name == "computer_inspect_window":
+            self.using_desktop = True
         if name in DESKTOP_READS:
             return await self.desktop.read(turn, name, args)
+        if (
+            name == "browser_read"
+            and self.desktop
+            and (self.using_desktop or not self.browser.driver)
+        ):
+            self.using_desktop = True
+            return await self.desktop.read_browser(turn, offset_of(args))
+        if self.using_desktop and name in {"browser_follow", "browser_scroll", "check_page"}:
+            raise Refused("Use browser_read and computer_* tools in the selected Mac window.")
+        if name == "browser_read" and self.live and not self.browser.driver:
+            raise Refused(
+                "No temporary Chrome window. Restart with --desktop for existing windows."
+            )
         if name == "check_page":
             view = await self.browser.read()
             answers = await self.classifier.classify(
@@ -369,27 +387,32 @@ class Conversation:
             if self.confirmation:
                 raise Refused("Wait for the user's answer before another action.")
             self.remaining -= 1
-            executor = self.desktop if self.using_desktop else self.browser
-            proposal = await executor.proposal(name, args)
+            if name == "browser_existing":
+                proposal = await self.desktop.find_browser(turn, args.get("browser", ""))
+                if proposal.get("selection_required"):
+                    return proposal
+            else:
+                executor = self.desktop if desktop_write else self.browser
+                proposal = await executor.proposal(name, args)
             self.browser.check_turn(turn)
             new_site = None
             target = None
             if name in {"browser_open", "browser_launch"} and proposal.get("origin"):
                 origin = proposal["origin"]
                 target = (name, origin, proposal.get("application", "Chrome"))
-            if self.using_desktop and needs_confirmation(proposal):
+            if desktop_write and needs_confirmation(proposal):
                 fingerprint = hashlib.sha256(json.dumps(args, sort_keys=True).encode()).hexdigest()
                 target = (name, fingerprint, proposal["application"])
             if self.confirmed and self.confirmed != target:
                 raise Refused("The user confirmed a different action. No input sent.")
-            if self.using_desktop and target and self.confirmed != target:
+            if desktop_write and target and self.confirmed != target:
                 self.confirmation = (target, self.browser.turn + 1, time.monotonic() + 30)
                 return {
                     "confirmation_required": True,
                     "next": "Describe this exact action and its consequences in French, ask "
                     "for confirmation and wait. On yes repeat the same tool and arguments.",
                 }
-            if target and not self.using_desktop and target[1] not in self.browser.allowed:
+            if target and not desktop_write and target[1] not in self.browser.allowed:
                 if not self.live:
                     return {"preview": name, "executed": False, "confirmation_required": True}
                 if self.confirmed != target:
@@ -404,11 +427,26 @@ class Conversation:
                 return {"preview": name, "executed": False}
             self.confirmed = None
             self.confirmation = None
-            if self.using_desktop:
+            if desktop_write:
                 return await self.desktop.execute(turn, proposal)
             if name == "browser_launch":
                 self.browser.check_turn(turn)
-                return await launch_browser(proposal["application"], proposal["origin"])
+                application = proposal["application"]
+                receipt = await launch_browser(application, proposal["origin"])
+                if not self.desktop:
+                    return {
+                        **receipt,
+                        "next": "Inspect personal windows by restarting with --desktop.",
+                    }
+                self.using_desktop = True
+                observation = await self.desktop.after_launch(turn, application)
+                if proposal["origin"]:
+                    receipt["verified"] = proposal["origin"] == observation.get("origin")
+                return {**receipt, **observation}
+            if name in {"browser_open", "browser_search"}:
+                self.using_desktop = False
+                if self.desktop:
+                    self.desktop.release()
             if new_site:
                 self.browser.allowed.update(new_site)
         return await self.browser.perform(turn, name, args)
@@ -470,6 +508,8 @@ class Conversation:
         if "error" in result:
             status = "blocked"
             self.blocked_until = time.monotonic() + 1.5
+        elif result.get("selection_required"):
+            status = "choose window"
         elif "preview" in result:
             status = "preview"
         elif result.get("confirmation_required"):
@@ -477,6 +517,7 @@ class Conversation:
         detail = (
             result.get("error")
             or result.get("question")
+            or result.get("application")
             or result.get("origin")
             or result.get("launched")
             or ", ".join(result.get("browsers", []))
@@ -511,13 +552,28 @@ def attach(kit, provider, transport, conversation, voice):
         reads = names & {"browser_read", "check_page", *DESKTOP_READS}
         options["tool_invalidation"] = {n: reads for n in (WRITES & names)}
     browser = conversation.browser
-    instructions = (LIVE_PROMPT if conversation.live else PREVIEW_PROMPT) + "\n" + PROMPT
-    if conversation.desktop:
-        instructions = DESKTOP_PROMPT + "\n" + instructions
-    else:
+    mode = DESKTOP_PROMPT if conversation.desktop else BROWSER_ONLY_PROMPT
+    instructions = (
+        "\n".join([LIVE_PROMPT, mode, NAVIGATION_PROMPT]) if conversation.live else PREVIEW_PROMPT
+    )
+    instructions += "\n" + PROMPT
+    if not conversation.desktop:
         instructions += "\nLimite-toi aux pages publiques et aux navigateurs."
-    instructions += "\nSites préautorisés : " + ", ".join(sorted(browser.allowed))
-    instructions += ". Pour un autre site, utilise browser_open pour demander confirmation."
+    elif conversation.desktop.vision:
+        instructions += """
+Tu reçois aussi une image de la fenêtre inspectée si la capture réussit. Pour un lien ordinaire,
+si computer_click_element ne semble rien faire, appelle browser_read pour vérifier. Si le lien
+est toujours visible et que la page n'a pas changé, propose un clic à sa position sur l'image
+avec computer_click, en pixels de la fenêtre originale. Attends la confirmation avant le geste.
+Relis la page pour vérifier le résultat. Ne répète jamais une action à effet sensible."""
+    else:
+        instructions += """
+Tu peux lire le texte et les contrôles des fenêtres. Décris ce que tu lis. Les images de la
+fenêtre sont disponibles en relançant la démo avec --vision."""
+    instructions += "\nSites préautorisés pour une nouvelle navigation : " + ", ".join(
+        sorted(browser.allowed)
+    )
+    instructions += ". Pour ouvrir un autre site, demande confirmation via l'outil de navigation."
     channel = RealtimeVoiceChannel(
         "voice",
         provider=provider,
@@ -528,6 +584,7 @@ def attach(kit, provider, transport, conversation, voice):
         output_sample_rate=SAMPLE_RATE,
         tools=conversation.tools,
         tool_handler=conversation.handle,
+        tool_search=False,
         tool_timeout_seconds=40,
         tool_recovery=False,
         **options,
@@ -613,7 +670,8 @@ async def run(args, browser):
                     desktop.send_image = send_image
                 print(
                     "Listening ·",
-                    "Mac desktop" if desktop else "browser" if args.live else "preview only",
+                    "Mac desktop" if desktop else "browser only" if args.live else "preview only",
+                    "· vision on" if args.vision else "· text only",
                     "· WebRTC AEC3" if transport.feeds_aec_reference else "· AEC off",
                     "· full duplex" if args.full_duplex else "· half duplex",
                     "· Jev on" if classifier else "· Jev off",
@@ -621,6 +679,11 @@ async def run(args, browser):
                     "· Ctrl+C to stop",
                     flush=True,
                 )
+                if not desktop:
+                    print(
+                        "For existing windows, restart with --desktop. Add --vision for images.",
+                        flush=True,
+                    )
                 if args.vision:
                     frames = asyncio.create_task(
                         changed_frames(browser, channel, session, conversation.active)
@@ -651,7 +714,11 @@ def main():
     parser.add_argument("--provider", choices=("openai", "gemini"), default="openai")
     parser.add_argument("--voice", help="Provider voice name.")
     parser.add_argument("--model", help="Override RoomKit's default realtime model.")
-    parser.add_argument("--live", action="store_true", help="Allow browser actions.")
+    parser.add_argument(
+        "--live",
+        action="store_true",
+        help="Control a temporary Chrome window. Use --desktop for existing windows.",
+    )
     parser.add_argument(
         "--desktop",
         action="store_true",

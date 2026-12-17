@@ -51,8 +51,11 @@ let inspect = ComputerInspectWindowTool::new(desktop);
   application or terminal. The backend matches a unique accessibility
   window by process and frame. Ambiguous matches fail. It omits secure
   text fields and protected subtrees before reading their labels or values.
-  Results depend on the application's accessibility support. Traversal
-  stops at 1,024 nodes, depth 32 or 100,000 bytes and reports truncation.
+  Results depend on the application's accessibility support. In Chromium
+  browsers the driver also queries the application role to request the
+  page tree. The renderer can populate it asynchronously, so a second
+  inspection can reveal more than the first. Traversal stops at 1,024 nodes,
+  depth 32 or 100,000 bytes and reports truncation.
   Accessible `AXWebArea` and `AXLink` rows can include an `origin=https://example.org`
   annotation before their quoted labels. This reports the HTTP(S) scheme,
   host and nondefault port from the accessibility URL. Page titles, link text

@@ -26,7 +26,7 @@ uv run --no-project --isolated --with '.[roomkit]' \
   python examples/roomkit_realtime_browser.py --provider openai --live --full-duplex
 ```
 
-Wait for `Listening · live`. Start with a direct request. Chrome can be closed.
+Wait for `Listening · browser only`. Start with a direct request. Chrome can be closed.
 
 1. “Ouvre le site roomkit.live et lis-moi la page.”
 2. “Ouvre la documentation et lis-moi les premiers titres.”
@@ -38,8 +38,10 @@ The host uses `browser_open` for a fresh Chrome profile. It accepts either
 `roomkit.live` or `https://roomkit.live/`. For a named browser, `browser_list`
 filters the applications installed on the Mac and `browser_launch` asks macOS
 to open the selected browser, optionally with a homepage. This can open a
-**personal browser profile**. The assistant cannot inspect or click there.
-Only the temporary Chrome window is controlled and closed on exit.
+**personal browser profile**. With `--live` alone, the assistant can only
+read and control temporary Chrome. To ask “Ouvre mon navigateur existant et
+dis-moi ce que tu vois”, start a [desktop session](voice-desktop.md#describe-a-browser-you-already-have-open)
+with `--desktop --vision`. Only the temporary browser closes on exit.
 
 For Google, try “Va sur Google, cherche RoomKit Live, clique sur le résultat
 officiel, dis-moi quand tu es arrivé et explique-moi ce que fait RoomKit.”

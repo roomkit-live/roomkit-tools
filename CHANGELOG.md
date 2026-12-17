@@ -4,6 +4,10 @@ User-visible changes by release.
 
 ## Unreleased
 
+- Fix [existing browser access in desktop voice sessions](guide/voice-desktop.md#describe-a-browser-you-already-have-open).
+  The assistant can select a visible browser, describe its current tab and
+  refresh the same window on follow-up questions. The macOS driver requests
+  page accessibility data from already-running Chromium browsers.
 - Add [voice control of Mac applications](guide/voice-desktop.md) with
   `--desktop` and a persistent cursor showing speech and tool activity
   across windows in the realtime demo.

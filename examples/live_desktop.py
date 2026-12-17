@@ -5,19 +5,34 @@ import hashlib
 import json
 import re
 
-from live_browser import RISK, Refused, thumbnail
-from native_browser import ROW
+from live_browser import BROWSERS, RISK, Refused, browser_key, thumbnail
+from native_browser import ROW, page
 from roomkit_tools import (
+    AccessRefusedError,
     AppListTool,
     AppOpenTool,
     ComputerActTool,
+    LimitExceededError,
     LocalDesktop,
     NativeDriver,
     ToolError,
+    UnsupportedResourceError,
 )
 
 DESKTOP_PROMPT = """Tu as le contrôle du Mac par les outils natifs. Utilise-les dès que la personne
-demande une action, y compris hors du navigateur. app_list trouve le nom installé, app_open ouvre
+demande une action, y compris hors du navigateur.
+Pour « ouvre mon navigateur web existant » ou « montre-moi mon navigateur », appelle immédiatement
+browser_existing sans argument, ou avec browser si la personne précise son nom. Cet outil retrouve
+et inspecte la fenêtre ouverte, sans changer d'onglet ni d'adresse. Ne lance pas une nouvelle
+navigation. Si plusieurs fenêtres sont proposées, demande laquelle puis utilise
+computer_inspect_window.
+Pour « dis-moi ce que tu vois » dans le navigateur, appelle browser_read à nouveau. Décris le titre,
+le site et le contenu réellement observés. Précise ce qui manque si la lecture est partielle.
+Dans une fenêtre personnelle utilise les outils computer_* pour agir et pour parcourir les lignes.
+Réserve browser_open et browser_search aux nouvelles navigations dans un Chrome temporaire,
+browser_follow et browser_scroll aux pages de ce Chrome. Pour lancer un navigateur nommé,
+utilise browser_launch, éventuellement avec le site demandé, puis browser_read.
+app_list trouve le nom installé, app_open ouvre
 ou active une application. computer_list_windows trouve les fenêtres déjà ouvertes. Choisis la bonne
 fenêtre, puis appelle computer_inspect_window avec son window_id. Demande une précision s'il y a
 plusieurs cibles plausibles. Ne consulte que les fenêtres utiles à la demande.
@@ -40,7 +55,7 @@ ACTIONS = {
     "computer_" + item["properties"]["type"]["const"]: item
     for item in ComputerActTool.definition()["input_schema"]["$defs"]["ComputerAction"]["anyOf"]
 }
-WRITES = {"app_open", *ACTIONS}
+WRITES = {"app_open", "browser_existing", *ACTIONS}
 
 
 def desktop_tools(vision):
@@ -54,12 +69,18 @@ def desktop_tools(vision):
         }
 
     string = {"type": "string"}
-    page = {"offset": {"type": "integer"}}
+    pagination = {"offset": {"type": "integer"}}
     tools = [
+        schema(
+            "browser_existing",
+            "Bring an already open web browser forward and inspect its current tab. "
+            "Omit browser unless the user names one. Never opens a URL or a new profile.",
+            {"browser": string},
+        ),
         schema(
             "app_list",
             "Find installed apps by optional name substring. Pages of 60.",
-            {"query": string, **page},
+            {"query": string, **pagination},
         ),
         schema(
             "app_open",
@@ -70,13 +91,13 @@ def desktop_tools(vision):
         schema(
             "computer_list_windows",
             "List visible Mac windows, optionally by app. Pages of 24.",
-            {"application": string, **page},
+            {"application": string, **pagination},
         ),
         schema(
             "computer_inspect_window",
             "Select a listed window and inspect its controls. "
             "Use next_offset for more text. List again before switching windows.",
-            {"window_id": string, **page},
+            {"window_id": string, **pagination},
             ["window_id"],
         ),
     ]
@@ -136,6 +157,7 @@ class Desktop:
         self.driver = None
         self.window = None
         self.version = None
+        self.has_image = False
         self.serial = 0
         self.rows = {}
 
@@ -157,7 +179,7 @@ class Desktop:
     async def apps(self):
         return (await AppListTool(self.local).call({}))["data"]["applications"]
 
-    async def windows(self, args, turn):
+    async def windows(self, args, turn, *, browsers_only=False):
         if self.listing:
             self.listing.stop()
         self.listing = NativeDriver()
@@ -165,7 +187,20 @@ class Desktop:
         data = (await self.listing.list_windows({}))["data"]
         self.host.check_turn(turn)
         query = args.get("application", "").casefold()
-        matches = [w for w in data["windows"] if query in (w["application"] or "").casefold()]
+        if browsers_only:
+            query = browser_key(query)
+            matches = [
+                w
+                for w in data["windows"]
+                if w["application"] in BROWSERS
+                and (not query or w["application"].casefold() == query)
+            ]
+            # CoreGraphics lists normal windows front to back. A temporary Chrome
+            # window can be in front too, so ask when both sessions are present.
+            if matches and matches[0] == data["windows"][0] and not self.host.driver:
+                matches = matches[:1]
+        else:
+            matches = [w for w in data["windows"] if query in (w["application"] or "").casefold()]
         start = offset_of(args)
         batch = matches[start : start + 24]
         self.offered = {w["window_id"]: w for w in batch}
@@ -174,6 +209,37 @@ class Desktop:
             "more": start + 24 < len(matches),
             "truncated": data["truncated"],
         }
+
+    async def find_browser(self, turn, browser=""):
+        """Offer only browser windows. Never guess between two background windows."""
+        self.release()
+        result = await self.windows({"application": browser}, turn, browsers_only=True)
+        choices = result["windows"]
+        if not choices:
+            raise Refused(
+                "No matching browser window visible on this desktop. Ask the user to restore "
+                "the window or name the app to activate with app_open."
+            )
+        if len(choices) > 1 or result["truncated"]:
+            return {
+                **result,
+                "selection_required": True,
+                "next": "Ask which window, then call computer_inspect_window with its window_id.",
+            }
+        window = choices[0]
+        return {"application": window["application"], "window_id": window["window_id"]}
+
+    async def read_browser(self, turn, offset=0, *, application=None):
+        if application or not self.window or self.window["application"] not in BROWSERS:
+            target = await self.find_browser(turn, application or "")
+            if target.get("selection_required"):
+                return target
+            window_id = target["window_id"]
+        else:
+            window_id = self.window["window_id"]
+        return await self.read(
+            turn, "computer_inspect_window", {"window_id": window_id, "offset": offset}
+        )
 
     def select(self, window_id):
         if self.window and window_id == self.window["window_id"]:
@@ -200,7 +266,15 @@ class Desktop:
 
     async def inspect(self, turn, offset=0):
         self.version = None
-        text, pixels, data = await self.snapshot(turn, self.vision)
+        try:
+            text, pixels, data = await self.snapshot(turn, self.vision)
+        except (AccessRefusedError, LimitExceededError, UnsupportedResourceError):
+            if not self.vision:
+                raise
+            # A missing capture permission or oversized PNG need not prevent a
+            # text answer. Retry only the same handle, without requesting pixels.
+            self.host.check_turn(turn)
+            text, pixels, data = await self.snapshot(turn, False)
         self.serial += 1
         self.text = text
         excerpt = text[offset : offset + 5600]
@@ -215,6 +289,24 @@ class Desktop:
             "tree": excerpt,
             "truncated": data.get("truncated", False),
         }
+        if self.window["application"] in BROWSERS:
+            # A tab switch changes the accessible title without changing the window handle.
+            # Page content can also start well past the first screen of toolbar controls.
+            origin, _, lines = page(text)
+            root = next(
+                (
+                    row
+                    for line in text.splitlines()
+                    if (row := ROW.match(line)) and row[3] == "AXWindow"
+                ),
+                None,
+            )
+            report.update(
+                title=json.loads(root[5])[:180] if root and root[5] else "",
+                origin=origin,
+                excerpt=" ".join(lines)[:1800],
+                controls="Use computer_* with this version for actions in this window.",
+            )
         if offset + 5600 < len(text):
             report["next_offset"] = offset + 5600
         if self.vision and self.send_image and data.get("screenshot") and pixels:
@@ -226,6 +318,9 @@ class Desktop:
             )
             self.host.check_turn(turn)
             report["original_pixels"] = dimensions
+        self.has_image = "original_pixels" in report
+        if self.vision and not self.has_image:
+            report["capture"] = "Image unavailable. Describe only the accessible text."
         self.version = hashlib.sha256(f"{self.serial}:{text}".encode()).hexdigest()[:12]
         return {**report, "version": self.version}
 
@@ -259,6 +354,8 @@ class Desktop:
             return {"application": matches[0]}
         if self.version is None or args["version"] != self.version:
             raise Refused("Inspect the selected window again before acting.")
+        if name in {"computer_click", "computer_drag"} and not self.has_image:
+            raise Refused("No current image. Use accessible controls or inspect again.")
         action = {k: v for k, v in args.items() if k != "version"}
         action["type"] = name.removeprefix("computer_")
         if name == "computer_click_element":
@@ -267,17 +364,32 @@ class Desktop:
             action["name"] = self.rows[action["row"]]
         return {"application": self.window["application"] or "Mac", "action": action}
 
+    async def after_launch(self, turn, application):
+        self.release()
+        await asyncio.sleep(0.45)
+        self.host.check_turn(turn)
+        if application in BROWSERS:
+            return await self.read_browser(turn, application=application)
+        return await self.windows({"application": application}, turn)
+
     async def execute(self, turn, proposal):
         self.host.check_turn(turn)
-        if "action" not in proposal:
-            self.version = None
-            await AppOpenTool(self.local).call(proposal)
-            await asyncio.sleep(0.45)
+        if "window_id" in proposal:
+            # Recheck the same driver handle after a potentially slow classifier.
+            # Never send an address or launch an app for a vanished window.
+            windows = (await self.listing.list_windows({}))["data"]["windows"]
             self.host.check_turn(turn)
-            return {
-                "launched": proposal["application"],
-                **await self.windows({"application": proposal["application"]}, turn),
-            }
+            window_id = proposal["window_id"]
+            if not any(w["window_id"] == window_id for w in windows):
+                raise Refused("The selected window disappeared. List windows again.")
+            if windows[0]["window_id"] != window_id:
+                await AppOpenTool(self.local).call({"application": proposal["application"]})
+                self.host.check_turn(turn)
+            return await self.read(turn, "computer_inspect_window", {"window_id": window_id})
+        if "action" not in proposal:
+            await AppOpenTool(self.local).call(proposal)
+            application = proposal["application"]
+            return {"launched": application, **await self.after_launch(turn, application)}
         self.version = None
         action = proposal["action"].copy()
         kind = action["type"]

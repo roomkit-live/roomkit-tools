@@ -12,6 +12,7 @@ from roomkit.voice.realtime import MockRealtimeProvider, MockRealtimeTransport
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
 with patch.object(sys, "path", [str(EXAMPLES), *sys.path]):
+    import live_browser
     import live_desktop
     import roomkit_realtime_browser as demo
     from native_cursor import NativeCursor
@@ -20,6 +21,12 @@ TREE = """Window frame in desktop units: x=24, y=30, width=400, height=300.
 - [1] AXWindow "Form"
   - [2] AXTextField "Message"
   - [3] AXButton "Send"
+"""
+CHROME = {"application": "Google Chrome", "title": "Old tab", "window_id": "chrome-1"}
+PAGE = """- [1] AXWindow "RoomKit - Google Chrome"
+  - [2] AXWebArea origin=https://roomkit.live "Home"
+    - [3] AXHeading "Conversations"
+    - [4] AXLink origin=https://roomkit.live "Documentation"
 """
 WINDOW = {"application": "Form", "title": "Fixture", "window_id": "win-1"}
 
@@ -71,6 +78,156 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("computer_drag", {t["name"] for t in live_desktop.desktop_tools(True)})
         with self.assertRaises(ValueError):
             demo.Conversation(self.host, desktop=self.desktop)
+
+    def show(self, *windows):
+        self.driver.list_windows.return_value["data"]["windows"] = list(windows)
+        self.driver.inspect_window.return_value = observation(PAGE)
+        opener = self.enterContext(patch.object(live_desktop, "AppOpenTool"))
+        opener.return_value.call = AsyncMock()
+        return opener.return_value.call
+
+    async def test_existing_browser_refreshes_same_window_on_followup(self):
+        opener = self.show(WINDOW, CHROME)
+        self.host.driver = driver()  # An older temporary browser must stay out of the answer.
+        self.say("Ouvre mon navigateur web existant.")
+        result = await self.call("browser_existing")
+        opener.assert_awaited_once_with({"application": "Google Chrome"})
+        self.assertEqual(result["window_id"], "chrome-1")
+        self.assertEqual(result["origin"], "https://roomkit.live")
+        self.assertEqual(result["title"], "RoomKit - Google Chrome")
+        self.assertEqual(result["excerpt"], "Conversations")
+        self.driver.enable_control.assert_called_once_with("chrome-1")
+        self.assertFalse(self.chat.active())
+        self.driver.inspect_window.return_value = observation(
+            PAGE.replace("RoomKit", "New tab").replace("Conversations", "Today's news")
+        )
+        self.say("Et maintenant, dis-moi ce que tu vois.")
+        refreshed = await self.call("browser_read")
+        self.assertEqual(refreshed["title"], "New tab - Google Chrome")
+        self.assertEqual(refreshed["excerpt"], "Today's news")
+        self.assertNotEqual(refreshed["version"], result["version"])
+        self.assertEqual(refreshed["window_id"], result["window_id"])
+        self.assertIn("error", await self.call("browser_follow", version=result["version"], row=4))
+        self.host.driver.inspect_window.assert_not_awaited()
+        self.driver.act.assert_not_awaited()
+        self.say("Clique sur Documentation.")
+        click = await self.call("computer_click_element", version=refreshed["version"], row=4)
+        self.assertEqual(click["sent"], "click_element")
+        self.assertEqual(self.driver.act.await_args.args[0]["window_id"], "chrome-1")
+
+    async def test_existing_browser_never_opens_a_new_profile_or_guesses(self):
+        opener = self.show(WINDOW)
+        self.assertIn("visible", (await self.call("browser_existing"))["error"])
+        self.assertIn("error", await self.call("browser_existing", host="roomkit.live"))
+        self.driver.list_windows.return_value["data"]["windows"] = [
+            WINDOW,
+            CHROME,
+            CHROME | {"window_id": "chrome-2"},
+        ]
+        result = await self.call("browser_existing", browser="Chrome")
+        self.assertTrue(result["selection_required"])
+        self.assertEqual([w["window_id"] for w in result["windows"]], ["chrome-1", "chrome-2"])
+        opener.assert_not_awaited()
+        self.driver.inspect_window.assert_not_awaited()
+        self.say("La deuxième.")
+        chosen = await self.call("computer_inspect_window", window_id="chrome-2")
+        self.assertEqual(chosen["window_id"], "chrome-2")
+        self.assertEqual((await self.call("browser_read"))["window_id"], "chrome-2")
+
+    async def test_browser_read_alone_inspects_without_launching_or_changing_focus(self):
+        opener = self.show(WINDOW, CHROME)
+        self.say("Qu'est-ce que tu vois dans mon navigateur ?")
+        self.assertEqual((await self.call("browser_read"))["excerpt"], "Conversations")
+        opener.assert_not_awaited()
+        self.driver.act.assert_not_awaited()
+
+    async def test_named_launch_in_desktop_mode_returns_observation(self):
+        self.show(WINDOW, CHROME)
+        with (
+            patch.object(live_browser, "installed_browsers", return_value=["Google Chrome"]),
+            patch.object(live_browser, "AppOpenTool") as opener,
+        ):
+            opener.return_value.call = AsyncMock()
+            result = await self.call("browser_launch", browser="Chrome", host="roomkit.live")
+            opener.return_value.call.assert_awaited_once_with(
+                {"application": "Google Chrome", "url": "https://roomkit.live/"}
+            )
+        self.assertNotIn("message", result)
+        self.assertEqual(result["excerpt"], "Conversations")
+        self.assertEqual(result["window_id"], (await self.call("browser_read"))["window_id"])
+
+    async def test_browser_activation_honors_interruption(self):
+        opener = self.show(WINDOW, CHROME)
+        opener.side_effect = lambda args: self.say("Attends.")
+        result = await self.call("browser_existing")
+        self.assertIn("Interrupted", result["error"])
+        self.driver.inspect_window.assert_not_awaited()
+
+    async def test_foreground_browser_needs_no_activation(self):
+        opener = self.show(CHROME, CHROME | {"window_id": "chrome-2"})
+        result = await self.call("browser_existing")
+        self.assertEqual(result["window_id"], "chrome-1")
+        opener.assert_not_awaited()
+
+    async def test_closed_window_never_relaunches_the_app(self):
+        opener = self.show(WINDOW, CHROME)
+        self.driver.list_windows.side_effect = [
+            {"data": {"windows": [WINDOW, CHROME], "truncated": False}},
+            {"data": {"windows": [WINDOW], "truncated": False}},
+        ]
+        self.assertIn("disappeared", (await self.call("browser_existing"))["error"])
+        opener.assert_not_awaited()
+        self.driver.inspect_window.assert_not_awaited()
+
+    async def test_visual_link_click_requires_fresh_image_and_spoken_confirmation(self):
+        self.show(CHROME)
+        chat = demo.Conversation(self.host, live=True, desktop=demo.Desktop(self.host, vision=True))
+        self.chat = chat
+        self.addCleanup(chat.stop)
+        chat.desktop.send_image = AsyncMock()
+        self.driver.inspect_window.return_value = {
+            "text": "Window pixels: 800 x 500, origin at the top left.\n" + PAGE,
+            "data": {"screenshot": {"base64": "fixture"}},
+        }
+        with patch.object(live_desktop, "thumbnail", return_value=b"jpeg"):
+            self.say("Lis mon navigateur.")
+            report = await self.call("browser_read")
+            self.assertEqual(report["original_pixels"], "800 x 500")
+            chat.desktop.send_image.assert_awaited_once()
+            self.say("Clique sur le lien visible.")
+            args = {"version": report["version"], "x": 36, "y": 90}
+            self.assertTrue((await self.call("computer_click", **args))["confirmation_required"])
+            self.driver.act.assert_not_awaited()
+            self.say("Oui.")
+            self.assertEqual((await self.call("computer_click", **args))["sent"], "click")
+            self.driver.act.assert_awaited_once()
+            self.assertEqual(self.driver.act.await_args.args[0]["window_id"], "chrome-1")
+
+    async def test_missing_capture_preserves_text_and_disables_pixel_actions(self):
+        self.show(CHROME)
+        self.desktop.vision = True
+        self.desktop.send_image = AsyncMock()
+        self.driver.inspect_window.side_effect = [
+            observation(PAGE),
+            live_desktop.AccessRefusedError("screen recording"),
+            observation(PAGE),
+        ]
+        result = await self.call("browser_existing")
+        self.assertEqual(result["excerpt"], "Conversations")
+        self.assertIn("unavailable", result["capture"])
+        self.desktop.send_image.assert_not_awaited()
+        with self.assertRaisesRegex(demo.Refused, "No current image"):
+            await self.desktop.proposal("computer_click", {"version": result["version"]})
+
+    async def test_browser_only_session_has_no_personal_window_access(self):
+        opener = self.show(CHROME)
+        chat = demo.Conversation(self.host, live=True)
+        self.assertNotIn("browser_existing", {t["name"] for t in chat.tools})
+        chat.hear(None, "Ouvre mon navigateur.", "user", True)
+        self.assertIn("error", json.loads(await chat.handle("browser_existing", {})))
+        self.assertIn("error", json.loads(await chat.handle("browser_read", {})))
+        self.factory.assert_not_called()
+        opener.assert_not_awaited()
 
     async def test_open_uses_exact_installed_application(self):
         with (
@@ -158,7 +315,11 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
             await kit.create_room(room_id="live")
             await kit.attach_channel("live", "voice")
             session = await channel.start_session("live", "local", connection=None)
-            self.assertIn("computer_list_windows", provider.calls[0].args["system_prompt"])
+            config = provider.calls[0].args
+            self.assertIn("computer_list_windows", config["system_prompt"])
+            self.assertIn("browser_existing", config["system_prompt"])
+            self.assertIn("browser_existing", {t["name"] for t in config["tools"]})
+            self.assertNotIn("No inspection of personal windows", str(config["tools"]))
             self.assertEqual(self.chat.status(False), "idle")
             await provider.simulate_speech_start(session)
             self.assertEqual(self.chat.status(False), "hearing")

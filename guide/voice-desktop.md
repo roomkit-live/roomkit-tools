@@ -30,8 +30,44 @@ uv run --no-project --isolated --with '.[roomkit]' \
   python examples/roomkit_realtime_browser.py --desktop --vision --full-duplex
 ```
 
-Wait for `Listening · Mac desktop`. Try a new, unsaved document in a
-low-risk app before using personal content.
+Wait for `Listening · Mac desktop · vision on`. If the terminal says
+`browser only`, restart with `--desktop`. The `--vision` flag adds images
+to the observations available in the selected mode.
+
+## Describe a browser you already have open
+
+Leave a harmless page visible in the browser. Try two separate turns.
+
+1. “Ouvre mon navigateur web existant.”
+2. Change tabs yourself and ask “Et maintenant, dis-moi ce que tu vois.”
+
+Look for `browser_existing` followed by `browser_read` in the terminal.
+The first call looks for a visible browser window on the current desktop.
+It prefers a browser already in front, or a single matching window.
+If several windows are plausible, name the browser or choose a window by
+title. A minimized or hidden window may need to be restored first.
+
+The host asks macOS to activate a background browser without sending a URL.
+It reads the selected window by its handle. The second call reads that
+same window again, including the current tab's accessible title, page
+origin and text when available. With `--vision`, each inspection also
+requests a fresh image of this window. If capture fails, the host tries
+a text-only observation. Pixel clicks and drags require a current image.
+
+A request to open a new public website can still use `browser_open` in
+temporary Chrome. Say “Reviens à mon navigateur existant” to select
+a personal window again. The assistant uses the desktop tools for controls
+in that window.
+
+Some browsers acknowledge an accessibility click even when the page stays
+put. For an ordinary link, the assistant should check the page again. If
+the link is still visible with vision enabled, it can propose a click at
+the link's position. That requires a fresh spoken confirmation. A later
+read verifies where the browser landed.
+
+## Try another app
+
+Try a new, unsaved document in a low-risk app before using personal content.
 
 1. “Ouvre TextEdit et crée un nouveau document vide.”
 2. “Écris « Bonjour depuis RoomKit » dans ce document et relis le texte.”

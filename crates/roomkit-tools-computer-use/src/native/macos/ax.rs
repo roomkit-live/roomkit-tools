@@ -305,7 +305,24 @@ fn locate(window: &Window, cancel: &CancellationToken) -> Result<(Element, Eleme
 }
 
 pub(super) fn read(window: &Window, cancel: &CancellationToken) -> Result<(String, bool)> {
-    let (_, root) = locate(window, cancel)?;
+    let (app, root) = locate(window, cancel)?;
+    // A running Chromium browser can expose only its toolbar until an assistive
+    // client queries the application's role. Request it without setting any
+    // accessibility flags. The renderer may populate the page asynchronously.
+    if matches!(
+        window.application.as_deref(),
+        Some(
+            "Google Chrome"
+                | "Chromium"
+                | "Brave Browser"
+                | "Microsoft Edge"
+                | "Arc"
+                | "Opera"
+                | "Vivaldi"
+        )
+    ) {
+        drop(app.attribute("AXRole"));
+    }
     let observed = tree::read(root.clone(), cancel)?;
     if !root.matches(window)? {
         return Err(stale());
