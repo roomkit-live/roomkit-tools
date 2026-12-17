@@ -34,6 +34,32 @@ Wait for `Listening · Mac desktop · vision on`. If the terminal says
 `browser only`, restart with `--desktop`. The `--vision` flag adds images
 to the observations available in the selected mode.
 
+## Open an app and verify the result
+
+The model is instructed to use tools silently and answer in one short
+sentence after checking the result. Ask for a description when you want
+more detail. The model chooses the words and the tools.
+
+For example, with a visible app running under Python, try these requests.
+
+1. “Ouvre RoomKit Assistant.”
+2. “Regarde la fenêtre devant moi.”
+3. “Va dans les profils d’agents.”
+
+`app_open` looks for a matching visible app or an exact window title
+under a runtime such as Python. This handles development builds without
+an installed app bundle. The host brings the selected window forward,
+checks that it is in front and returns its current controls and, with
+vision, a fresh image. A request for another observation uses
+`computer_current_window`. Keep sensitive windows out of the foreground.
+The Dock and the rest of the screen are outside a single window image.
+
+Look for `front` and `image + text` in the terminal. The host reports
+`sent` for dispatched input. A change in the accessibility tree can help
+identify a new view, but the model must still check the requested result.
+If the tree changed before dispatch, `refreshed` means the host returned
+a new observation without sending the old gesture.
+
 ## Describe a browser you already have open
 
 Leave a harmless page visible in the browser. Try two separate turns.
@@ -94,16 +120,19 @@ playback. The agent's pointer moves to targets reported by the native
 driver, follows posted drag events and parks near the top right after
 the action. Actions without target coordinates only change the label.
 The pointer can lag input and does not certify success. Use `--no-cursor`
-to hide it or `--no-transcript` to hide spoken requests in the terminal.
+to hide it or `--no-transcript` to hide both sides of the transcript
+in the terminal.
 
 ## How an action reaches the Mac
 
-- `app_list` searches installed names. `app_open` resolves one installed
-  name and asks macOS to launch or activate it. An app may present a dialog
-  or have no visible window. The agent can list windows again.
-- `computer_list_windows` reports visible windows, optionally filtered by
-  application. `computer_inspect_window` binds the native driver to one
-  listed handle. To switch targets, the agent requests a fresh listing.
+- `app_list` searches installed names. A query also returns matching visible
+  windows. If no existing window matches, `app_open` can launch an exact
+  installed name. The host waits briefly for a window. When no window
+  appears the launch stays unverified.
+- `computer_list_windows` searches by application or title.
+  `computer_focus_window` raises a listed window without moving or clicking
+  it. `computer_inspect_window` reads one listed window without activating it.
+  To switch targets, the agent requests a fresh listing.
   The old driver stops when the new target is selected.
 - The agent gets a version, a page of numbered accessibility rows and, with
   vision, an image with the original pixel dimensions. A new inspection
@@ -115,8 +144,10 @@ to hide it or `--no-transcript` to hide spoken requests in the terminal.
   Desktop keyboard and pointer input requests foreground focus.
 - The host asks for a fresh spoken “oui” for a pixel click, drag, Return,
   deletion key, selected shortcuts, certain text entries and controls with
-  sensitive labels. The answer only applies to the same arguments and
-  window version on the next turn, within 30 seconds. This is a heuristic.
+  sensitive labels. Moving or resizing a window, or opening an app whose
+  name is missing from the transcript, also requires confirmation. The
+  answer applies to the same arguments and, for gestures, window version
+  on the next turn within 30 seconds. This is a heuristic.
   A shortcut or control can still affect data, other apps and services.
   macOS permissions and the native driver's protected-field checks apply.
 - Optional `--jev` sends the transcript and proposed action, potentially

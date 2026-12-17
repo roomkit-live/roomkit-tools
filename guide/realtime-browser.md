@@ -81,8 +81,9 @@ model key, see [Ask for RoomKit Live in French](../crates/roomkit-tools-computer
 ## What the terminal shows
 
 The live instructions tell the model to act on the Mac using its tools and
-verify the result. The terminal shows the final **user** transcript, the
-tool name, time and outcome. For example, a successful request can look like
+verify the result. The terminal shows final user and assistant transcripts
+when the provider supplies them, plus the tool name, time and outcome.
+A successful request can look like
 
 ```text
 You · "Ouvre le site roomkit.live et lis-moi la page."
@@ -90,8 +91,8 @@ browser_open · https://roomkit.live · ok · 2537 ms · https://www.roomkit.liv
 browser_read · ok · 52 ms · https://www.roomkit.live
 ```
 
-- Use `--no-transcript` to hide spoken text, including the partial stop
-  command. Tool logs can still show hostnames. The example writes no audio
+- Use `--no-transcript` to hide both speakers' text, including the partial
+  stop command. Tool logs can still show hostnames. The example writes no audio
   or transcript file. Treat terminal scrollback as private.
 - If you see `blocked`, read the reason on that line. With `--jev`, look for
   the scores immediately above it. Try the first command without `--jev` to
@@ -131,7 +132,7 @@ include Jev. This demo uses RoomKit's own voice, tool and classifier APIs.
 | Step | Responsible component | What happens |
 | --- | --- | --- |
 | Hear the request | `LocalAudioBackend` and `RealtimeVoiceChannel` | The provider hears the microphone and streams speech back. RoomKit provider callbacks track user speech and tool calls in arrival order. |
-| Choose a step | OpenAI Realtime or Gemini Live | The model emits a typed tool call. The host waits up to four seconds for a final user transcript and ignores assistant transcripts. |
+| Choose a step | OpenAI Realtime or Gemini Live | The model emits a typed tool call. The host waits up to four seconds for a final user transcript and never treats assistant speech as user input. |
 | Find a target | [Browser](../examples/live_browser.py) | `browser_search` opens a Google query. `browser_open` opens a hostname. Each starts a disposable Chrome profile. The host binds one uniquely titled window. |
 | Inspect | [Page parser](../examples/native_browser.py) | `browser_read` returns the observed origin, a version, up to 1,800 characters and 18 HTTPS links with row numbers. Advance `offset` or `link_offset` to read more. Nested frames and browser controls are omitted from text. |
 | Decide | Host and optional Jev | `browser_follow` requires a row from the last batch and its version. The host checks the destination, rejects common risky labels and resolves the real label before asking Jev. |

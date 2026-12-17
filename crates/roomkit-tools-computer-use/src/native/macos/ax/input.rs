@@ -225,13 +225,15 @@ pub(in crate::native::macos) fn perform(
         root,
         window,
         cancel,
-        foreground: matches!(input.delivery_mode, Some(ComputerDeliveryMode::Foreground)),
+        foreground: matches!(input.action, ComputerAction::FocusWindow {})
+            || matches!(input.delivery_mode, Some(ComputerDeliveryMode::Foreground)),
     };
     if dest.foreground {
         dest.raise()?;
     }
     dest.verify()?;
     match &input.action {
+        ComputerAction::FocusWindow {} => Ok("Verified the selected window has foreground focus."),
         ComputerAction::ClickElement { row, name } => dest.element(snapshot, *row, name),
         ComputerAction::TypeText { text } => {
             use tree::Element as _;

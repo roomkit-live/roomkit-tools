@@ -4,6 +4,12 @@ User-visible changes by release.
 
 ## Unreleased
 
+- [Desktop voice sessions](guide/voice-desktop.md#open-an-app-and-verify-the-result)
+  find running apps by name or runtime window title, check foreground
+  focus and inspect the result. The terminal shows both sides of the
+  conversation unless you pass `--no-transcript`. Rust exhaustive matches
+  on `ComputerAction` need the native-only `FocusWindow {}` variant.
+
 - Fix [existing browser access in desktop voice sessions](guide/voice-desktop.md#describe-a-browser-you-already-have-open).
   The assistant can select a visible browser, describe its current tab and
   refresh the same window on follow-up questions. The macOS driver requests

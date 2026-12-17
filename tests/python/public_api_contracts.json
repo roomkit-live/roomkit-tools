@@ -772,6 +772,7 @@
      "key",
      "modifiers"
     ],
+    "focus_window": [],
     "set_window_frame": [
      "height",
      "width",

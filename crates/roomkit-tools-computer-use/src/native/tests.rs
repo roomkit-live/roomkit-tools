@@ -329,6 +329,27 @@ async fn control_requires_an_explicit_binding_and_a_new_read_per_action() {
 }
 
 #[tokio::test]
+async fn focus_is_native_only_and_consumes_a_bound_observation() {
+    let fake = Arc::new(Fake::default());
+    let driver = fake.driver();
+    let input = select(&driver).await;
+    let token = CancellationToken::new();
+    let mut request = press(&input);
+    request.action = ComputerAction::FocusWindow {};
+    assert!(request.action.clone().request().is_err());
+    assert!(driver.act(request.clone(), &token).await.is_err());
+    driver.enable_control(&input.window_id).unwrap();
+    assert!(driver.act(request.clone(), &token).await.is_err());
+    driver.inspect_window(input, &token).await.unwrap();
+    request.delivery_mode = Some(crate::ComputerDeliveryMode::Background);
+    assert!(driver.act(request.clone(), &token).await.is_err());
+    request.delivery_mode = None;
+    driver.act(request.clone(), &token).await.unwrap();
+    assert!(driver.act(request, &token).await.is_err());
+    assert_eq!(fake.actions.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
 async fn failed_follow_up_keeps_the_receipt_and_does_not_repeat_input() {
     let fake = Arc::new(Fake::default());
     let driver = fake.driver();

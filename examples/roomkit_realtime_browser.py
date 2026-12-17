@@ -19,7 +19,7 @@ from live_browser import (
     origin_for,
     public_homepage,
 )
-from live_desktop import DESKTOP_PROMPT, Desktop, needs_confirmation, offset_of
+from live_desktop import DESKTOP_PROMPT, Desktop, app_key, needs_confirmation, offset_of
 from live_desktop import READS as DESKTOP_READS
 from live_desktop import WRITES as DESKTOP_WRITES
 from native_browser import BrowserStartupError
@@ -31,10 +31,9 @@ from roomkit.voice.base import VoiceSessionState
 from roomkit_tools import AccessRefusedError, ToolError
 
 SAMPLE_RATE = 24_000
-LIVE_PROMPT = """Tu as accès à cet ordinateur Mac et aux outils pour piloter ses navigateurs.
-Utilise-les pour exécuter les demandes de la personne. Quand la demande est claire, appelle
-immédiatement le bon outil. Ne te contente pas de donner des instructions ou de promettre
-une action."""
+LIVE_PROMPT = """Tu as accès à cet ordinateur Mac. Pour une action, appelle immédiatement
+les outils sans parler. Vérifie le résultat avant de répondre. Par défaut, une seule phrase
+courte en français, sans décrire tes étapes ni proposer la suite."""
 BROWSER_ONLY_PROMPT = """Tu peux ouvrir Chrome toi-même, même s'il est fermé.
 Pour lire une fenêtre personnelle déjà ouverte, explique comment relancer cette démo avec --desktop.
 Pour chercher un navigateur installé, utilise browser_list. Pour lancer une application de
@@ -48,9 +47,9 @@ qui correspond à la demande, avec sa version et son numéro de ligne. Vérifie 
 Distingue l'adresse demandée de l'origine observée. Annonce ton arrivée après vérification,
 puis résume ce que tu as lu si demandé. Ne prétends jamais avoir vérifié une simple ouverture.
 Si un outil demande confirmation, pose sa question exacte et attends la réponse avant d'agir.
-Si un outil échoue, explique le motif concret en français, propose une solution disponible et
-attends la réponse. Ne dis pas que tu n'as pas accès à l'ordinateur. Ne répète pas un appel
-refusé sans nouvelle information ou nouvel accord."""
+Si un geste est bloqué avant exécution parce que la vue a changé, utilise l'observation fraîche
+pour retrouver la cible. En cas de blocage persistant, indique la cause concrète en une phrase.
+Ne répète pas un appel refusé sans nouvelle information ou nouvel accord."""
 PREVIEW_PROMPT = """Mode aperçu. Tu peux proposer des actions de navigation avec tes outils.
 Les lancements, clics et défilements sont simulés. Précise-le et ne prétends pas avoir agi."""
 PROMPT = """Réponds en français, brièvement. Garde le contexte entre les demandes. Un seul outil
@@ -223,7 +222,7 @@ class Conversation:
                 return "checking"
             if self.tool.endswith(("type_text", "press_key")):
                 return "typing"
-            if self.tool.endswith(("open", "launch", "search", "existing")):
+            if self.tool.endswith(("open", "launch", "search", "existing", "focus_window")):
                 return "opening"
             if self.tool in WRITES:
                 return "acting"
@@ -259,9 +258,13 @@ class Conversation:
         self.remaining = 0
 
     def hear(self, session, text, role, final):
-        if role != "user" or self.stopped.is_set():
+        if self.stopped.is_set():
             return
         text = text.strip()
+        if role != "user":
+            if self.log_transcript and role == "assistant" and final and text:
+                print("Assistant ·", json.dumps(text, ensure_ascii=False), flush=True)
+            return
         if self.log_transcript and text and (final or STOP.match(text)):
             print("You ·", json.dumps(text, ensure_ascii=False), flush=True)
         if STOP.match(text):
@@ -342,7 +345,7 @@ class Conversation:
     async def execute(self, turn, name, args):
         self.browser.check_turn(turn)
         desktop_write = name in DESKTOP_WRITES
-        if desktop_write or name == "computer_inspect_window":
+        if desktop_write or name in {"computer_inspect_window", "computer_current_window"}:
             self.using_desktop = True
         if name in DESKTOP_READS:
             return await self.desktop.read(turn, name, args)
@@ -389,18 +392,25 @@ class Conversation:
             self.remaining -= 1
             if name == "browser_existing":
                 proposal = await self.desktop.find_browser(turn, args.get("browser", ""))
-                if proposal.get("selection_required"):
-                    return proposal
+            elif name == "app_open":
+                proposal = await self.desktop.open_target(turn, args["application"])
             else:
                 executor = self.desktop if desktop_write else self.browser
                 proposal = await executor.proposal(name, args)
             self.browser.check_turn(turn)
+            if proposal.get("selection_required"):
+                return proposal
             new_site = None
             target = None
             if name in {"browser_open", "browser_launch"} and proposal.get("origin"):
                 origin = proposal["origin"]
                 target = (name, origin, proposal.get("application", "Chrome"))
-            if desktop_write and needs_confirmation(proposal):
+            # A fuzzy ASR spelling can justify a question, never silently
+            # launching a different app chosen by the model.
+            unnamed = name == "app_open" and app_key(args["application"]) not in app_key(
+                self.transcript
+            )
+            if desktop_write and (unnamed or needs_confirmation(proposal)):
                 fingerprint = hashlib.sha256(json.dumps(args, sort_keys=True).encode()).hexdigest()
                 target = (name, fingerprint, proposal["application"])
             if self.confirmed and self.confirmed != target:
@@ -409,6 +419,7 @@ class Conversation:
                 self.confirmation = (target, self.browser.turn + 1, time.monotonic() + 30)
                 return {
                     "confirmation_required": True,
+                    **({"question": f"Veux-tu ouvrir {args['application']} ?"} if unnamed else {}),
                     "next": "Describe this exact action and its consequences in French, ask "
                     "for confirmation and wait. On yes repeat the same tool and arguments.",
                 }
@@ -490,6 +501,8 @@ class Conversation:
         except AccessRefusedError as exc:
             if "Local input is active" in str(exc):
                 result = {"error": "Local keyboard or mouse input is active. Wait for the user."}
+            elif "focus" in str(exc).lower():
+                result = {"error": "Could not verify foreground focus. List the windows again."}
             elif "protected" in str(exc).lower():
                 result = {"error": "This is a protected control. Leave input to the user."}
             else:
@@ -506,8 +519,11 @@ class Conversation:
             }
         status = "ok"
         if "error" in result:
-            status = "blocked"
-            self.blocked_until = time.monotonic() + 1.5
+            if "version" in result:
+                status = "refreshed"
+            else:
+                status = "blocked"
+                self.blocked_until = time.monotonic() + 1.5
         elif result.get("selection_required"):
             status = "choose window"
         elif "preview" in result:
@@ -522,6 +538,16 @@ class Conversation:
             or result.get("launched")
             or ", ".join(result.get("browsers", []))
         )
+        signals = []
+        if "foreground" in result:
+            signals.append("front" if result["foreground"] else "background")
+            signals.append("image + text" if "original_pixels" in result else "text")
+        if "tree_changed" in result:
+            signals.append("tree changed" if result["tree_changed"] else "tree unchanged")
+        if "sent" in result and not result.get("verified"):
+            status = "sent"
+        if signals:
+            detail = " · ".join(filter(None, [detail, *signals]))
         elapsed = (time.monotonic() - started) * 1000
         print(
             f"{label} · {status} · {elapsed:.0f} ms" + (f" · {detail}" if detail else ""),
@@ -729,7 +755,9 @@ def main():
         "--full-duplex", action="store_true", help="Keep listening during playback."
     )
     parser.add_argument(
-        "--no-transcript", action="store_true", help="Hide spoken user text in the terminal."
+        "--no-transcript",
+        action="store_true",
+        help="Hide both sides of the transcript in the terminal.",
     )
     parser.add_argument(
         "--prebuffer-ms",

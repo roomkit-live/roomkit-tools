@@ -131,6 +131,7 @@ still change between checks. After any failure, inspect again.
 | `type_text` | Insert literal text into a focused accessible field without using the clipboard. Protected controls refuse text and key input. |
 | `press_key` | Send an ANSI physical key or a named key such as `enter`, `backspace` or `left`. Supply modifiers separately, e.g. `["cmd", "shift"]`. |
 | `click`, `drag`, `scroll` | Require a fresh capture. Use original top-left window pixels. Scroll takes `x`, `y`, `delta_x` and `delta_y` in lines from −100 to 100, with at least one nonzero delta. Positive deltas scroll left and up. |
+| `focus_window` | Raise the bound window and verify foreground focus via Accessibility without moving it or sending a click. Omit `delivery_mode`. |
 | `set_window_frame` | Send position and size in desktop points. Omit `delivery_mode`. Apps can constrain the result or accept only the move. |
 
 Background delivery avoids explicitly raising the window. The app can raise

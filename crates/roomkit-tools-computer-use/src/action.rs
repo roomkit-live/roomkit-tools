@@ -13,7 +13,7 @@ pub struct ComputerActInput {
     /// Window handle from this desktop.
     pub window_id: String,
     /// Input delivery for this action. Background is the default. Foreground brings this window
-    /// forward for keyboard or pointer input. Omit for `set_window_frame`.
+    /// forward for keyboard or pointer input. Omit for window positioning and focus.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delivery_mode: Option<ComputerDeliveryMode>,
     /// Return the target window's accessibility tree or a screenshot with the tree after this action.
@@ -96,6 +96,8 @@ pub enum ComputerAction {
         #[serde(default)]
         modifiers: Vec<String>,
     },
+    /// Bring the selected window to the foreground and verify focus without a click (native macOS only).
+    FocusWindow {},
     /// Move and resize the target window in desktop coordinates.
     SetWindowFrame {
         /// Left edge in desktop units.
@@ -159,7 +161,7 @@ impl ComputerActTool {
 impl ComputerAction {
     pub(super) fn validate(&self) -> Result<(), ToolError> {
         let valid = match self {
-            Self::Click { .. } | Self::Drag { .. } => true,
+            Self::Click { .. } | Self::Drag { .. } | Self::FocusWindow {} => true,
             Self::ClickElement { name, .. } => (1..=512).contains(&name.len()),
             Self::TypeText { text } => (1..=4096).contains(&text.len()),
             Self::PressKey { key, modifiers } => {
@@ -208,6 +210,9 @@ impl ComputerAction {
             } => Ok((
                 "drag",
                 json!({ "from_x":from_x, "from_y":from_y, "to_x":to_x, "to_y":to_y }),
+            )),
+            Self::FocusWindow {} => Err(ToolError::UnsupportedResource(
+                "Window focus is available on the native driver.".into(),
             )),
             Self::Scroll { .. } => Err(ToolError::UnsupportedResource(
                 "Scroll is available on the native driver.".into(),

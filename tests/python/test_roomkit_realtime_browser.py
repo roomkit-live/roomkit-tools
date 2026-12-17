@@ -119,7 +119,7 @@ class RealtimeTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertEqual(result["origin"], "https://www.roomkit.live")
 
-    async def test_log_only_user_finals_and_reason_for_a_block(self):
+    async def test_log_both_final_transcripts_and_reason_for_a_block(self):
         with patch.object(sys, "stdout", new_callable=StringIO) as log:
             await self.provider.simulate_transcription(self.session, "Partial", "user", False)
             await self.say("Ouvre RoomKit Live.")
@@ -130,7 +130,8 @@ class RealtimeTests(unittest.IsolatedAsyncioTestCase):
             await self.say("Private request.")
         lines = log.getvalue()
         self.assertEqual(lines.count("Ouvre RoomKit Live."), 1)
-        for hidden in ("Partial", "Assistant words", "Private request."):
+        self.assertIn('Assistant · "Assistant words"', lines)
+        for hidden in ("Partial", "Private request."):
             self.assertNotIn(hidden, lines)
         self.assertIn("risk=0.76", lines)
         self.assertIn("blocked", lines)
@@ -268,6 +269,13 @@ class RealtimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(second["links"][-1]["row"], 27)
         self.assertFalse(second["more_links"])
         self.driver.act.assert_not_awaited()
+
+    async def test_browser_scroll_receipt_without_verification_flag(self):
+        await self.say("Descends dans la page.")
+        version = (await self.ask("browser_read"))["version"]
+        with patch.object(self.browser, "perform", return_value={"sent": "scroll"}):
+            result = await self.ask("browser_scroll", version=version, direction="down")
+        self.assertEqual(result["sent"], "scroll")
 
     async def test_preview_waits_for_final_and_keeps_chrome_closed(self):
         self.chat.live = False

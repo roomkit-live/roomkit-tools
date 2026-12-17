@@ -82,6 +82,13 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
     def show(self, *windows):
         self.driver.list_windows.return_value["data"]["windows"] = list(windows)
         self.driver.inspect_window.return_value = observation(PAGE)
+
+        def bring_forward(request):
+            if request["action"]["type"] == "focus_window":
+                current = self.driver.list_windows.return_value["data"]["windows"]
+                current.sort(key=lambda w: w["window_id"] != request["window_id"])
+
+        self.driver.act.side_effect = bring_forward
         opener = self.enterContext(patch.object(live_desktop, "AppOpenTool"))
         opener.return_value.call = AsyncMock()
         return opener.return_value.call
@@ -91,7 +98,11 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
         self.host.driver = driver()  # An older temporary browser must stay out of the answer.
         self.say("Ouvre mon navigateur web existant.")
         result = await self.call("browser_existing")
-        opener.assert_awaited_once_with({"application": "Google Chrome"})
+        opener.assert_not_awaited()
+        self.driver.act.assert_awaited_once_with(
+            {"window_id": "chrome-1", "action": {"type": "focus_window"}}
+        )
+        self.driver.act.reset_mock()
         self.assertEqual(result["window_id"], "chrome-1")
         self.assertEqual(result["origin"], "https://roomkit.live")
         self.assertEqual(result["title"], "RoomKit - Google Chrome")
@@ -157,11 +168,12 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["window_id"], (await self.call("browser_read"))["window_id"])
 
     async def test_browser_activation_honors_interruption(self):
-        opener = self.show(WINDOW, CHROME)
-        opener.side_effect = lambda args: self.say("Attends.")
+        self.show(WINDOW, CHROME)
+        self.driver.act.side_effect = lambda args: self.say("Attends.")
         result = await self.call("browser_existing")
         self.assertIn("Interrupted", result["error"])
-        self.driver.inspect_window.assert_not_awaited()
+        self.driver.inspect_window.assert_awaited_once()
+        self.assertFalse(self.driver.inspect_window.await_args.args[0]["include_screenshot"])
 
     async def test_foreground_browser_needs_no_activation(self):
         opener = self.show(CHROME, CHROME | {"window_id": "chrome-2"})
@@ -239,9 +251,78 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn(
                 "error", await self.call("app_open", application="https://something.test")
             )
+            listing = self.driver.list_windows.return_value["data"]
+            listing["windows"] = []
+            opener.return_value.call.side_effect = lambda args: listing["windows"].append(WINDOW)
+            self.say("Ouvre Form")
             result = await self.call("app_open", application="form")
             opener.return_value.call.assert_awaited_once_with({"application": "Form"})
-            self.assertEqual(result["windows"], [WINDOW])
+            self.assertEqual(result["tree"], TREE)
+            self.assertTrue(result["foreground"])
+
+    async def test_app_name_in_runtime_title_beats_similarly_named_installed_app(self):
+        main = {"application": "python", "title": "roomkit assistant", "window_id": "main"}
+        settings = main | {"title": "Settings — roomkit assistant", "window_id": "prefs"}
+        opener = self.show(WINDOW, settings, main)
+        self.driver.inspect_window.return_value = observation(TREE)
+        self.say("Tu pourrais ouvrir RoomKit Assistant ?")
+        with patch.object(self.desktop, "apps", return_value=["RoomKit Devices"]):
+            listed = await self.call("app_list", query="RoomKit Assistant")
+            self.assertEqual(listed["windows"], [settings, main])
+            result = await self.call("app_open", application="RoomKit Assistant")
+        opener.assert_not_awaited()
+        self.driver.act.assert_awaited_once_with(
+            {"window_id": "main", "action": {"type": "focus_window"}}
+        )
+        self.assertTrue(result["foreground"])
+        self.assertEqual(result["tree"], TREE)
+        self.assertEqual(result["window_id"], "main")
+        self.assertEqual(self.driver.inspect_window.await_count, 2)
+
+    async def test_wrong_app_cannot_be_substituted_when_the_model_guesses(self):
+        opener = self.show(WINDOW, CHROME | {"title": "RoomKit Assistant"})
+        self.say("Ouvre RoomKit Assistant.")
+        with patch.object(self.desktop, "apps", return_value=["RoomKit Devices"]):
+            self.assertIn("error", await self.call("app_open", application="RoomKit Assistant"))
+            result = await self.call("app_open", application="RoomKit Devices")
+            self.assertTrue(result["confirmation_required"])
+        self.driver.inspect_window.assert_not_awaited()
+        opener.assert_not_awaited()
+
+    async def test_current_window_refresh_and_failed_focus_do_not_claim_success(self):
+        self.show(WINDOW, CHROME)
+        self.driver.act.side_effect = None
+        self.say("Montre-moi le navigateur.")
+        result = await self.call("browser_existing")
+        self.assertIn("not in front", result["error"])
+        self.say("Regarde la fenêtre devant moi.")
+        self.driver.inspect_window.return_value = observation(TREE)
+        observed = await self.call("computer_current_window")
+        self.assertTrue(observed["foreground"])
+        self.assertEqual(observed["window_id"], WINDOW["window_id"])
+        self.assertEqual(observed["tree"], TREE)
+
+    async def test_duplicate_titles_need_a_choice_before_focus(self):
+        w = WINDOW | {"application": "python", "title": "Example App"}
+        opener = self.show(CHROME, w, w | {"window_id": "second"})
+        self.say("Ouvre Example App.")
+        result = await self.call("app_open", application="Example App")
+        self.assertTrue(result["selection_required"])
+        self.driver.act.assert_not_awaited()
+        self.say("La deuxième.")
+        chosen = await self.call("computer_focus_window", window_id="second")
+        self.assertTrue(chosen["foreground"])
+        self.assertEqual(chosen["window_id"], "second")
+        opener.assert_not_awaited()
+
+    async def test_resize_cannot_stand_in_for_bringing_a_window_forward(self):
+        version = await self.select()
+        self.say("Je ne la vois pas.")
+        result = await self.call(
+            "computer_set_window_frame", version=version, x=10, y=10, width=700, height=400
+        )
+        self.assertTrue(result["confirmation_required"])
+        self.driver.act.assert_not_awaited()
 
     async def test_bind_read_click_type_and_key(self):
         self.assertIn("error", await self.call("computer_inspect_window", window_id="unknown"))
@@ -273,6 +354,9 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
         )
         result = await self.call("computer_click_element", version=version, row=2)
         self.assertIn("changed", result["error"])
+        self.assertNotEqual(version, result["version"])
+        self.assertIn("Other field", result["tree"])
+        self.assertEqual(self.desktop.version, result["version"])
         self.driver.act.assert_not_awaited()
 
     async def test_confirmation_pins_exact_action_and_window(self):
@@ -316,7 +400,11 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
             await kit.attach_channel("live", "voice")
             session = await channel.start_session("live", "local", connection=None)
             config = provider.calls[0].args
+            self.assertIn("sans parler", config["system_prompt"])
             self.assertIn("computer_list_windows", config["system_prompt"])
+            names = [t["name"] for t in config["tools"]]
+            self.assertEqual(names.count("computer_focus_window"), 1)
+            self.assertIn("computer_current_window", names)
             self.assertIn("browser_existing", config["system_prompt"])
             self.assertIn("browser_existing", {t["name"] for t in config["tools"]})
             self.assertNotIn("No inspection of personal windows", str(config["tools"]))

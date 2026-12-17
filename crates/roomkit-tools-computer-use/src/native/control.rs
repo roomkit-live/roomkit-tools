@@ -88,6 +88,7 @@ impl Snapshot {
             ComputerAction::PressKey { .. }
             | ComputerAction::ClickElement { .. }
             | ComputerAction::TypeText { .. }
+            | ComputerAction::FocusWindow {}
             | ComputerAction::SetWindowFrame { .. } => {}
         }
         Ok(())
@@ -165,10 +166,13 @@ impl NativeDriver {
         }
         input.action.validate()?;
         if input.delivery_mode.is_some()
-            && matches!(input.action, ComputerAction::SetWindowFrame { .. })
+            && matches!(
+                input.action,
+                ComputerAction::FocusWindow {} | ComputerAction::SetWindowFrame { .. }
+            )
         {
             return Err(ToolError::InvalidInput(
-                "Omit delivery_mode for set_window_frame.".into(),
+                "Omit delivery_mode for set_window_frame or focus_window.".into(),
             ));
         }
         let mut permit = self

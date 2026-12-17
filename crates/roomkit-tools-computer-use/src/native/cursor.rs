@@ -30,6 +30,7 @@ pub(super) fn kind(action: &ComputerAction) -> &'static str {
         ComputerAction::ClickElement { .. } => "click_element",
         ComputerAction::Click { .. } => "click",
         ComputerAction::Drag { .. } => "drag",
+        ComputerAction::FocusWindow {} => "focus_window",
         ComputerAction::Scroll { .. } => "scroll",
         ComputerAction::TypeText { .. } => "type_text",
         ComputerAction::PressKey { .. } => "press_key",

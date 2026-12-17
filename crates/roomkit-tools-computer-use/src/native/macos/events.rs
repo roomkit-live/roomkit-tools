@@ -162,6 +162,7 @@ pub(super) fn pointer(
         ComputerAction::TypeText { .. }
         | ComputerAction::ClickElement { .. }
         | ComputerAction::PressKey { .. }
+        | ComputerAction::FocusWindow {}
         | ComputerAction::SetWindowFrame { .. } => return Err(unavailable()),
     };
     let up = mouse(window, Kind::LeftMouseUp, origin)?;
