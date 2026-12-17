@@ -1,6 +1,6 @@
 # Control a Mac by voice
 
-Use one RoomKit realtime conversation to launch apps, select existing
+Use a RoomKit voice conversation to launch apps, select existing
 windows, click controls, type, send keyboard shortcuts, scroll, drag and
 resize windows. The same model can [browse public sites](realtime-browser.md).
 A separate on-screen pointer shows what the agent is doing. Speak into
@@ -16,44 +16,58 @@ Recording permission is needed for some titles, scrolling and screenshots.
 Window captures require macOS 14 or later. The isolated browser tools
 also need Google Chrome in `/Applications`.
 
-**`--desktop` enables real input in personal applications.** It includes
-live browsing. The voice provider receives microphone audio and tool
-results, which can contain installed app names, window titles and accessible
-text. With `--vision` the model can also see unredacted images of the
-selected window. Close sensitive content before starting. For browser-only
-control, use [`--live` without `--desktop`](realtime-browser.md).
-
-The default is **Gemini Live 1** (`gemini-live-1`, voice `Fola`). Set
-`GEMINI_API_KEY` for a [paid Gemini API project](https://github.com/google-gemini/gemini-skills/blob/main/skills/gemini-live-api-dev/references/migration.md)
-in the environment. Run from the repository root.
-
-```sh
-uv run --no-project --isolated --with '.[roomkit]' \
-  --with 'roomkit[local-audio,webrtc-aec,realtime-gemini]>=0.124' \
-  --with 'google-genai>=3.7,<4' --with pillow \
-  python examples/roomkit_realtime_browser.py --desktop --vision --full-duplex
-```
-
-Wait for `Listening · Mac desktop · vision on`. If the terminal says
-`browser only`, restart with `--desktop`. The `--vision` flag adds images
-to the observations available in the selected mode. To see the Dock
-and other visible windows together, use the following option.
+**`--desktop` enables real input in personal applications.** The agent can
+receive window titles, installed app names and accessible text. Close sensitive
+content first. For browser-only control, use [`--live`](realtime-browser.md).
 
 ## Share the main display
 
-**`--full-screen` sends unredacted images of the entire main display to
-the voice provider.** This can include other apps, private messages,
-notifications and credentials. Close sensitive content first. Allow Screen
-Recording for the terminal in macOS. This option requires `--desktop` and
-includes `--vision`. It also enables **real movement and clicks of your
-system mouse**. Use `--desktop --vision` for window-only input.
+The full-screen demo defaults to
+[GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra)
+and [Cohere Transcribe 2.0 2B](https://huggingface.co/mlx-community/cohere-transcribe-2.0-6bit)
+in French. **The microphone stays on the Mac.** OpenAI receives the transcript,
+conversation context, tool results and unredacted images of your main display.
+These can include notifications and private messages. The agent moves and clicks
+the real mouse without asking for confirmation.
+
+Use macOS 26 or later on Apple silicon. Set `OPENAI_API_KEY` in the terminal.
+The [launcher](../examples/roomkit_astra.sh) uses Python 3.12, the local
+checkout, WebRTC AEC3 and an isolated MLX worker. If you already have the
+RoomKit Assistant MLX Audio 0.6.12 runtime and the 2B checkpoint, reuse them.
+Otherwise, run this setup once from the repository root.
 
 ```sh
-uv run --no-project --isolated --with '.[roomkit]' \
-  --with 'roomkit[local-audio,webrtc-aec,realtime-gemini]>=0.124' \
-  --with 'google-genai>=3.7,<4' --with pillow \
-  python examples/roomkit_realtime_browser.py --desktop --full-screen --full-duplex
+uv venv --python 3.12 .venv-mlx
+uv pip install --python .venv-mlx/bin/python 'mlx-audio==0.6.12'
+export ROOMKIT_MLX_AUDIO_PYTHON="$PWD/.venv-mlx/bin/python"
+uvx --from huggingface-hub hf download mlx-community/cohere-transcribe-2.0-6bit \
+  --revision 5084d9c8cb806833dbd92568fb333dfb12a4c49a
 ```
+
+Keep `ROOMKIT_MLX_AUDIO_PYTHON` set when using your own interpreter. Install
+RoomKit's small local voice detector once if it isn't cached.
+
+```sh
+uv run --python 3.12 --no-project --with 'roomkit>=0.124' python -m roomkit.local_models download ten-vad
+```
+
+Start the full-screen demo from the repository root.
+
+```sh
+./examples/roomkit_astra.sh
+```
+
+Try “Ouvre Chrome, va sur roomkit.live et clique sur Build Your First Agent.”
+The launcher uses `--desktop --full-screen --full-duplex --provider astra`.
+The default reasoning effort is `low` for quick interaction. Try
+`./examples/roomkit_astra.sh --effort medium` to compare. The `Cohere · local` line measures transcription after speech detection.
+The `Astra` line measures each model response, excluding gesture time.
+
+RoomKit's local audio backend feeds TEN-VAD and the offline MLX recognizer.
+After transcription, a RoomKit `Agent` uses OpenAI Responses with one tool
+call at a time. Only the newest observation accompanies the next request.
+The conversation keeps text and tool results. Screenshots stay out of its
+stored history. Spoken “Stop” ends the session locally.
 
 Check for `Listening · Mac desktop · FULL SCREEN`. The
 [ScreenCaptureKit helper](../examples/native_screen.swift) starts local
@@ -62,16 +76,33 @@ up to six frames per second and 1568 pixels on the longest side. Other
 displays and covered windows are outside this view.
 
 **No frame goes to the model at startup or on an idle timer.** The
-terminal reports each main-display image sent to the voice provider.
+terminal reports each main-display capture prepared for the model.
 
-- `Screen · speech` sends the latest frame when RoomKit detects speech,
-  or on the first transcript if the speech event is missing.
+- `Screen · speech` captures the latest frame as speech begins. With Astra
+  the frame waits locally for the transcript. Empty speech sends nothing.
 - `Screen · after …` shows the result of each input. The model can request
   a fresh frame with `computer_screen`, logged as `Screen · requested`.
   It can also inspect a selected window for a closer view.
 - When the assistant finishes, local capture continues. No further
   images are sent until another speech event or tool request. Background
   speech can trigger detection. Stopping screen sharing ends the session.
+
+## Use a realtime voice provider
+
+The browser and window-only demos default to Gemini Live 1. In these modes
+the voice provider receives microphone audio. For window-only vision, set
+`GEMINI_API_KEY` and use the following command.
+
+```sh
+uv run --no-project --isolated --with '.[roomkit]' \
+  --with 'roomkit[local-audio,webrtc-aec,realtime-gemini]>=0.124' \
+  --with 'google-genai>=3.7,<4' --with pillow \
+  python examples/roomkit_realtime_browser.py --provider gemini --desktop --vision --full-duplex
+```
+
+Add `--full-screen` to this command for the previous Gemini desktop experience.
+Keep `--provider gemini` explicit. For [OpenAI Realtime](realtime-browser.md),
+use `--provider openai` with its dependencies.
 
 ## Point and click with the real mouse
 
@@ -93,8 +124,8 @@ input cannot be undone by ending the session.
   never clicks coordinates supplied alongside it.
 - For a target without a usable label, the Gemini demo uses a [normalized coordinate system](https://ai.google.dev/gemini-api/docs/generate-content/computer-use)
   from 0 to 999 on each axis. The host converts the point to image pixels.
-  For a 1512 × 982 image, (500, 500) becomes (756, 491). The OpenAI demo
-  accepts image pixels directly. Look for `pixel (x,y)` in the terminal.
+  For a 1512 × 982 image, (500, 500) becomes (756, 491). Astra and OpenAI
+  Realtime accept image pixels directly. Look for `pixel (x,y)` in the terminal.
 - To open an app, the model can pass `dock_app` alone. If the icon is
   missing, the host finds a matching window or launches the exact installed
   app. A relative click such as “Clique à droite de Spotify” requires a
@@ -207,7 +238,8 @@ Scrolling uses a local capture to determine pixel scale.
 
 ## Follow the pointer
 
-Replies are silent by default. RoomKit keeps the microphone, transcripts
+Astra streams text into the bubble. It has no speaker output. With Gemini
+Live and OpenAI Realtime, RoomKit keeps the microphone, transcripts
 and tool calls active and mutes the outgoing audio before playback. The
 realtime provider still generates audio and may bill for it. Add `--speak`
 to hear the voice as well.
@@ -221,8 +253,7 @@ The bubble reveals the reply as text arrives. Longer replies scroll within
 four lines. It clears when you speak again or after a short reading pause.
 The panel ignores clicks and respects Reduce Motion. The terminal keeps
 the final text unless you pass `--no-transcript`. Use `--no-cursor` to hide
-both the pointer and bubble. If you hide both displays, use `--speak` to
-hear any question the assistant needs you to answer.
+both the pointer and bubble. Keep one text display visible with Astra.
 
 The agent pointer starts in the center of the active display and stays
 there until the first action with a target position. Its nonactivating
@@ -263,7 +294,7 @@ The pointer can lag input and does not certify success.
   rules can miss a request or mistake a description for a command.
   A shortcut or control can still affect data, other apps and services.
   macOS permissions and the native driver's protected-field checks apply.
-- Optional `--jev` sends the transcript and proposed action, potentially
+- In window-only mode, optional `--jev` sends the transcript and proposed action, potentially
   including typed text, to TypeSafe. Add `typesafe` to the RoomKit extras
   and set `TYPESAFE_API_KEY` for this option. A high risk score or unavailable
   check blocks the proposal. See [audio and tool diagnostics](realtime-browser.md#what-the-terminal-shows).

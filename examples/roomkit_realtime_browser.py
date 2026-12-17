@@ -1,4 +1,4 @@
-"""Speak French to a RoomKit realtime model. Use --live for Chrome or --desktop for the Mac."""
+"""Speak French to a RoomKit agent. Use --live for Chrome or --desktop for the Mac."""
 
 import argparse
 import asyncio
@@ -44,6 +44,7 @@ from roomkit_tools import AccessRefusedError, ToolError, UnsupportedResourceErro
 
 SAMPLE_RATE = 24_000
 GEMINI_MODEL = "gemini-live-1"
+ASTRA_MODEL = "gpt-6.3-astra"
 LIVE_PROMPT = """Tu as accès à cet ordinateur Mac. Pour une action, appelle immédiatement
 les outils sans parler. Vérifie le résultat à l'écran avant de répondre. Donne seulement
 le résultat ou le blocage concret, en une phrase de deux à huit mots. Pas de préambule,
@@ -831,7 +832,7 @@ def make_provider(args):
     )
 
 
-def make_transport(*, full_duplex, aec_delay_ms=0, prebuffer_ms=240):
+def make_transport(*, full_duplex, aec_delay_ms=0, prebuffer_ms=240, sample_rate=SAMPLE_RATE):
     from roomkit.voice.backends import LocalAudioBackend
 
     # Only the transport knows which samples actually reached the speaker.
@@ -841,15 +842,15 @@ def make_transport(*, full_duplex, aec_delay_ms=0, prebuffer_ms=240):
         from roomkit.voice.pipeline.aec import WebRTCAECProvider
 
         try:
-            aec = WebRTCAECProvider(sample_rate=SAMPLE_RATE, stream_delay_ms=aec_delay_ms)
+            aec = WebRTCAECProvider(sample_rate=sample_rate, stream_delay_ms=aec_delay_ms)
         except ImportError as exc:
             raise Refused(
                 "WebRTC AEC3 needs roomkit[local-audio,webrtc-aec]. "
                 "Install those extras or use --no-aec with headphones."
             ) from exc
     return LocalAudioBackend(
-        input_sample_rate=SAMPLE_RATE,
-        output_sample_rate=SAMPLE_RATE,
+        input_sample_rate=sample_rate,
+        output_sample_rate=sample_rate,
         block_duration_ms=20,
         rt_prebuffer_ms=prebuffer_ms,
         aec=aec,
@@ -878,9 +879,13 @@ async def start_voice(kit, channel, metadata, *, speak=False):
 async def run(args, browser):
     from roomkit.classifiers import JevClassifier
 
-    provider = make_provider(args)
+    local_stt = args.provider == "astra"
+    provider = None if local_stt else make_provider(args)
     transport = make_transport(
-        full_duplex=args.full_duplex, aec_delay_ms=args.aec_delay_ms, prebuffer_ms=args.prebuffer_ms
+        full_duplex=args.full_duplex,
+        aec_delay_ms=args.aec_delay_ms,
+        prebuffer_ms=args.prebuffer_ms,
+        sample_rate=16_000 if local_stt else SAMPLE_RATE,
     )
     classifier = JevClassifier(api_key=os.environ["TYPESAFE_API_KEY"]) if args.jev else None
     desktop = (
@@ -920,6 +925,13 @@ async def run(args, browser):
             browser.cursor = cursor
             if screen:
                 desktop.screen = screen
+            if local_stt:
+                from live_astra import listen
+
+                loop.add_signal_handler(signal.SIGINT, conversation.stop)
+                handling_interrupt = True
+                await listen(kit, conversation, transport, args.model or ASTRA_MODEL, args.effort)
+                return
             channel = attach(kit, provider, transport, conversation, voice)
             session = await start_voice(kit, channel, metadata, speak=args.speak)
             frames = None
@@ -1004,9 +1016,20 @@ async def run(args, browser):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--provider", choices=("openai", "gemini"), default="gemini")
+    parser.add_argument(
+        "--provider",
+        choices=("astra", "openai", "gemini"),
+        help="Full screen defaults to Astra with local Cohere STT. Other modes use Gemini Live.",
+    )
+    parser.add_argument(
+        "--effort",
+        choices=("low", "medium", "high", "xhigh", "max"),
+        help="Astra reasoning effort (default low).",
+    )
     parser.add_argument("--voice", help="Provider voice name.")
-    parser.add_argument("--model", help=f"Override the model (Gemini default: {GEMINI_MODEL}).")
+    parser.add_argument(
+        "--model", help=f"Override the model ({ASTRA_MODEL} for Astra, {GEMINI_MODEL} for Gemini)."
+    )
     parser.add_argument(
         "--live",
         action="store_true",
@@ -1064,6 +1087,15 @@ def main():
     args = parser.parse_args()
     if args.full_screen and not args.desktop:
         parser.error("--full-screen requires --desktop.")
+    args.provider = args.provider or ("astra" if args.full_screen else "gemini")
+    if args.provider == "astra":
+        if not args.full_screen:
+            parser.error("Astra requires --desktop --full-screen.")
+        if args.speak or args.voice or args.jev:
+            parser.error("Astra uses local STT and captions. Omit --speak, --voice and --jev.")
+        args.effort = args.effort or "low"
+    elif args.effort:
+        parser.error("--effort only applies to Astra.")
     args.vision = args.vision or args.full_screen
     args.live = args.live or args.desktop
     if args.aec_delay_ms is not None and not 0 <= args.aec_delay_ms <= 500:
@@ -1077,7 +1109,7 @@ def main():
             parser.error("--vision requires --live.")
         if not importlib.util.find_spec("PIL"):
             parser.error("Install pillow to use --vision.")
-    key = "OPENAI_API_KEY" if args.provider == "openai" else "GEMINI_API_KEY"
+    key = "GEMINI_API_KEY" if args.provider == "gemini" else "OPENAI_API_KEY"
     for required in [key, "TYPESAFE_API_KEY"] if args.jev else [key]:
         if not os.environ.get(required):
             parser.error(f"Set {required} in the environment.")

@@ -4,6 +4,11 @@ User-visible changes by release.
 
 ## Unreleased
 
+- The [full-screen Mac demo](guide/voice-desktop.md#share-the-main-display)
+  now uses GPT-6.3 Astra and local Cohere transcription on Apple silicon.
+  Run `./examples/roomkit_astra.sh` with `OPENAI_API_KEY` set. To keep
+  using Gemini Live for the full screen, select `--provider gemini`.
+
 - The [Mac voice demo](guide/voice-desktop.md#point-and-click-with-the-real-mouse)
   can point and click by visible control label. Rust and Python expose
   `NativeMouse.label_target` for that lookup. When a Dock icon is duplicated,
