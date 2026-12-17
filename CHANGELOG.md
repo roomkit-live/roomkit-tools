@@ -4,6 +4,11 @@ User-visible changes by release.
 
 ## Unreleased
 
+- In the [Mac voice demo](guide/voice-desktop.md#play-music), a spoken
+  playback request covers search, selection and play in one music app.
+  The pointer uses rounded type and shows short replies. A pending or
+  blocked mouse click takes precedence over a model's success message.
+
 - [Realtime voice demos](guide/voice-desktop.md#follow-the-pointer) take
   spoken requests and show replies in a scrolling caption bubble beside
   the cursor. Add `--speak` to play response audio as well.

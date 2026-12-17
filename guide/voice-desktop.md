@@ -6,7 +6,7 @@ resize windows. The same model can [browse public sites](realtime-browser.md).
 A separate on-screen pointer shows what the agent is doing. Speak into
 the microphone and read its reply in the white bubble beside the pointer.
 
-<img src="assets/voice-caption.gif" alt="A French reply appearing gradually next to the RoomKit pointer" width="380">
+<img src="assets/voice-caption.gif" alt="A French reply appearing gradually next to the RoomKit pointer" width="300">
 
 ## Start a session
 
@@ -123,6 +123,28 @@ or changing the target can interrupt the action. A system click is global
 and can affect personal data. The checks cannot rule out a change between
 the final hit test and delivery. Avoid sensitive controls.
 
+## Play music
+
+In a full-screen session, say “Ouvre Spotify.” When Spotify is visible,
+say “J’aimerais bien écouter Muse, s’il te plaît.” If the player already
+shows the right artist, the model can go straight to Play. Otherwise it
+can click Search, inspect the active window, type “Muse”, select a result
+and click Play. The model checks the current artist and Pause button on
+the updated screen before reporting playback. The host cannot verify
+what you hear.
+
+The playback request allows up to four distinct pixel clicks in **one**
+recognized music app. The model can type the requested search once and
+press Return after typing. The first accepted input fixes the app if you
+did not name it. Another utterance ends that permission. This covers
+native players such as Spotify and Music. It does not grant control of a
+web player or another app. The model chooses the controls within the
+player, so watch where it aims.
+
+- “Tu vois le bouton Play ?” asks for an observation.
+- “Non, appuie sur Play” corrects the previous request and authorizes a click.
+- “Non” or “N’appuie pas sur Play” withholds permission.
+
 ## Open an app and verify the result
 
 The model is instructed to use tools silently and answer in one short
@@ -208,6 +230,13 @@ Replies are silent by default. RoomKit keeps the microphone, transcripts
 and tool calls active and mutes the outgoing audio before playback. The
 realtime provider still generates audio and may bill for it. Add `--speak`
 to hear the voice as well.
+
+The bubble and status badge use the rounded macOS system font when
+available. For simple actions the model is asked to give just the outcome.
+While a mouse click waits for confirmation, the bubble and terminal keep
+the question visible even if the model claims success. A failed capture
+after a click leaves the result unverified. These display checks do not
+rewrite the optional audio stream.
 
 The bubble reveals the reply as text arrives. Longer replies scroll within
 four lines. It clears when you speak again or after a short reading pause.

@@ -20,12 +20,20 @@ REQUEST = (
     r"(?:(?:aller|juste|maintenant|simplement|me|le|la|y|bien) )*"
 )
 CLICK = re.compile(
-    REQUEST + r"(?:clique[rzs]?|clic|fai[ts] un clic|appuie[rz]?(?: sur le bouton))\b"
+    r"(?:" + REQUEST + r"|\b(?:tu es|t es) cense (?:a )?(?:l )?)"
+    r"(?:clique[rzs]?|clic|fai[ts] un clic|appu(?:ie[rz]?|yer) sur (?:le bouton|play|lecture))\b"
+)
+PLAYERS = {"spotify", "music", "musique", "apple music", "deezer", "tidal", "qobuz", "vlc"}
+PLAYBACK = re.compile(
+    REQUEST + r"(?:(?:j aimerais|je voudrais|je veux|j ai envie d) (?:bien )?)?"
+    r"(?:ecouter|fais moi ecouter|jouer?|mets moi|me mettre|(?:mets|mettre) "
+    r"(?=de la musique|du |la musique|en lecture)|lance[rz]? la lecture)\b"
 )
 OPEN = re.compile(REQUEST + r"(?:ouvre[sz]?|ouvrir|lance[rzs]?|demarre[rzs]?|va sur|aller sur)\b")
 YES = re.compile(
     r"(?:oui|ouais|ok|d accord|je confirme|confirme|vas y|va y|fais le|fais la|go)"
     r"(?: (?:je confirme|vas y|fais le|fais la|s il te plait|merci))*"
+    r"(?: mais (?:tu es|t es) pas cense (?:re)?demander (?:de )?confirmation)?"
 )
 CLICK_REPLY = re.compile(
     r"(?:(?:oui|ouais|ok|vas y) )?clique(?: dessus| sur (?:le bouton|l icone))?"
@@ -34,16 +42,37 @@ NEGATIVE = re.compile(r"\b(?:non|pas|jamais|ne|sans|attends?|arrete|annule|stop|
 
 
 class SpokenOrder:
-    """One utterance can authorize a gesture once, even across intervening reads."""
+    """Track the actions authorized by a single finalized utterance."""
 
     def __init__(self, text):
         self.raw = text.casefold()
         self.text = words(text)
+        # A correction can start with "non". Only lift that prefix for a
+        # new request. Any remaining negation still vetoes the action.
+        correction = re.sub(r"^(?:(?:mais )?non )+", "", self.text)
+        if correction != self.text and (CLICK.search(correction) or PLAYBACK.match(correction)):
+            self.text = correction
         self.negative = bool(NEGATIVE.search(self.text))
         self.yes = bool(YES.fullmatch(self.text))
         self.click_reply = bool(CLICK_REPLY.fullmatch(self.text))
         self.click = not self.negative and bool(CLICK.search(self.text))
-        opening = OPEN.search(self.text) if not self.negative else None
+        playback = PLAYBACK.search(self.text) if not self.negative else None
+        # “Mets-moi la fenêtre à gauche” is still a window command.
+        if playback and re.search(r"\b(?:fenetre|plein ecran|navigateur|onglet)\b", self.text):
+            playback = None
+        self.playback = playback is not None
+        self.player = None
+        self.query = ""
+        if playback:
+            query = self.text[playback.end() :].strip()
+            query = query.removesuffix(" s il te plait").removesuffix(" merci")
+            for player in PLAYERS:
+                if query.endswith(" sur " + player):
+                    self.player = player
+                    query = query.removesuffix(" sur " + player)
+                    break
+            self.query = re.sub(r"^(?:du|de la|de l|de|d) ", "", query)
+        opening = OPEN.search(self.text) if not self.negative and not playback else None
         self.open = opening is not None
         self.app = ""
         if opening and not self.click:
@@ -69,6 +98,30 @@ class SpokenOrder:
         return self.open and bool(
             re.search(rf"(?:^|\s)(?:https://)?{host}/?[.!?,]?(?=\s|$)", self.raw)
         )
+
+    def playback_step(self, proposal):
+        """One player per request, with distinct clicks and a single search."""
+        app = words(proposal.get("application", ""))
+        if app not in PLAYERS or (self.player and self.player != app):
+            return None
+        action = proposal.get("action", {})
+        kind = action.get("type")
+        if kind == "mouse_click" and "x" in action:
+            if sum(isinstance(step, tuple) for step in self.used) < 4:
+                return (action["x"], action["y"])
+        if kind == "type_text":
+            text = action["text"]
+            if text.isprintable() and self.query and words(text) == self.query:
+                return "query"
+        if kind == "press_key":
+            key = action["key"].casefold()
+            if action.get("modifiers") == ["cmd"] and key in {"a", "l", "f"}:
+                return "cmd-" + key
+            if not action.get("modifiers") and key in {"enter", "return"} and "query" in self.used:
+                return "submit"
+        if kind in {"mouse_move", "scroll"}:
+            return kind
+        return None
 
     def direct(self, action):
         """Return the single-use authorization that matches this proposed input."""

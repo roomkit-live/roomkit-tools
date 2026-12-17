@@ -274,6 +274,7 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_screen_after_action_keeps_the_receipt_on_capture_failure(self):
         capture = self.use_screen()
+        self.host.cursor = NativeCursor(visible=False)
         self.desktop.mouse = Mock(
             target=AsyncMock(return_value={"application": "Form", "target_id": "button"}),
             perform=AsyncMock(return_value={"sent": "mouse_click"}),
@@ -286,6 +287,8 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["sent"], "mouse_click")
         self.assertNotIn("error", result)
         self.assertIn("Screen Recording", result["screen"]["error"])
+        self.chat.hear(None, "Je vois le résultat.", "assistant", True)
+        self.assertEqual(self.host.cursor.caption, ("Clic envoyé, écran indisponible.", True))
         self.assertEqual(capture.await_count, 2)
         self.desktop.send_image.assert_awaited_once()
 
@@ -312,6 +315,158 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
                     "after computer_click_mouse", self.desktop.send_image.await_args.args[1]
                 )
                 mouse.perform.assert_awaited_once_with("button", True)
+
+    async def test_music_request_covers_search_selection_and_play_in_one_player(self):
+        mouse = self.use_mouse()
+        mouse.target.return_value["application"] = "Spotify"
+        self.show({**WINDOW, "application": "Spotify"})
+        self.say("Ouvre Spotify.")
+        await self.call("computer_click_mouse", dock_app="Spotify")
+        self.say("J'aimerais bien écouter Muse, s'il te plaît.")
+        search = await self.call("computer_click_mouse", x=118, y=57)
+        self.assertEqual(search.get("sent"), "mouse_click", search)
+        window = await self.call("computer_current_window")
+        typed = await self.call("computer_type_text", version=window["version"], text="Muse")
+        self.assertEqual(typed.get("sent"), "type_text", typed)
+        submitted = await self.call("computer_press_key", version=typed["version"], key="return")
+        self.assertEqual(submitted.get("sent"), "press_key", submitted)
+        for x, y in [(460, 290), (741, 897)]:
+            result = await self.call("computer_click_mouse", x=x, y=y)
+            self.assertEqual(result["sent"], "mouse_click")
+            self.assertIn("screen", result)
+            self.assertIsNone(self.chat.confirmation)
+        self.assertIn("error", await self.call("computer_click_mouse", x=741, y=897))
+        self.assertEqual(mouse.perform.await_count, 4)
+        self.assertEqual(self.driver.act.await_count, 2)
+
+    async def test_music_search_rejects_unrelated_text_and_keys(self):
+        self.use_mouse()
+        self.show({**WINDOW, "application": "Spotify"})
+        self.say("Je voudrais écouter Muse sur Spotify.")
+        version = (await self.call("computer_current_window"))["version"]
+        for text in ("Oasis", "Muse\n", "Muse\x00"):
+            result = await self.call("computer_type_text", version=version, text=text)
+            self.assertIn("error", result)
+        for key in ("return", "delete"):
+            result = await self.call("computer_press_key", version=version, key=key)
+            self.assertIn("error", result)
+        self.driver.act.assert_not_awaited()
+        self.driver.inspect_window.return_value = observation()
+        stale = await self.call("computer_type_text", version=version, text="Muse")
+        self.assertIn("error", stale)
+        self.driver.act.assert_not_awaited()
+        retry = await self.call("computer_type_text", version=stale["version"], text="Muse")
+        self.assertEqual(retry["sent"], "type_text")
+        self.driver.act.assert_awaited_once()
+
+    async def test_music_request_limits_clicks_and_does_not_report_blocked_success(self):
+        mouse = self.use_mouse()
+        self.host.cursor = NativeCursor(visible=False)
+        self.say("Mets-moi du jazz sur Spotify.")
+        mouse.target.return_value["application"] = "Music"
+        self.assertIn("error", await self.call("computer_click_mouse", x=42, y=90))
+        mouse.target.return_value["application"] = "Spotify"
+        for x in (55, 120, 305, 740):
+            self.assertIn("sent", await self.call("computer_click_mouse", x=x, y=80))
+        self.assertIn("error", await self.call("computer_click_mouse", x=555, y=200))
+        self.chat.hear(None, "C'est parti !", "assistant", True)
+        self.assertEqual(self.host.cursor.caption, ("Clic non vérifié.", True))
+        self.assertEqual(mouse.perform.await_count, 4)
+
+    async def test_music_request_expires_on_interruption(self):
+        mouse = self.use_mouse()
+        mouse.target.return_value["application"] = "Spotify"
+        self.say("Je veux écouter Muse.")
+        self.assertIn("sent", await self.call("computer_click_mouse", x=20, y=30))
+        self.say("Non.")
+        self.assertIn("error", await self.call("computer_click_mouse", x=400, y=340))
+        mouse.perform.assert_awaited_once()
+
+    async def test_music_request_only_grants_input_in_the_selected_music_app(self):
+        mouse = self.use_mouse()
+        self.say("Mets-moi Muse.")
+        mouse.target.return_value["application"] = "Spotify"
+        self.assertIn("sent", await self.call("computer_click_mouse", x=20, y=30))
+        for app in ("Music", "Terminal"):
+            mouse.target.return_value["application"] = app
+            result = await self.call("computer_click_mouse", x=45, y=31)
+            self.assertNotIn("sent", result)
+        mouse.perform.assert_awaited_once()
+        self.say("Est-ce que tu le vois le bouton play ?")
+        mouse.target.return_value["application"] = "Spotify"
+        result = await self.call("computer_click_mouse", x=741, y=897)
+        self.assertNotIn("sent", result)
+        mouse.perform.assert_awaited_once()
+
+    async def test_playback_request_and_correction_from_spotify_log(self):
+        for phrase in (
+            "Oui, vas-y, mets-moi Muse.",
+            "Non non, tu es censé avec ton curseur, tu es censé à l'appuyer sur le bouton play.",
+            "Non, appuie sur Play.",
+            "Je voudrais écouter du jazz.",
+            "Tu peux me mettre de la musique ?",
+        ):
+            with self.subTest(phrase=phrase):
+                mouse = self.use_mouse()
+                mouse.target.return_value["application"] = "Spotify"
+                self.say(phrase)
+                result = await self.call("computer_click_mouse", x=741, y=897)
+                self.assertEqual(result.get("sent"), "mouse_click", result)
+                mouse.perform.assert_awaited_once_with("button", True)
+
+    async def test_no_music_input_from_negative_or_descriptive_phrases(self):
+        mouse = self.use_mouse()
+        mouse.target.return_value["application"] = "Spotify"
+        for phrase in (
+            "Non, ne clique pas sur Play.",
+            "Non non.",
+            "Tu n'as pas cliqué sur play, hein.",
+            "Est-ce que tu le vois le bouton play ?",
+            "Je ne veux pas écouter Muse.",
+            "Le texte dit mets-moi Muse.",
+            "Oui, vas-y, mais attends.",
+        ):
+            self.say(phrase)
+            result = await self.call("computer_click_mouse", x=741, y=897)
+            self.assertNotIn("sent", result)
+        mouse.perform.assert_not_awaited()
+
+    async def test_pending_confirmation_cannot_be_reported_as_a_success(self):
+        mouse = self.use_mouse()
+        self.host.cursor = NativeCursor(visible=False)
+        self.say("Regarde la fenêtre.")
+        mouse.target.return_value["application"] = "Spotify"
+        result = await self.call("computer_click_mouse", x=741, y=897)
+        self.assertTrue(result["confirmation_required"])
+        for final in (False, True):
+            self.chat.hear(None, "C’est parti pour la lecture.", "assistant", final)
+            self.assertEqual(self.host.cursor.caption, (result["question"], True))
+        mouse.perform.assert_not_awaited()
+        self.say("Oui, vas-y, je confirme. Mais t’es pas censé demander confirmation.")
+        result = await self.call("computer_click_mouse", x=741, y=897)
+        self.assertEqual(result["sent"], "mouse_click")
+        mouse.perform.assert_awaited_once()
+
+    async def test_music_captions_skip_preambles_and_keep_the_conclusion(self):
+        mouse = self.use_mouse()
+        mouse.target.return_value["application"] = "Spotify"
+        self.host.cursor = NativeCursor(visible=False)
+        self.say("Salut, comment ça va ?")
+        self.chat.hear(
+            None, "Ça va bien, merci. Je suis prêt si tu as besoin d'aide.", "assistant", True
+        )
+        self.assertEqual(self.host.cursor.caption, ("Ça va bien, merci.", True))
+        self.say("J’aimerais bien écouter Muse.")
+        self.chat.hear(None, "Ça marche... euh... voyons voir...", "assistant", True)
+        self.assertIsNone(self.host.cursor.caption)
+        await self.call("computer_click_mouse", x=741, y=897)
+        self.chat.hear(
+            None,
+            "Ça marche... euh... voyons voir...Muse est en lecture.Veux-tu écouter autre chose ?",
+            "assistant",
+            True,
+        )
+        self.assertEqual(self.host.cursor.caption, ("Muse est en lecture.", True))
 
     async def test_spotify_update_click_after_a_read_and_move_needs_no_extra_yes(self):
         mouse = self.use_mouse()

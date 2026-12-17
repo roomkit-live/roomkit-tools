@@ -10,7 +10,16 @@ struct Cue: Decodable {
     let text: String?
 }
 
+private func roundedFont(size: CGFloat, weight: NSFont.Weight) -> NSFont {
+    let base = NSFont.systemFont(ofSize: size, weight: weight)
+    guard let rounded = base.fontDescriptor.withDesign(.rounded) else { return base }
+    return NSFont(descriptor: rounded, size: size) ?? base
+}
+
 final class Companion: NSView {
+    private static let replyFont = roundedFont(size: 19, weight: .medium)
+    private static let badgeFont = roundedFont(size: 11.5, weight: .semibold)
+    private static let ink = NSColor(srgbRed: 0.09, green: 0.11, blue: 0.18, alpha: 1)
     private var status: (String, NSColor)?
     private var parkTimer: Timer?
     private var parkPoint: CGPoint?
@@ -185,16 +194,16 @@ final class Companion: NSView {
             $0.visibleFrame.offsetBy(dx: -$0.frame.minX, dy: -$0.frame.minY)
         } ?? bounds
         let area = visible.insetBy(dx: inset, dy: inset)
-        let padding: CGFloat = 15
+        let padding: CGFloat = 17
         let maxWidth = min(430, area.width - 2 * padding)
         guard maxWidth > 0 else { return }
-        let font = NSFont.systemFont(ofSize: 19, weight: .regular)
+        let font = Self.replyFont
         let line = ceil(NSLayoutManager().defaultLineHeight(for: font))
         let style = NSMutableParagraphStyle()
         style.minimumLineHeight = line
         style.maximumLineHeight = line
         let words = NSAttributedString(string: revealed, attributes: [
-            .font: font, .foregroundColor: NSColor.black, .paragraphStyle: style,
+            .font: font, .foregroundColor: Self.ink, .paragraphStyle: style, .kern: -0.15,
         ])
         let options: NSString.DrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
         let size = words.boundingRect(
@@ -256,7 +265,7 @@ final class Companion: NSView {
         arrow.close()
         arrow.lineJoinStyle = .round
         let style: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 11, weight: .semibold),
+            .font: Self.badgeFont,
             .foregroundColor: NSColor.white,
         ]
         let text = "RoomKit  ·  " + label

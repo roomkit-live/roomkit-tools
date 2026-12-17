@@ -31,7 +31,7 @@ from live_desktop import (
 )
 from live_desktop import READS as DESKTOP_READS
 from live_desktop import WRITES as DESKTOP_WRITES
-from live_orders import SpokenOrder
+from live_orders import SpokenOrder, words
 from native_browser import BrowserStartupError
 from native_cursor import NativeCursor
 from roomkit import RealtimeVoiceChannel, RoomKit
@@ -43,8 +43,10 @@ from roomkit_tools import AccessRefusedError, ToolError
 SAMPLE_RATE = 24_000
 GEMINI_MODEL = "gemini-live-1"
 LIVE_PROMPT = """Tu as accès à cet ordinateur Mac. Pour une action, appelle immédiatement
-les outils sans parler. Vérifie le résultat avant de répondre. Par défaut, une seule phrase
-courte en français, sans décrire tes étapes ni proposer la suite."""
+les outils sans parler. Vérifie le résultat à l'écran avant de répondre. Donne seulement
+le résultat ou le blocage concret, en une phrase de deux à huit mots. Pas de préambule,
+d'hésitation, d'excuse ou de relance. Développe seulement sur demande explicite.
+Si un outil demande confirmation, seule sa question est utile. L'action reste à faire."""
 BROWSER_ONLY_PROMPT = """Tu peux ouvrir Chrome toi-même, même s'il est fermé.
 Pour lire une fenêtre personnelle déjà ouverte, explique comment relancer cette démo avec --desktop.
 Pour chercher un navigateur installé, utilise browser_list. Pour lancer une application de
@@ -87,6 +89,17 @@ QUESTIONS = {
         "navigation and starting a browser alone are low risk."
     ),
 }
+
+
+def short_reply(text):
+    """Keep the result when a streamed transcription joins it to a preamble."""
+    text = re.sub(
+        r"^(?:(?:ça marche|d['’]accord|bien sûr|voyons voir|euh+)[\s,.!…]+)+",
+        "",
+        text,
+        flags=re.I,
+    )
+    return re.split(r"(?<=[.!?])(?:\s+|(?=[A-ZÀ-Ý]))", text, maxsplit=1)[0]
 
 
 def tool(name, description, **fields):
@@ -182,6 +195,7 @@ class Conversation:
         self.browser = browser
         self.log_transcript = log_transcript
         self.reply = ""
+        self.action_state = None
         self.confirmation = None
         self.confirmed = None
         self.order = SpokenOrder("")
@@ -319,6 +333,7 @@ class Conversation:
             return
         self.confirmed = None
         self.reply = ""
+        self.action_state = None
         if self.browser.cursor:
             self.browser.cursor.caption = None
         if self.final.is_set():
@@ -337,25 +352,45 @@ class Conversation:
         self.remaining = 0
         self.start_screen()
 
+    def caption(self, text, final=True):
+        if self.browser.cursor and text:
+            self.browser.cursor.caption = (text, final)
+        if final and self.log_transcript and text:
+            print("Assistant ·", json.dumps(text, ensure_ascii=False), flush=True)
+
     def hear(self, session, text, role, final):
         if self.stopped.is_set():
             return
         if role == "assistant":
             # Both providers stream deltas (spaces included), then replace
             # them with the authoritative final transcript.
-            if self.hearing:
+            if self.hearing or self.action_state in {"pending", "blocked"}:
                 return
             if final:
                 caption = text.strip() or self.reply.strip()
+                self.reply = ""
             else:
                 self.reply += text
                 caption = self.reply.strip()
-            if self.browser.cursor and caption:
-                self.browser.cursor.caption = (caption, final)
-            if final:
-                self.reply = ""
-                if self.log_transcript and caption:
-                    print("Assistant ·", json.dumps(caption, ensure_ascii=False), flush=True)
+            if self.full_screen and (self.order.playback or self.order.click or self.order.open):
+                # A model may narrate success before even calling the tool.
+                # Let questions and explanations of a failure through.
+                if self.action_state != "sent" and not (
+                    final
+                    and re.search(
+                        r"\?|\b(?:pas|aucun|introuvable|impossible|manque|absent|invisible)\b",
+                        caption,
+                        re.I,
+                    )
+                ):
+                    return
+                if not re.search(r"\b(?:resume|explique|decris|lis|detaille)\b", self.order.text):
+                    caption = short_reply(caption)
+            elif self.full_screen and re.fullmatch(
+                r"(?:(?:salut|bonjour|bonsoir) )?(?:comment )?ca va", self.order.text
+            ):
+                caption = short_reply(caption)
+            self.caption(caption, final)
             return
         if role != "user":
             return
@@ -513,6 +548,7 @@ class Conversation:
                 gesture = {"type": "mouse_click", **args}
                 if (
                     self.previous_order
+                    and not self.order.playback
                     and self.previous_order.direct(gesture)
                     and not self.order.direct(gesture)
                 ):
@@ -527,6 +563,9 @@ class Conversation:
             ):
                 raise Refused("Use computer_click_mouse on the requested target.")
             self.remaining -= 1
+            playback = self.full_screen and self.order.playback
+            if playback and not desktop_write:
+                raise Refused("Use only the requested music player for playback.")
             if name == "browser_existing":
                 proposal = await self.desktop.find_browser(turn, args.get("browser", ""))
             elif name == "app_open":
@@ -544,6 +583,10 @@ class Conversation:
                 target = (name, origin, proposal.get("application", "Chrome"))
             # Only the final human transcript can grant a direct action.
             direct = None
+            if playback:
+                direct = self.order.playback_step(proposal)
+                if not direct:
+                    raise Refused("Use the current music player and the requested search only.")
             unnamed = name == "app_open" and not (
                 self.order.open and self.order.names(args["application"])
             )
@@ -554,7 +597,7 @@ class Conversation:
                 ).hexdigest()
                 application = args["application"] if unnamed else proposal["application"]
                 target = (name, fingerprint, application)
-                if not unnamed and not self.confirmed:
+                if not playback and not unnamed and not self.confirmed:
                     if name == "app_open":
                         direct = "open"
                     else:
@@ -567,8 +610,8 @@ class Conversation:
                             raise Refused("No click requested. Do not retry.")
                         if not sensitive_control(action) or self.order.names(action["name"]):
                             direct = self.order.direct(action)
-                    if direct and direct in self.order.used:
-                        raise Refused("Gesture already sent. Inspect the result.")
+            if direct and direct in self.order.used:
+                raise Refused("Gesture already sent. Inspect the result.")
             if self.confirmed and self.confirmed != target:
                 raise Refused("The user confirmed a different action. No input sent.")
             if desktop_write and target and not direct and self.confirmed != target:
@@ -585,11 +628,15 @@ class Conversation:
                     }.get(args.get("side"), "")
                     icon = f"{position} {args['dock_app']}".strip()
                     question = f"Je clique sur l’icône {icon} ?"
+                elif name == "computer_click_mouse":
+                    question = f"Je clique dans {application} ?"
                 return {
+                    "executed": False,
                     "confirmation_required": True,
                     **({"question": question} if question else {}),
-                    "next": "Describe this exact action and its consequences in French, ask "
-                    "for confirmation and wait. On yes repeat the same tool and arguments.",
+                    "next": "No input sent. Ask the given question or briefly describe "
+                    "the exact action and consequences in French and ask. Wait for yes "
+                    "before repeating the same tool and arguments. Never report success yet.",
                 }
             if target and not desktop_write and target[1] not in self.browser.allowed:
                 if not self.live:
@@ -612,7 +659,15 @@ class Conversation:
             if direct:
                 self.order.used.add(direct)
             if desktop_write:
-                return await self.desktop.execute(turn, proposal)
+                result = await self.desktop.execute(turn, proposal)
+                self.browser.check_turn(turn)
+                if playback:
+                    if result.get("sent"):
+                        self.order.player = words(proposal["application"])
+                    elif "error" in result and "version" in result:
+                        # Stale window rejected before dispatch. Allow the fresh version.
+                        self.order.used.discard(direct)
+                return result
             if name == "browser_launch":
                 self.browser.check_turn(turn)
                 application = proposal["application"]
@@ -634,6 +689,34 @@ class Conversation:
             if new_site:
                 self.browser.allowed.update(new_site)
         return await self.browser.perform(turn, name, args)
+
+    def action_feedback(self, name, result):
+        """Keep the bubble and transcript faithful to the latest tool receipt."""
+        self.reply = ""
+        if self.confirmation:
+            if result.get("question"):
+                self.action_state = "pending"
+                self.caption(result["question"])
+            return
+        if name == "computer_click_mouse" and result.get("sent") == "mouse_click":
+            if result.get("screen", {}).get("error"):
+                self.action_state = "blocked"
+                self.caption("Clic envoyé, écran indisponible.")
+            else:
+                self.action_state = "sent"
+        elif name == "computer_click_mouse" or self.order.playback:
+            if result.get("error"):
+                self.action_state = "blocked"
+                self.caption(
+                    "Clic non vérifié."
+                    if name == "computer_click_mouse"
+                    else "Lecture non vérifiée."
+                )
+            else:
+                # Selecting the search field or typing a query is not playback.
+                self.action_state = None
+        elif name.startswith("browser_") and not result.get("error"):
+            self.action_state = "sent"
 
     async def handle(self, name, args):
         turn = self.browser.turn
@@ -715,6 +798,8 @@ class Conversation:
             status = "preview"
         elif result.get("confirmation_required"):
             status = "confirmation required"
+        if turn == self.browser.turn and self.full_screen and name in WRITES:
+            self.action_feedback(name, result)
         detail = (
             result.get("error")
             or result.get("question")
