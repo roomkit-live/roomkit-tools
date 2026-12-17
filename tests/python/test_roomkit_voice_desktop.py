@@ -148,6 +148,39 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
         mouse.perform.assert_not_awaited()
         mouse.target.assert_not_awaited()
 
+    async def test_label_failure_only_surfaces_if_the_agent_cannot_recover(self):
+        mouse = self.use_mouse()
+        self.host.cursor = NativeCursor(visible=False)
+        mouse.label_target = AsyncMock(side_effect=live_desktop.UnsupportedResourceError("missing"))
+        self.say("Ouvre le dossier.")
+        result = await self.call("computer_double_click_mouse", label="RBC")
+        self.assertFalse(result["executed"])
+        self.assertEqual(result["screen"]["display"], "main")
+        self.assertIsNone(self.host.cursor.caption)
+        self.chat.hear(None, "Ouvert.", "assistant", True)
+        self.chat.response_end(None)
+        self.assertEqual(self.host.cursor.caption, ("Cible introuvable, aucun clic.", True))
+        mouse.double_click.assert_not_awaited()
+
+    async def test_changed_window_returns_a_fresh_full_screen_and_sends_no_key(self):
+        self.use_mouse()
+        self.host.cursor = NativeCursor(visible=False)
+        self.show(WINDOW)
+        self.say("Appuie sur Entrée.")
+        self.driver.inspect_window.side_effect = [
+            observation(),
+            observation(),
+            observation("new"),
+            observation("new"),
+        ]
+        result = await self.call("computer_press_key", key="enter")
+        self.assertFalse(result["executed"])
+        self.assertEqual(result["screen"]["display"], "main")
+        self.driver.act.assert_not_awaited()
+        self.assertIsNone(self.host.cursor.caption)
+        self.chat.response_end(None)
+        self.assertEqual(self.host.cursor.caption, ("Fenêtre modifiée, aucune saisie.", True))
+
     async def test_changed_target_refreshes_the_screen_without_replaying_input(self):
         mouse = self.use_mouse()
         self.say("Clique ici.")
@@ -262,7 +295,7 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("screen", result)
         self.assertIn("before submitting", result["next"])
         self.chat.hear(None, "Voilà, le texte est bien écrit.", "assistant", True)
-        self.assertEqual(self.host.cursor.caption, ("Saisie non vérifiée.", True))
+        self.assertEqual(self.host.cursor.caption, ("Texte saisi introuvable à l’écran.", True))
         self.driver.act.assert_awaited_once()
         self.driver.act.return_value = {"data": {"effect": "text_observed"}}
         result = await self.call("computer_type_text", text="Roomkit Live")
@@ -493,14 +526,14 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
         self.host.cursor = NativeCursor(visible=False)
         self.say("Lance la recherche.")
         self.driver.act.side_effect = live_desktop.AccessRefusedError("protected control")
-        for name, args, message in [
-            ("computer_type_text", {"text": "Muse"}, "Saisie non vérifiée."),
-            ("computer_press_key", {"key": "return"}, "Touche non vérifiée."),
+        for name, args in [
+            ("computer_type_text", {"text": "Muse"}),
+            ("computer_press_key", {"key": "return"}),
         ]:
             result = await self.call(name, **args)
             self.assertIn("protected", result["error"])
             self.chat.hear(None, "C'est fait.", "assistant", True)
-            self.assertEqual(self.host.cursor.caption, (message, True))
+            self.assertEqual(self.host.cursor.caption, ("Contrôle protégé par macOS.", True))
 
     async def test_one_request_runs_dock_search_and_play_without_parsing_speech(self):
         mouse = self.use_mouse()

@@ -4,6 +4,11 @@ User-visible changes by release.
 
 ## Unreleased
 
+- The [Astra desktop demo](guide/voice-desktop.md#share-the-main-display)
+  accepts follow-up instructions during a task. Empty transcripts no longer
+  cancel the task. When a label lookup fails or a window changes before a
+  keystroke, the agent gets a fresh view before the bubble reports a failure.
+
 - The [full-screen Mac demo](guide/voice-desktop.md#point-and-click-with-the-real-mouse)
   can double-click Finder files and folders with one tool call. Rust and
   Python expose `NativeMouse.double_click`. Finder sidebar items can be

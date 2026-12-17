@@ -1,7 +1,9 @@
-"""Spoken confirmations for the window-only and isolated browser demos."""
+"""Spoken stop commands and window-only or isolated browser confirmations."""
 
 import re
 import unicodedata
+
+STOP = re.compile(r"^\s*(?:stop|arr[êe]te[sz]?|annule[sz]?|interromps)\b", re.I)
 
 
 def words(text):

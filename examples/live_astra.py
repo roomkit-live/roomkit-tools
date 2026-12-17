@@ -9,6 +9,7 @@ from pathlib import Path
 
 from live_browser import Refused
 from live_desktop import SCREEN_PROMPT
+from live_orders import STOP
 from roomkit import Agent, ChannelCategory, InboundMessage, TextContent, WebSocketChannel
 from roomkit.local_models import ModelNotDownloadedError
 from roomkit.providers.ai import (
@@ -69,19 +70,34 @@ class Astra(OpenAIAIProvider):
         )
         self.chat = chat
         self.image = None
+        self.revision = 0
+        self.ready = asyncio.Event()
+        self.ready.set()
         chat.desktop.send_image = self.observe
 
     async def observe(self, jpeg, prompt, *, display=False):
         uri = "data:image/jpeg;base64," + base64.b64encode(jpeg).decode("ascii")
         self.image = AIMessage(role="user", content=[AITextPart(text=prompt), AIImagePart(url=uri)])
 
+    async def handle(self, name, args):
+        result = await self.chat.handle(name, args)
+        # RoomKit reads steering messages at the end of a tool round.
+        # Keep that round open while a spoken correction is being decoded.
+        await self.ready.wait()
+        return result
+
     async def generate_structured_stream(self, context):
         chat = self.chat
-        turn = chat.browser.turn
-        chat.browser.check_turn(turn)
-        if not chat.final.is_set():
+        # A speech onset pauses dispatch. Only a non-empty transcript changes
+        # the instructions a generation was based on.
+        revision = self.revision
+        if chat.final.is_set():
+            # A new turn can start directly when no running loop took the message.
+            self.ready.set()
+        await self.ready.wait()
+        if chat.stopped.is_set() or not chat.final.is_set():
             raise asyncio.CancelledError
-        if self.image:
+        if self.image and revision == self.revision:
             context = context.model_copy(update={"messages": [*context.messages, self.image]})
             # Never reuse a pre-click frame if the post-click capture fails.
             self.image = None
@@ -89,7 +105,16 @@ class Astra(OpenAIAIProvider):
         start = time.monotonic()
         async with aclosing(super().generate_structured_stream(context)) as stream:
             async for event in stream:
-                chat.browser.check_turn(turn)
+                await self.ready.wait()
+                if chat.stopped.is_set():
+                    raise asyncio.CancelledError
+                if revision != self.revision:
+                    # RoomKit must finish this round and read the new message.
+                    # Don't display its stale answer or arm its tool calls.
+                    if isinstance(event, StreamDone):
+                        print("Astra · superseded by new instructions", flush=True)
+                    yield event
+                    continue
                 if isinstance(event, StreamToolCall):
                     chat.received(None, event.id, event.name, event.arguments)
                 elif isinstance(event, StreamTextDelta):
@@ -113,14 +138,19 @@ async def attach_agent(kit, chat, planner):
             + (
                 "\nLa transcription peut déformer un nom. Si la cible est claire,"
                 " utilise le libellé exact visible à l’écran."
+                "\nEnchaîne les étapes jusqu’au résultat demandé. Après chaque geste,"
+                " regarde le nouvel écran et poursuis sans attendre une autre consigne."
+                " Une précision en cours de route complète la demande en cours."
+                " Une correction remplace les étapes concernées. Ne refais pas les étapes"
+                " déjà accomplies. Vérifie le résultat avant de répondre."
             ),
             identity_in_prompt=False,
             auto_greet=False,
             tools=[AITool(**tool) for tool in chat.tools],
-            tool_handler=chat.handle,
+            tool_handler=planner.handle,
             tool_search=False,
             tool_timeout_seconds=40,
-            serialize_room_turns=True,
+            steer_room_turns=True,
         )
     )
     await kit.create_room(room_id="live")
@@ -136,6 +166,8 @@ class LocalTurns:
         self.stt = stt
         self.vad = vad
         self.tasks = set()
+        self.transcribing = asyncio.Lock()
+        self.segments = []
 
     def audio(self, session, frame):
         chat = self.chat
@@ -145,8 +177,7 @@ class LocalTurns:
         if not event:
             return
         if event.type == VADEventType.SPEECH_START:
-            for task in self.tasks:
-                task.cancel()
+            self.planner.ready.clear()
             self.planner.image = None
             print("TEN-VAD · speech start", flush=True)
             chat.speech_start(session)
@@ -157,37 +188,74 @@ class LocalTurns:
             self.tasks.add(task)
             task.add_done_callback(self.tasks.discard)
 
+    def cancel_others(self):
+        for task in self.tasks:
+            if task is not asyncio.current_task():
+                task.cancel()
+
+    async def transcribe(self, turn, pcm):
+        chat = self.chat
+        # Cohere can still be decoding the previous phrase when the next
+        # one begins. Keep both in microphone order, using the latest frame.
+        async with self.transcribing:
+            start = time.monotonic()
+            result = await self.stt.transcribe(AudioFrame(pcm, sample_rate=16_000))
+            print(f"Cohere · local · {(time.monotonic() - start) * 1000:.0f} ms", flush=True)
+            text = result.text.strip()
+            if STOP.match(text):
+                chat.hear(None, text, "user", True)
+                self.cancel_others()
+                return
+            if text:
+                self.segments.append(text)
+            if turn != chat.browser.turn or chat.stopped.is_set():
+                return
+            await asyncio.shield(chat.screen_task)
+            if turn != chat.browser.turn or chat.stopped.is_set():
+                return
+            if not self.segments:
+                print("Cohere · empty transcript · ignored", flush=True)
+                if len(self.tasks) > 1:
+                    chat.final.set()
+                return
+            text = " ".join(self.segments)
+            self.segments.clear()
+            self.planner.revision += 1
+            chat.hear(None, text, "user", True)
+            return text
+
     async def respond(self, turn, pcm):
         chat = self.chat
         stage = "Cohere"
         try:
-            start = time.monotonic()
-            result = await self.stt.transcribe(AudioFrame(pcm, sample_rate=16_000))
-            chat.browser.check_turn(turn)
-            print(f"Cohere · local · {(time.monotonic() - start) * 1000:.0f} ms", flush=True)
-            if not result.text.strip():
-                return
-            chat.hear(None, result.text, "user", True)
-            if chat.stopped.is_set():
+            text = await self.transcribe(turn, pcm)
+            if not text or chat.stopped.is_set():
                 return
             stage = "Astra"
-            await chat.screen_task
-            chat.browser.check_turn(turn)
             message = InboundMessage(
-                channel_id="commands", sender_id="user", content=TextContent(body=chat.transcript)
+                channel_id="commands", sender_id="user", content=TextContent(body=text)
             )
             response = await self.kit.process_inbound(message, room_id="live")
             if response.error:
                 raise response.error
         except Exception as exc:
-            if turn == chat.browser.turn and not chat.stopped.is_set():
+            if stage == "Cohere":
+                # A failed transcription might have been a stop request.
+                self.segments.clear()
+                self.cancel_others()
+            if not chat.stopped.is_set():
                 # Provider exceptions can include the request body.
                 code = getattr(exc, "status_code", None)
                 detail = f"HTTP {code}" if isinstance(code, int) else type(exc).__name__
                 print(f"{stage} · error · {detail}", flush=True)
                 chat.caption(f"{stage} indisponible.")
         finally:
+            # A steered message returns as soon as RoomKit accepts it. The
+            # original task still owns the agent, cursor and pending image.
             if turn == chat.browser.turn:
+                self.planner.ready.set()
+            self.tasks.discard(asyncio.current_task())
+            if not self.tasks and not chat.hearing:
                 chat.pending.clear()
                 chat.response_end(None)
                 self.planner.image = None

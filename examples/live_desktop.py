@@ -56,7 +56,9 @@ de permission. Si elle te demande seulement de regarder, réponds sans agir.
 L’écran arrive avec la parole et après chaque action. Utilise computer_screen si nécessaire.
 computer_click_mouse déplace et clique une fois. Pour ouvrir un fichier ou dossier dans
 Finder, utilise computer_double_click_mouse avec son nom visible, ou le centre de son
-icône en x,y. Un seul appel suffit. La barre latérale demande un clic simple.
+icône en x,y. Dans la barre latérale, clique une fois. Pour « ouvre Finder et va dans
+Documents », clique sur Finder dans le Dock, puis sur Documents dans la barre latérale
+dès que la fenêtre apparaît. Si Finder est déjà devant, passe directement à Documents.
 Pour ouvrir une application, passe dock_app avec son nom. Pour un lien, bouton ou champ
 nommé, passe label avec son texte exact. Réserve x,y aux cibles sans libellé utilisable.
 Après un clic manqué, vérifie la cible au lieu de réessayer au même endroit.
@@ -272,6 +274,10 @@ def needs_confirmation(proposal):
             or proposal["application"] in {"Terminal", "iTerm2", "Warp", "Script Editor"}
         )
     return False
+
+
+class LabelUnavailable(Refused):
+    """A label lookup failed before any gesture was attempted."""
 
 
 class Desktop:
@@ -597,12 +603,8 @@ class Desktop:
                 target = await self.mouse.label_target(args["label"])
             except UnsupportedResourceError as exc:
                 if "Multiple visible controls" in str(exc):
-                    raise Refused(
-                        "Several controls match. Use the screen to distinguish them."
-                    ) from exc
-                raise Refused(
-                    "No unique visible control with that label. Check the current screen."
-                ) from exc
+                    raise LabelUnavailable("Several controls match. No click sent.") from exc
+                raise LabelUnavailable("No unique visible label. No click sent.") from exc
         elif set(args) == {"x", "y"}:
             x, y = args["x"], args["y"]
             if self.normalized:
@@ -768,8 +770,9 @@ class Desktop:
             # confirmation tied to the earlier observation.
             return {
                 "error": "The window changed. No input sent.",
+                "executed": False,
                 "next": "Use this new observation to locate the requested control again.",
-                **await self.inspect(turn),
+                **await self.inspect(turn, image=not self.full_screen),
             }
         if kind == "scroll":
             if not size:

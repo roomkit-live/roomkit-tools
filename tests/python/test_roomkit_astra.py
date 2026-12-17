@@ -181,28 +181,202 @@ class AstraTests(unittest.IsolatedAsyncioTestCase):
         self.mouse.perform.assert_not_awaited()
         self.assertIn("mouse_double_click", json.dumps(self.requests[1][1]["input"]))
 
+    async def test_label_miss_refreshes_the_view_without_a_false_failure_caption(self):
+        self.mouse.label_target.side_effect = live_desktop.UnsupportedResourceError(
+            "No visible control matches that label."
+        )
+        self.mouse.target = AsyncMock(return_value={"application": "Finder", "target_id": "icon"})
+        self.mouse.double_click = AsyncMock(return_value={"sent": "mouse_double_click"})
+        self.answers = [
+            {"tool": "computer_double_click_mouse", "label": "RBC"},
+            {"tool": "computer_double_click_mouse", "x": 850, "y": 238},
+            "RBC ouvert.",
+        ]
+        with patch.object(self.chat, "caption", wraps=self.chat.caption) as caption:
+            await self.command("Ouvre RBC.")
+        self.assertEqual(len(self.requests), 3)
+        retry = json.dumps(self.requests[1][1]["input"])
+        self.assertIn("No click sent", retry)
+        self.assertIn("input_image", retry)
+        self.assertNotIn("non vérifié", str(caption.call_args_list))
+        self.mouse.target.assert_awaited_once_with(850, 238, 1512, 982)
+        self.mouse.double_click.assert_awaited_once_with("icon")
+        self.assertEqual(self.host.cursor.caption, ("RBC ouvert.", True))
+
     async def test_empty_or_stop_stays_local(self):
         await self.command("")
+        self.assertFalse(self.chat.final.is_set())
         self.assertEqual(self.chat.status(False), "idle")
         await self.command("Stop.")
         self.assertTrue(self.chat.stopped.is_set())
         self.assertFalse(self.requests)
 
-    async def test_new_speech_cancels_inflight_request(self):
-        sent = asyncio.Event()
+    async def test_steer_a_running_finder_task_without_losing_the_first_steps(self):
+        planning = asyncio.Event()
+        ready = asyncio.Event()
 
-        async def delayed():
-            sent.set()
+        async def pending():
+            planning.set()
+            await ready.wait()
+            return {"label": "stale"}
+
+        self.mouse.dock_items.return_value["items"][0].update(
+            application="Finder", target_id="finder"
+        )
+        self.mouse.label_target.return_value.update(application="Finder")
+        self.mouse.double_click = AsyncMock(return_value={"sent": "mouse_double_click"})
+        self.answers = [
+            {"dock_app": "Finder"},
+            pending,
+            {"label": "Documents"},
+            {"tool": "computer_double_click_mouse", "label": "RBC"},
+            "RBC ouvert.",
+        ]
+        first = asyncio.create_task(self.command("Ouvre Finder et va dans Documents."))
+        await asyncio.wait_for(planning.wait(), 5)
+        try:
+            await self.command("Puis va dans RBC.")
+            self.assertEqual(self.chat.status(False), "thinking")
+        finally:
+            ready.set()
+        await first
+        self.assertEqual(len(self.requests), 5)
+        resumed = json.dumps(self.requests[2][1]["input"])
+        self.assertIn("Ouvre Finder et va dans Documents.", resumed)
+        self.assertIn("Puis va dans RBC.", resumed)
+        self.assertIn("mouse_click", resumed)
+        self.assertIn("input_image", resumed)
+        self.assertEqual(
+            self.mouse.perform.await_args_list, [call("finder", True), call("link", True)]
+        )
+        self.assertEqual(self.mouse.label_target.await_args_list, [call("Documents"), call("RBC")])
+        self.mouse.double_click.assert_awaited_once()
+        self.assertEqual(self.host.cursor.caption, ("RBC ouvert.", True))
+        self.assertEqual(self.chat.status(False), "idle")
+
+    async def test_empty_speech_preserves_the_running_task(self):
+        planning = asyncio.Event()
+        ready = asyncio.Event()
+
+        async def pending():
+            planning.set()
+            await ready.wait()
+            return {"label": "Documents"}
+
+        self.answers = [{"dock_app": "Chrome"}, pending, "Documents ouvert."]
+        first = asyncio.create_task(self.command("Ouvre le navigateur et clique sur Documents."))
+        await asyncio.wait_for(planning.wait(), 5)
+        await self.command("")
+        ready.set()
+        await first
+        self.assertEqual(len(self.requests), 3)
+        self.mouse.label_target.assert_awaited_once_with("Documents")
+        self.assertEqual(self.mouse.perform.await_count, 2)
+        self.assertEqual(self.host.cursor.caption, ("Documents ouvert.", True))
+
+    async def test_correction_overrides_unfinished_action(self):
+        planning = asyncio.Event()
+        ready = asyncio.Event()
+
+        async def pending():
+            planning.set()
+            await ready.wait()
+            return {"label": "Documents"}
+
+        self.answers = [pending, {"label": "Images"}, "Images ouvert."]
+        first = asyncio.create_task(self.command("Clique sur Documents."))
+        await asyncio.wait_for(planning.wait(), 5)
+        await self.command("Non, clique sur Images.")
+        ready.set()
+        await first
+        self.mouse.label_target.assert_awaited_once_with("Images")
+        self.assertIn("Non, clique sur Images.", json.dumps(self.requests[1][1]["input"]))
+        self.assertEqual(self.host.cursor.caption, ("Images ouvert.", True))
+
+    async def test_speech_during_local_stt_preserves_both_phrases(self):
+        decoding = asyncio.Event()
+        ready = asyncio.Event()
+
+        async def transcribe(frame):
+            if not decoding.is_set():
+                decoding.set()
+                await ready.wait()
+                return SimpleNamespace(text="Ouvre Finder.")
+            return SimpleNamespace(text="Puis va dans Documents.")
+
+        self.stt.transcribe.side_effect = transcribe
+        self.answers = ["Documents ouvert."]
+        first = asyncio.create_task(self.command("first"))
+        await asyncio.wait_for(decoding.wait(), 2)
+        self.speech(VADEventType.SPEECH_START)
+        ready.set()
+        await first
+        self.assertFalse(self.requests)
+        self.speech(VADEventType.SPEECH_END)
+        await asyncio.gather(*self.turns.tasks)
+        self.assertEqual(len(self.requests), 1)
+        self.assertIn("Ouvre Finder. Puis va dans Documents.", json.dumps(self.requests[0][1]))
+
+    async def test_correction_during_pointer_motion_precedes_the_next_model_request(self):
+        moving, interrupted, stopped = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+        async def gesture(*args):
+            moving.set()
+            await interrupted.wait()
+            stopped.set()
+            raise asyncio.CancelledError
+
+        self.mouse.stop.side_effect = interrupted.set
+        self.mouse.perform.side_effect = gesture
+        self.answers = [{"dock_app": "Chrome"}, "Je vois le Dock."]
+        first = asyncio.create_task(self.command("Ouvre Chrome."))
+        await asyncio.wait_for(moving.wait(), 5)
+        self.speech(VADEventType.SPEECH_START)
+        await asyncio.wait_for(stopped.wait(), 2)
+        await asyncio.sleep(0.05)
+        self.assertEqual(len(self.requests), 1)
+        self.stt.transcribe.return_value = SimpleNamespace(text="Non, décris le Dock.")
+        self.speech(VADEventType.SPEECH_END)
+        await first
+        self.assertEqual(len(self.requests), 2)
+        latest = json.dumps(self.requests[-1][1]["input"], ensure_ascii=False)
+        self.assertIn("Non, décris le Dock.", latest)
+        self.assertIn("input_image", latest)
+        self.assertEqual(self.host.cursor.caption, ("Je vois le Dock.", True))
+
+    async def test_unreadable_followup_cannot_resume_a_pending_gesture(self):
+        planning = asyncio.Event()
+
+        async def pending():
+            planning.set()
             await asyncio.Event().wait()
 
-        self.answers = [delayed, "Bonjour."]
-        first = asyncio.create_task(self.command("Ouvre le navigateur."))
-        await asyncio.wait_for(sent.wait(), 5)
-        await self.command("Bonjour")
+        self.answers = [pending]
+        first = asyncio.create_task(self.command("Ouvre Chrome."))
+        await asyncio.wait_for(planning.wait(), 5)
+        self.stt.transcribe.side_effect = RuntimeError("private speech")
+        await self.command("Stop.")
         with self.assertRaises(asyncio.CancelledError):
             await first
         self.mouse.perform.assert_not_awaited()
-        self.assertEqual(self.host.cursor.caption, ("Bonjour.", True))
+        self.assertEqual(self.host.cursor.caption, ("Cohere indisponible.", True))
+        self.assertFalse(self.chat.final.is_set())
+
+    async def test_spoken_stop_cancels_a_model_request_while_it_is_waiting(self):
+        planning = asyncio.Event()
+
+        async def pending():
+            planning.set()
+            await asyncio.Event().wait()
+
+        self.answers = [pending]
+        first = asyncio.create_task(self.command("Ouvre le navigateur."))
+        await asyncio.wait_for(planning.wait(), 5)
+        await self.command("Stop.")
+        with self.assertRaises(asyncio.CancelledError):
+            await first
+        self.mouse.perform.assert_not_awaited()
+        self.assertTrue(self.chat.stopped.is_set())
 
     async def test_new_speech_stops_the_pointer_before_the_next_gesture(self):
         moving = asyncio.Event()

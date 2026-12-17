@@ -64,13 +64,24 @@ The default reasoning effort is `low` for quick interaction. Try
 The `Astra` line measures each model response, excluding gesture time.
 
 RoomKit's local audio backend feeds TEN-VAD and the offline MLX recognizer.
-`TEN-VAD · speech start` marks the start of a turn and triggers a screen
-capture. The silence threshold is 420 ms. At `TEN-VAD · speech end`,
+Each `TEN-VAD · speech start` triggers a screen capture. The silence
+threshold is 420 ms. At `TEN-VAD · speech end`,
 Cohere starts transcribing the audio locally.
 After transcription, a RoomKit `Agent` uses OpenAI Responses with one tool
 call at a time. Only the newest observation accompanies the next request.
 The conversation keeps text and tool results. Screenshots stay out of its
 stored history. Spoken “Stop” ends the session locally.
+
+Try “Ouvre Finder et va dans Documents.” While the agent works, add
+“Puis va dans RBC.” RoomKit delivers the follow-up to the running agent
+along with the earlier request and tool results. A correction such as
+“Non, va dans Images” changes what the agent should do next. The agent
+checks the latest screen before continuing.
+
+Speech pauses the next gesture and interrupts pointer motion. If Cohere
+returns an empty transcript, the running task can continue. If it hears
+a new instruction, the demo discards any pending gesture based on the old
+request. A gesture that already reached the Mac can have taken effect.
 
 Check for `Listening · Mac desktop · FULL SCREEN`. The
 [ScreenCaptureKit helper](../examples/native_screen.swift) starts local
@@ -132,6 +143,12 @@ input cannot be undone by ending the session.
   the visible link, checks what is under its center and moves the real mouse.
   The log shows `label at (x,y)` in desktop points. A failed label lookup
   never clicks coordinates supplied alongside it.
+- `refreshed` means the demo returned a new observation. If a label lookup
+  failed or the window changed before input, no click or keystroke was sent.
+  The model can use the new screen to find the target without a separate
+  `computer_screen` call. The bubble reports the problem if the agent
+  finishes without recovering. `sent` means the input reached the driver.
+  Check the new screen for the actual outcome.
 - For a target without a usable label, the Gemini demo uses a [normalized coordinate system](https://ai.google.dev/gemini-api/docs/generate-content/computer-use)
   from 0 to 999 on each axis. The host converts the point to image pixels.
   For a 1512 × 982 image, (500, 500) becomes (756, 491). Astra and OpenAI
