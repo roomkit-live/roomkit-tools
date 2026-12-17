@@ -210,6 +210,9 @@ async def exercise(driver, window_id, sample, cursor, *, pointer, agent):
         await choose("Message", foreground=True)
         await send({"type": "type_text", "text": "Voilà été 42"}, expect='"Voilà été 42"')
         await send({"type": "press_key", "key": "backspace"}, expect='"Voilà été 4"')
+        await send(
+            {"type": "press_key", "key": "enter"}, foreground=True, expect="Checked 2 · Voilà été 4"
+        )
         await choose("Focus private", expect='"Protected focus"')
         # Even a navigation key must be refused in the sample's protected field.
         try:
@@ -220,7 +223,7 @@ async def exercise(driver, window_id, sample, cursor, *, pointer, agent):
             print("        verified protected field refused input")
         else:
             raise SystemExit("Expected a protected field.")
-        await choose("Check result", expect="Checked 2 · Voilà été 4")
+        await choose("Check result", expect="Checked 3 · Voilà été 4")
 
     if pointer:
 

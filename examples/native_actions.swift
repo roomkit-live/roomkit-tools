@@ -48,6 +48,8 @@ final class Controls: NSView {
         hint.textColor = .secondaryLabelColor
         hint.frame = NSRect(x: 22, y: 92, width: 395, height: 24)
         if order == nil {
+            entry.target = self
+            entry.action = #selector(confirm)
             addSubview(secret)
             addSubview(protect)
         } else {

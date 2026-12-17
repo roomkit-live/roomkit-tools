@@ -279,6 +279,8 @@ mod tests {
             ("6", 22),
             ("0", 29),
             ("Backspace", 51),
+            ("Enter", 36),
+            ("return", 36),
             ("left", 123),
         ] {
             assert_eq!(key_code(name).unwrap(), code);

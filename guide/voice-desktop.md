@@ -101,10 +101,16 @@ and briefly report the observed result.
 
 Try one sentence, “J’aimerais écouter Muse sur Spotify, tu peux le mettre
 s’il te plaît ?” The model can open Spotify, click Search, type “Muse”
-and start playback. It decides which steps are needed from what it sees.
+and press Return to search before starting playback. It decides which
+steps are needed from what it sees.
 There is no artist, app or click sequence programmed into this example.
 The host can show that a gesture was sent. It cannot verify the sound
 coming from your speakers.
+
+For Return, look for `computer_press_key · sent` and `Return` on the same
+line. Check the next screen for search results. If the Mac cannot identify
+the focused control, the bubble shows “Champ actif introuvable.” The
+tool tells the model to locate and click the field before trying again.
 
 ## Open an app and verify the result
 

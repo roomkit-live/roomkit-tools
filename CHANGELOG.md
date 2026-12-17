@@ -4,6 +4,11 @@ User-visible changes by release.
 
 ## Unreleased
 
+- Fix foreground keyboard input on macOS when apps such as Spotify expose
+  their focused search field only with enhanced accessibility. The
+  [voice demo](guide/voice-desktop.md#play-music) identifies Return in the
+  log and shows keyboard failures in the cursor bubble.
+
 - The [full-screen voice demo](guide/voice-desktop.md#share-the-main-display)
   starts local capture at launch and sends images on speech, after input
   and on request. The model drives the visible desktop directly without

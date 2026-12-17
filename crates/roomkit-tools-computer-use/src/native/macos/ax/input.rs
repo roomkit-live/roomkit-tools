@@ -59,11 +59,14 @@ impl Element {
         accepted(unsafe { AXUIElementPerformAction(&self.object, &CFString::from_str(action)) })
     }
 
+    fn flag(&self, key: &str) -> Result<Option<bool>> {
+        Ok(self
+            .attribute(key)?
+            .and_then(|v| v.downcast_ref::<CFBoolean>().map(CFBoolean::as_bool)))
+    }
+
     fn property(&self, key: &str) -> Result<bool> {
-        Ok(self.attribute(key)?.is_some_and(|v| {
-            v.downcast_ref::<CFBoolean>()
-                .is_some_and(CFBoolean::as_bool)
-        }))
+        Ok(self.flag(key)? == Some(true))
     }
 
     fn child(&self, key: &str) -> Result<Self> {
@@ -81,6 +84,19 @@ fn pair(kind: u32, values: [f64; 2]) -> Result<CFRetained<CFType>> {
         Ok(CFRetained::from_raw(
             NonNull::new(AXValueCreate(kind, &values)).ok_or_else(unsupported)?,
         ))
+    }
+}
+
+const ENHANCED_UI: &str = "AXEnhancedUserInterface";
+const FOCUSED_ELEMENT: &str = "AXFocusedUIElement";
+
+/// Only constructed when this dispatch found the setting explicitly off.
+/// Restore it after delivery, including errors and cancellation.
+struct RestoreUi<'a>(&'a Element);
+
+impl Drop for RestoreUi<'_> {
+    fn drop(&mut self) {
+        drop(self.0.set(ENHANCED_UI, CFBoolean::new(false)));
     }
 }
 
@@ -131,12 +147,36 @@ impl Destination<'_> {
 
     // Never send keyboard input based on the frontmost process alone. Verify
     // the focused element belongs to the bound window and has no secure ancestor.
-    fn field(&self) -> Result<Element> {
+    fn field(&self) -> Result<(Element, Option<RestoreUi<'_>>)> {
         use tree::Element as _;
         if !self.focused()? {
             return Err(unsupported());
         }
-        let field = self.app.child("AXFocusedUIElement")?;
+        let mut object = self.app.attribute(FOCUSED_ELEMENT)?;
+        let mut restore = None;
+        // Some embedded web views expose a window but no focused element
+        // until a client requests the enhanced accessibility tree.
+        if object.is_none() && self.foreground && self.app.flag(ENHANCED_UI)? == Some(false) {
+            self.verify()?;
+            restore = Some(RestoreUi(&self.app));
+            // The setter can return kAXErrorNotImplemented even when it
+            // worked. Poll only the focus attribute, never repeat input.
+            drop(self.app.set(ENHANCED_UI, CFBoolean::new(true)));
+            for _ in 0..12 {
+                check(self.cancel)?;
+                std::thread::sleep(Duration::from_millis(20));
+                object = self.app.attribute(FOCUSED_ELEMENT)?;
+                if object.is_some() {
+                    break;
+                }
+            }
+        }
+        let object = object.ok_or_else(|| {
+            ToolError::UnsupportedResource(
+                "No focused accessibility element for keyboard input. No input sent.".into(),
+            )
+        })?;
+        let field = Element::new(object, self.app.pid)?;
         let mut node = field.clone();
         for _ in 0..=32 {
             check(self.cancel)?;
@@ -146,7 +186,7 @@ impl Destination<'_> {
                 ));
             }
             if node.object == self.root.object {
-                return Ok(field);
+                return Ok((field, restore));
             }
             node = node.child("AXParent")?;
         }
@@ -237,7 +277,7 @@ pub(in crate::native::macos) fn perform(
         ComputerAction::ClickElement { row, name } => dest.element(snapshot, *row, name),
         ComputerAction::TypeText { text } => {
             use tree::Element as _;
-            let field = dest.field()?;
+            let (field, _restore) = dest.field()?;
             if !matches!(
                 field.public_role()?.as_deref(),
                 Some("AXTextField" | "AXTextArea" | "AXComboBox")
@@ -260,7 +300,8 @@ pub(in crate::native::macos) fn perform(
             dest.frame(*x, *y, *width, *height)
         }
         ComputerAction::PressKey { key, modifiers } => {
-            dest.field()?.indicate(snapshot);
+            let (field, _restore) = dest.field()?;
+            field.indicate(snapshot);
             dest.verify()?;
             events::key(window, key, modifiers, cancel)
         }

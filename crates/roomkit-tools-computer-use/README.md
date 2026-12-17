@@ -140,6 +140,12 @@ check focus. Keyboard and pointer events go to the target process. Pointer
 events need the undocumented CoreGraphics symbol `CGEventSetWindowLocation`.
 If unavailable, the driver refuses them. There is no global input fallback.
 
+Some apps with embedded web views initially hide the focused control from
+Accessibility. If foreground keyboard input finds no control and enhanced
+accessibility is off, the driver requests it temporarily and polls for focus.
+It restores the previous setting on exit. The control must belong to the
+selected window and have no protected ancestor. Only the focus read is retried.
+
 The receipt reports `effect: "unverifiable"`. Verify the expected visible
 change. If the follow-up read fails or the UI is still updating, repeat only
 the read. Never blindly retry input. `stop()` permanently cancels queued and
@@ -175,7 +181,8 @@ uv run --no-project --isolated --with '.[roomkit]' python examples/roomkit_nativ
   It reads a fresh order number from the accessibility tree, finds the field
   by label, types the number, submits once and checks the acceptance message.
   It stops if the order changes or verification fails. Omit this flag to
-  exercise Unicode editing, backspace and refusal of input to a protected field.
+  exercise Unicode editing, Backspace, submission with Return and refusal of
+  input to a protected field.
 - **`--pointer`** adds scripted click, scroll, drag, resize and cancellation
   checks after either scenario. This part requires macOS 14+ and Screen
   Recording. The sample compares the cursor tip with actual pointer events

@@ -288,6 +288,56 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(capture.call_count, 2)
         self.desktop.send_image.assert_awaited_once()
 
+    async def test_return_requires_focus_and_a_blocked_key_cannot_claim_success(self):
+        self.use_mouse()
+        self.show({**WINDOW, "application": "Spotify"})
+        self.host.cursor = NativeCursor(visible=False)
+        self.say("Appuie sur Entrée.")
+        self.driver.act.side_effect = live_desktop.UnsupportedResourceError(
+            "No focused accessibility element for keyboard input. No input sent."
+        )
+        result = await self.call("computer_press_key", key="Enter")
+        self.assertIs(result["executed"], False)
+        self.assertIn("No input sent", result["error"])
+        self.assertIn("click", result["next"])
+        self.assertNotIn("sent", result)
+        self.driver.act.assert_awaited_once()
+        self.chat.hear(None, "J'appuie", "assistant", False)
+        self.chat.hear(None, "Voilà, c'est fait.", "assistant", True)
+        self.assertEqual(self.host.cursor.caption, ("Champ actif introuvable.", True))
+
+        # Recover in the same turn with a real focus click and a new key request.
+        await self.call("computer_click_mouse", x=300, y=50)
+        self.driver.act.side_effect = None
+        sent = await self.call("computer_press_key", key="Enter")
+        self.assertEqual(sent["sent"], "press_key")
+        self.assertEqual(sent["screen"]["display"], "main")
+        self.assertEqual(self.driver.act.await_count, 2)
+        self.driver.act.assert_awaited_with(
+            {
+                "action": {"type": "press_key", "key": "Enter"},
+                "window_id": "win-1",
+                "delivery_mode": "foreground",
+            }
+        )
+        self.chat.hear(None, "Résultats visibles.", "assistant", True)
+        self.assertEqual(self.host.cursor.caption, ("Résultats visibles.", True))
+
+    async def test_blocked_keyboard_suppresses_unverified_success_in_bubble(self):
+        self.use_screen()
+        self.show(WINDOW)
+        self.host.cursor = NativeCursor(visible=False)
+        self.say("Lance la recherche.")
+        self.driver.act.side_effect = live_desktop.AccessRefusedError("protected control")
+        for name, args, message in [
+            ("computer_type_text", {"text": "Muse"}, "Saisie non vérifiée."),
+            ("computer_press_key", {"key": "return"}, "Touche non vérifiée."),
+        ]:
+            result = await self.call(name, **args)
+            self.assertIn("protected", result["error"])
+            self.chat.hear(None, "C'est fait.", "assistant", True)
+            self.assertEqual(self.host.cursor.caption, (message, True))
+
     async def test_one_request_runs_dock_search_and_play_without_parsing_speech(self):
         mouse = self.use_mouse()
         mouse.target.return_value["application"] = "Spotify"

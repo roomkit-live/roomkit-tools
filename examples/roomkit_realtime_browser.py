@@ -40,7 +40,7 @@ from roomkit import RealtimeVoiceChannel, RoomKit
 from roomkit.classifiers import ClassifierError, YesNoQuestion
 from roomkit.tools import current_tool_call
 from roomkit.voice.base import VoiceSessionState
-from roomkit_tools import AccessRefusedError, ToolError
+from roomkit_tools import AccessRefusedError, ToolError, UnsupportedResourceError
 
 SAMPLE_RATE = 24_000
 GEMINI_MODEL = "gemini-live-1"
@@ -145,6 +145,11 @@ TOOLS = [
 CHECK = tool(
     "check_page", "Check a yes/no fact against the start of the current page.", question="string"
 )
+INPUT_CAPTIONS = {
+    "computer_click_mouse": ("Clic non vérifié.", "Clic envoyé, écran indisponible."),
+    "computer_press_key": ("Touche non vérifiée.", "Touche envoyée, écran indisponible."),
+    "computer_type_text": ("Saisie non vérifiée.", "Saisie envoyée, écran indisponible."),
+}
 WRITES = {
     *DESKTOP_WRITES,
     "browser_open",
@@ -638,9 +643,19 @@ class Conversation:
                 "error": "Chrome or the cursor helper was not found. Check browser_list and Xcode."
             }
         except (ToolError, RuntimeError, OSError) as exc:
-            result = {
-                "error": f"{type(exc).__name__}: target unavailable or changed. Input unverified."
-            }
+            if isinstance(
+                exc, UnsupportedResourceError
+            ) and "No focused accessibility element" in str(exc):
+                result = {
+                    "error": "No focused keyboard control. No input sent.",
+                    "executed": False,
+                    "next": "Locate the intended field on screen and click it to focus it.",
+                }
+            else:
+                result = {
+                    "error": f"{type(exc).__name__}: target unavailable or changed. "
+                    "Input unverified."
+                }
         status = "ok"
         if "error" in result:
             if "version" in result:
@@ -654,16 +669,15 @@ class Conversation:
             status = "preview"
         elif result.get("confirmation_required"):
             status = "confirmation required"
-        if turn == self.browser.turn and self.full_screen and name in WRITES:
-            self.input_failed = name == "computer_click_mouse" and bool(
-                result.get("error") or result.get("screen", {}).get("error")
-            )
+        if turn == self.browser.turn and self.full_screen and name in INPUT_CAPTIONS:
+            self.input_failed = bool(result.get("error") or result.get("screen", {}).get("error"))
             if self.input_failed:
-                self.caption(
-                    "Clic envoyé, écran indisponible."
-                    if result.get("sent")
-                    else "Clic non vérifié."
-                )
+                self.reply = ""
+                failed, no_screen = INPUT_CAPTIONS[name]
+                if result.get("executed") is False:
+                    self.caption("Champ actif introuvable.")
+                else:
+                    self.caption(no_screen if result.get("sent") else failed)
         detail = (
             result.get("error")
             or result.get("question")
@@ -673,6 +687,12 @@ class Conversation:
             or ", ".join(result.get("browsers", []))
         )
         signals = []
+        if (
+            name == "computer_press_key"
+            and isinstance(args, dict)
+            and str(args.get("key", "")).casefold() in {"enter", "return"}
+        ):
+            signals.append("Return")
         if "foreground" in result:
             signals.append("front" if result["foreground"] else "background")
             signals.append("image + text" if "original_pixels" in result else "text")
