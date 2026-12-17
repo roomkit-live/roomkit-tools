@@ -4,6 +4,9 @@ User-visible changes by release.
 
 ## Unreleased
 
+- Center the agent pointer on the active display when a realtime voice
+  session starts.
+
 - [Desktop voice sessions](guide/voice-desktop.md#open-an-app-and-verify-the-result)
   find running apps by name or runtime window title, check foreground
   focus and inspect the result. The terminal shows both sides of the

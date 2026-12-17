@@ -113,8 +113,10 @@ Scrolling uses a local capture to determine pixel scale.
 
 ## Follow the pointer
 
-One nonactivating macOS panel stays visible for the whole session. It
-ignores mouse clicks. Its label follows connection, listening, speech
+The agent pointer starts in the center of the active display and stays
+there until the first action with a target position. Its nonactivating
+macOS panel ignores clicks and leaves your own pointer in place.
+Its label follows connection, listening, speech
 detection, thinking, tool activity, confirmation, refusal and actual audio
 playback. The agent's pointer moves to targets reported by the native
 driver, follows posted drag events and parks near the top right after

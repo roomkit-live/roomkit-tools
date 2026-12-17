@@ -21,7 +21,7 @@ final class Companion: NSView {
     private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
     private var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
-    func update(_ state: String, home: CGPoint) {
+    func update(_ state: String) {
         let modes: [String: (String, NSColor)] = [
             "connecting": ("Connexion…", .systemGray),
             "idle": ("À l’écoute", .systemTeal),
@@ -41,7 +41,10 @@ final class Companion: NSView {
             "blocked": ("Action bloquée", .systemRed),
             "stopped": ("Arrêt", .systemGray),
         ]
-        if status == nil { move(to: home) }
+        if status == nil {
+            // Start on the active display without drawing a trail from the corner.
+            tip = CGPoint(x: bounds.midX, y: bounds.midY)
+        }
         status = modes[state] ?? modes["idle"]
         needsDisplay = true
     }
@@ -231,18 +234,20 @@ func present(_ event: Cue) {
         if panel.frame != frame { panel.setFrame(frame, display: true) }
         panel.level = .statusBar
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        panel.orderFrontRegardless()
-        let home = CGPoint(x: display.visibleFrame.maxX - frame.minX - 195,
-                           y: display.visibleFrame.maxY - frame.minY - 23)
         if event.phase == "status" {
-            companion.update(event.action, home: home)
+            companion.update(event.action)
         } else {
             // Translate the display's AppKit frame to WindowServer desktop points.
             let desktop = NSRect(x: frame.minX, y: screen.frame.maxY - frame.maxY,
                                  width: frame.width, height: frame.height)
             companion.consume(event, screenFrame: desktop)
-            if event.point != nil { companion.returnAfterAction(to: home) }
+            if event.point != nil {
+                let home = CGPoint(x: display.visibleFrame.maxX - frame.minX - 195,
+                                   y: display.visibleFrame.maxY - frame.minY - 23)
+                companion.returnAfterAction(to: home)
+            }
         }
+        panel.orderFrontRegardless()
         return
     }
     let f = event.frame
