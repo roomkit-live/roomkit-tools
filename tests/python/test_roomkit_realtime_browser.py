@@ -1,6 +1,7 @@
 """Exercise a real RealtimeVoiceChannel with scripted provider events and a fake window."""
 
 import asyncio
+import importlib.util
 import json
 import sys
 import unittest
@@ -51,6 +52,7 @@ class AudioTests(unittest.TestCase):
             demo.main()
             args = run.await_args.args[0]
             self.assertEqual(args.provider, "gemini")
+            self.assertFalse(args.speak)
             demo.make_provider(args)
             provider.assert_called_once_with(api_key="offline", model="gemini-live-1")
             args.model = "other-model"
@@ -88,6 +90,68 @@ class AudioTests(unittest.TestCase):
             aec.assert_called_once()
             self.assertIsNone(backend.call_args.kwargs["aec"])
             self.assertFalse(backend.call_args.kwargs["mute_mic_during_playback"])
+
+
+class CaptionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_caption_updates_are_sent_to_the_panel_and_cleared_on_new_speech(self):
+        browser = demo.Browser(cursor=False)
+        chat = demo.Conversation(browser, log_transcript=False)
+        events = asyncio.Queue()
+
+        async def record(event):
+            if event["phase"] == "caption":
+                events.put_nowait(event)
+
+        async with demo.NativeCursor(visible=False) as cursor:
+            browser.cursor = cursor
+            with patch.object(cursor, "_draw", side_effect=record):
+                chat.hear(None, "Salut", "assistant", False)
+                first = await asyncio.wait_for(events.get(), 1)
+                self.assertEqual((first["text"], first["action"]), ("Salut", "partial"))
+                chat.hear(None, "Salut !", "assistant", True)
+                last = await asyncio.wait_for(events.get(), 1)
+                self.assertEqual((last["text"], last["action"]), ("Salut !", "final"))
+                chat.speech_start(None)
+                self.assertEqual((await asyncio.wait_for(events.get(), 1))["text"], "")
+                chat.hear(None, "old reply", "assistant", True)
+                self.assertIsNone(cursor.caption)
+        chat.stop()
+        await browser.close()
+
+    @unittest.skipUnless(importlib.util.find_spec("numpy"), "RoomKit PCM levels require NumPy")
+    async def test_roomkit_mutes_playback_only_and_streams_replies_to_the_cursor(self):
+        for speak in (False, True):
+            with self.subTest(speak=speak):
+                provider = Provider()
+                transport = MockRealtimeTransport()
+                browser = demo.Browser(cursor=False)
+                browser.cursor = demo.NativeCursor(visible=False)
+                chat = demo.Conversation(browser, log_transcript=False)
+                async with RoomKit() as kit:
+                    channel = demo.attach(kit, provider, transport, chat, "alloy")
+                    session = await demo.start_voice(kit, channel, {}, speak=speak)
+                    try:
+                        pcm = b"\x10\x01" * 480
+                        await transport.simulate_client_audio(session, pcm)
+                        await provider.simulate_response_start(session)
+                        await provider.simulate_audio(session, pcm)
+                        await provider.simulate_transcription(session, "Salut", "assistant", False)
+                        await provider.simulate_transcription(session, " ! Ça", "assistant", False)
+                        self.assertEqual(browser.cursor.caption, ("Salut ! Ça", False))
+                        await provider.simulate_transcription(
+                            session, "Salut ! Ça va ?", "assistant"
+                        )
+                        await provider.simulate_response_end(session)
+                        self.assertEqual(browser.cursor.caption, ("Salut ! Ça va ?", True))
+                        await asyncio.sleep(0.1)
+                        self.assertTrue(provider.sent_audio)
+                        self.assertEqual(bool(transport.sent_audio), speak)
+                        await provider.simulate_speech_start(session)
+                        self.assertIsNone(browser.cursor.caption)
+                    finally:
+                        chat.stop()
+                        await channel.end_session(session)
+                        await browser.close()
 
 
 class RealtimeTests(unittest.IsolatedAsyncioTestCase):

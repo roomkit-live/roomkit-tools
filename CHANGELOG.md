@@ -4,6 +4,10 @@ User-visible changes by release.
 
 ## Unreleased
 
+- [Realtime voice demos](guide/voice-desktop.md#follow-the-pointer) take
+  spoken requests and show replies in a scrolling caption bubble beside
+  the cursor. Add `--speak` to play response audio as well.
+
 - [Full-screen voice control](guide/voice-desktop.md#share-the-main-display)
   sends a main-display snapshot on microphone activity and reuses it when
   speech is detected. The model opens a visible Dock app with a real mouse

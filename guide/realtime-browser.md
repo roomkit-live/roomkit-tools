@@ -1,9 +1,10 @@
 # Talk to a browser with RoomKit
 
 Ask a realtime voice model to open a public site, follow a link, read a page
-aloud and answer follow-up questions. One RoomKit session stays connected
-until you stop it. The model chooses the steps and speaks the answers in
-French. The [example host](../examples/roomkit_realtime_browser.py) controls
+and answer follow-up questions. One RoomKit session stays connected
+until you stop it. The model chooses the steps and replies in French.
+Read the [animated captions](voice-desktop.md#follow-the-pointer) by the
+pointer or add `--speak` to hear the answers as well. The [example host](../examples/roomkit_realtime_browser.py) controls
 which steps can reach the [native driver](../crates/roomkit-tools-computer-use/README.md).
 
 The agent cursor stays visible throughout the conversation and shows speech
@@ -68,7 +69,7 @@ uv run --no-project --isolated --with '.[roomkit]' \
   The `typesafe` dependency alone leaves Jev off.
 - Use `--model` and `--voice` to override the defaults. Gemini uses
   `gemini-live-1` and `Fola`. OpenAI uses RoomKit's default model and `alloy`.
-- `--no-cursor` hides the native target overlay. A cursor mark indicates
+- `--no-cursor` hides the native pointer and caption bubble. A cursor mark indicates
   where the input went. Only a later observation can show what changed.
 - Use `--allow-host docs.example.org` for each additional trusted hostname.
   The defaults are `www.google.com`, `roomkit.live` and `www.roomkit.live`.
@@ -94,8 +95,8 @@ browser_open · https://roomkit.live · ok · 2537 ms · https://www.roomkit.liv
 browser_read · ok · 52 ms · https://www.roomkit.live
 ```
 
-- Use `--no-transcript` to hide both speakers' text, including the partial
-  stop command. Tool logs can still show hostnames. The example writes no audio
+- Use `--no-transcript` to hide both speakers' text in the terminal, including
+  the partial stop command. The caption bubble remains visible. Tool logs can still show hostnames. The example writes no audio
   or transcript file. Treat terminal scrollback as private.
 - If you see `blocked`, read the reason on that line. With `--jev`, look for
   the scores immediately above it. Try the first command without `--jev` to
@@ -111,9 +112,10 @@ Both providers use local WebRTC AEC3 by default. RoomKit's `LocalAudioBackend`
 feeds the audio played by the speakers to the canceller as a reference.
 It processes microphone audio at the same 24 kHz rate before sending it to
 the voice provider. One canceller stays active across turns. The startup
-line shows the echo and duplex settings.
+line shows the echo and playback settings. RoomKit mutes playback by
+default. The provider can still generate and charge for response audio.
 
-- With `--full-duplex`, try asking for a long description and interrupting
+- With `--speak --full-duplex`, try asking for a long description and interrupting
   with “Résume en une phrase”. The mic stays open while the assistant speaks.
   If the first words of an interruption get lost, lower the speaker volume
   or use headphones. Omit this flag to mute the mic during playback if the
@@ -134,7 +136,7 @@ include Jev. This demo uses RoomKit's own voice, tool and classifier APIs.
 
 | Step | Responsible component | What happens |
 | --- | --- | --- |
-| Hear the request | `LocalAudioBackend` and `RealtimeVoiceChannel` | The provider hears the microphone and streams speech back. RoomKit provider callbacks track user speech and tool calls in arrival order. |
+| Hear the request | `LocalAudioBackend` and `RealtimeVoiceChannel` | The provider hears the microphone and streams transcripts and audio back. RoomKit plays audio only with `--speak`. RoomKit provider callbacks track user speech and tool calls in arrival order. |
 | Choose a step | OpenAI Realtime or Gemini Live | The model emits a typed tool call. The host waits up to four seconds for a final user transcript and never treats assistant speech as user input. |
 | Find a target | [Browser](../examples/live_browser.py) | `browser_search` opens a Google query. `browser_open` opens a hostname. Each starts a disposable Chrome profile. The host binds one uniquely titled window. |
 | Inspect | [Page parser](../examples/native_browser.py) | `browser_read` returns the observed origin, a version, up to 1,800 characters and 18 HTTPS links with row numbers. Advance `offset` or `link_offset` to read more. Nested frames and browser controls are omitted from text. |

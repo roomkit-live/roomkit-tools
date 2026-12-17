@@ -7,16 +7,23 @@ struct Cue: Decodable {
     let point: [Double]?
     let phase: String
     let action: String
+    let text: String?
 }
 
 final class Companion: NSView {
     private var status: (String, NSColor)?
     private var parkTimer: Timer?
+    private var parkPoint: CGPoint?
     private var tip = CGPoint(x: 36, y: 44)
     private var trail: [CGPoint] = []
     private var label = "Ready"
     private var tint = NSColor.systemIndigo
     private var pulse: TimeInterval = 0
+    private var caption = ""
+    private var revealed = ""
+    private var revealTimer: Timer?
+    private var dismissTimer: Timer?
+    private var complete = false
     private var timer: Timer?
     private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
     private var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
@@ -51,8 +58,11 @@ final class Companion: NSView {
 
     func returnAfterAction(to home: CGPoint) {
         parkTimer?.invalidate()
+        parkPoint = home
         parkTimer = Timer.scheduledTimer(withTimeInterval: 1.8, repeats: false) { [weak self] _ in
-            self?.fly(to: home, caption: "")
+            guard let self, revealed.isEmpty else { return }
+            parkPoint = nil
+            fly(to: home, caption: "")
         }
     }
 
@@ -120,8 +130,107 @@ final class Companion: NSView {
         tint = .systemTeal
     }
 
+    // The provider may send a whole sentence at once, or a few characters
+    // at a time. Keep the reveal independent of pointer movement and clicks.
+    func show(_ text: String, final: Bool) {
+        dismissTimer?.invalidate()
+        revealTimer?.invalidate()
+        // Keep the text still while it is being read, even after a click.
+        if text.isEmpty, let home = parkPoint, parkTimer?.isValid != true {
+            returnAfterAction(to: home)
+        }
+        if complete || !text.hasPrefix(revealed) { revealed = "" }
+        complete = final
+        caption = text
+        if text.isEmpty || reduceMotion {
+            revealed = text
+            finishReveal()
+            return
+        }
+        reveal()
+        if revealed != caption {
+            revealTimer = Timer.scheduledTimer(withTimeInterval: 1 / 40, repeats: true) {
+                [weak self] tick in
+                guard let self else {
+                    tick.invalidate()
+                    return
+                }
+                reveal()
+            }
+        }
+    }
+
+    private func reveal() {
+        let count = revealed.count
+        let step = max(1, (caption.count - count) / 80)
+        revealed = String(caption.prefix(count + step))
+        needsDisplay = true
+        if revealed == caption { finishReveal() }
+    }
+
+    private func finishReveal() {
+        revealTimer?.invalidate()
+        needsDisplay = true
+        guard complete && !revealed.isEmpty else { return }
+        let duration = min(18, max(6, Double(revealed.count) / 15))
+        dismissTimer = Timer.scheduledTimer(withTimeInterval: duration, repeats: false) {
+            [weak self] _ in self?.show("", final: true)
+        }
+    }
+
+    private func drawCaption() {
+        guard !revealed.isEmpty else { return }
+        let inset: CGFloat = 12
+        let visible = window?.screen.map {
+            $0.visibleFrame.offsetBy(dx: -$0.frame.minX, dy: -$0.frame.minY)
+        } ?? bounds
+        let area = visible.insetBy(dx: inset, dy: inset)
+        let padding: CGFloat = 15
+        let maxWidth = min(430, area.width - 2 * padding)
+        guard maxWidth > 0 else { return }
+        let font = NSFont.systemFont(ofSize: 19, weight: .regular)
+        let line = ceil(NSLayoutManager().defaultLineHeight(for: font))
+        let style = NSMutableParagraphStyle()
+        style.minimumLineHeight = line
+        style.maximumLineHeight = line
+        let words = NSAttributedString(string: revealed, attributes: [
+            .font: font, .foregroundColor: NSColor.black, .paragraphStyle: style,
+        ])
+        let options: NSString.DrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
+        let size = words.boundingRect(
+            with: NSSize(width: maxWidth, height: .greatestFiniteMagnitude),
+            options: options)
+        let height = max(line, ceil(size.height))
+        let width = height > line ? maxWidth : min(maxWidth, ceil(size.width) + 1)
+        let shown = min(4 * line, height)
+        let pillWidth = width + 2 * padding
+        let pillHeight = shown + 20
+        let x = max(area.minX, min(tip.x - padding, area.maxX - pillWidth))
+        let above = tip.y + (tip.y < 47 ? 48 : 18)
+        let y = above + pillHeight <= area.maxY ? above : max(area.minY, tip.y - 51 - pillHeight)
+        let pill = NSRect(x: x, y: y, width: pillWidth, height: pillHeight)
+        let radius = min(22, pillHeight / 2)
+        NSGraphicsContext.saveGraphicsState()
+        let shadow = NSShadow()
+        shadow.shadowColor = .black.withAlphaComponent(0.22)
+        shadow.shadowBlurRadius = 7
+        shadow.shadowOffset = NSSize(width: 0, height: -2)
+        shadow.set()
+        NSColor.white.setFill()
+        NSBezierPath(roundedRect: pill, xRadius: radius, yRadius: radius).fill()
+        NSGraphicsContext.restoreGraphicsState()
+        NSGraphicsContext.saveGraphicsState()
+        let viewport = pill.insetBy(dx: padding, dy: 10)
+        NSBezierPath(rect: viewport).addClip()
+        // Pin the last line to the bottom as longer answers scroll up.
+        words.draw(with: NSRect(x: viewport.minX, y: viewport.minY,
+                                width: maxWidth, height: height), options: options)
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
+        drawCaption()
         let (label, tint) = status ?? (self.label, self.tint)
         func circle(_ p: CGPoint, _ r: CGFloat) -> NSBezierPath {
             NSBezierPath(ovalIn: NSRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r))
@@ -243,6 +352,8 @@ func present(_ event: Cue) {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         if event.phase == "status" {
             companion.update(event.action)
+        } else if event.phase == "caption" {
+            companion.show(event.text ?? "", final: event.action == "final")
         } else {
             // Translate the display's AppKit frame to WindowServer desktop points.
             let desktop = NSRect(x: frame.minX, y: screen.frame.maxY - frame.maxY,

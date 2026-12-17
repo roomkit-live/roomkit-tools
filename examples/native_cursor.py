@@ -14,6 +14,7 @@ class NativeCursor:
         self.state = "connecting" if driver is None else None
         self.visible = visible
         self.last = None
+        self.caption = None
         self.events = {}
         self.changed = asyncio.Event()
         self._process = None
@@ -85,11 +86,24 @@ class NativeCursor:
 
     async def _pump(self):
         previous = None
+        caption = None
         while True:
             if previous != self.state:
                 previous = self.state
                 await self._draw(
                     {"phase": "status", "action": previous, "window": 0, "frame": [0, 0, 0, 0]}
+                )
+            if self.caption != caption:
+                caption = self.caption
+                text, final = caption or ("", True)
+                await self._draw(
+                    {
+                        "phase": "caption",
+                        "action": "final" if final else "partial",
+                        "text": text,
+                        "window": 0,
+                        "frame": [0, 0, 0, 0],
+                    }
                 )
             for driver in tuple(self.sources):
                 for event in driver.cursor_events():

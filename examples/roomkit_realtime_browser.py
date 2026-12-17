@@ -181,6 +181,7 @@ class Conversation:
     def __init__(self, browser, *, live=False, classifier=None, log_transcript=True, desktop=None):
         self.browser = browser
         self.log_transcript = log_transcript
+        self.reply = ""
         self.confirmation = None
         self.confirmed = None
         self.order = SpokenOrder("")
@@ -296,6 +297,8 @@ class Conversation:
                 return
             self.early_frame.cancel()
         self.frame_started = now
+        if self.browser.cursor:
+            self.browser.cursor.caption = None
         self.early_frame = asyncio.create_task(self.desktop.send_screen("first word"))
 
     def start_screen(self):
@@ -315,6 +318,9 @@ class Conversation:
         if self.stopped.is_set():
             return
         self.confirmed = None
+        self.reply = ""
+        if self.browser.cursor:
+            self.browser.cursor.caption = None
         if self.final.is_set():
             # A superseded order can identify stale calls, never authorize them.
             self.previous_order = self.order
@@ -334,11 +340,26 @@ class Conversation:
     def hear(self, session, text, role, final):
         if self.stopped.is_set():
             return
-        text = text.strip()
-        if role != "user":
-            if self.log_transcript and role == "assistant" and final and text:
-                print("Assistant ·", json.dumps(text, ensure_ascii=False), flush=True)
+        if role == "assistant":
+            # Both providers stream deltas (spaces included), then replace
+            # them with the authoritative final transcript.
+            if self.hearing:
+                return
+            if final:
+                caption = text.strip() or self.reply.strip()
+            else:
+                self.reply += text
+                caption = self.reply.strip()
+            if self.browser.cursor and caption:
+                self.browser.cursor.caption = (caption, final)
+            if final:
+                self.reply = ""
+                if self.log_transcript and caption:
+                    print("Assistant ·", json.dumps(caption, ensure_ascii=False), flush=True)
             return
+        if role != "user":
+            return
+        text = text.strip()
         if self.log_transcript and text and (final or STOP.match(text)):
             print("You ·", json.dumps(text, ensure_ascii=False), flush=True)
         if STOP.match(text):
@@ -847,6 +868,15 @@ async def send_desktop_image(channel, session, jpeg, prompt, *, gemini, display=
         await channel.inject_image(session, jpeg, "image/jpeg", silent=True, prompt=prompt)
 
 
+async def start_voice(kit, channel, metadata, *, speak=False):
+    await kit.create_room(room_id="live")
+    await kit.attach_channel("live", "voice")
+    if not speak:
+        # Keep input, transcription and tools live, including the first reply.
+        await kit.mute_output("live", "voice")
+    return await channel.start_session("live", "local", connection=None, metadata=metadata)
+
+
 async def run(args, browser):
     from roomkit.classifiers import JevClassifier
 
@@ -874,11 +904,7 @@ async def run(args, browser):
         async with NativeCursor(visible=visible) as cursor, RoomKit() as kit:
             browser.cursor = cursor
             channel = attach(kit, provider, transport, conversation, voice)
-            await kit.create_room(room_id="live")
-            await kit.attach_channel("live", "voice")
-            session = await channel.start_session(
-                "live", "local", connection=None, metadata=metadata
-            )
+            session = await start_voice(kit, channel, metadata, speak=args.speak)
             frames = None
             try:
                 # Repeated interrupts during websocket shutdown must not cancel cleanup.
@@ -901,15 +927,18 @@ async def run(args, browser):
                 vision = "vision on" if args.vision else "text only"
                 if args.full_screen:
                     vision = "FULL SCREEN"
+                output = "silent captions" if visible else "speaker off"
+                if args.speak:
+                    duplex = "full duplex" if args.full_duplex else "half duplex"
+                    output = f"{duplex} · speaker buffer {args.prebuffer_ms} ms"
                 print(
                     "Listening ·",
                     "Mac desktop" if desktop else "browser only" if args.live else "preview only",
                     "· " + vision,
                     "· " + provider.model_name,
                     "· WebRTC AEC3" if transport.feeds_aec_reference else "· AEC off",
-                    "· full duplex" if args.full_duplex else "· half duplex",
                     "· Jev on" if classifier else "· Jev off",
-                    f"· speaker buffer {args.prebuffer_ms} ms",
+                    "· " + output,
                     "· Ctrl+C to stop",
                     flush=True,
                 )
@@ -975,7 +1004,12 @@ def main():
         action="store_true",
         help="Control Mac apps. Window titles and text go to the voice provider.",
     )
-    parser.add_argument("--no-cursor", action="store_true")
+    parser.add_argument(
+        "--speak", action="store_true", help="Also play the assistant's voice on the speakers."
+    )
+    parser.add_argument(
+        "--no-cursor", action="store_true", help="Hide the pointer and caption bubble."
+    )
     parser.add_argument(
         "--full-duplex", action="store_true", help="Keep listening during playback."
     )

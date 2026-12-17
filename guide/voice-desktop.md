@@ -3,9 +3,10 @@
 Use one RoomKit realtime conversation to launch apps, select existing
 windows, click controls, type, send keyboard shortcuts, scroll, drag and
 resize windows. The same model can [browse public sites](realtime-browser.md).
-A separate on-screen pointer shows what the agent is doing.
+A separate on-screen pointer shows what the agent is doing. Speak into
+the microphone and read its reply in the white bubble beside the pointer.
 
-<img src="assets/voice-cursor.png" alt="RoomKit pointer in the listening state" width="218">
+<img src="assets/voice-caption.gif" alt="A French reply appearing gradually next to the RoomKit pointer" width="380">
 
 ## Start a session
 
@@ -203,6 +204,18 @@ Scrolling uses a local capture to determine pixel scale.
 
 ## Follow the pointer
 
+Replies are silent by default. RoomKit keeps the microphone, transcripts
+and tool calls active and mutes the outgoing audio before playback. The
+realtime provider still generates audio and may bill for it. Add `--speak`
+to hear the voice as well.
+
+The bubble reveals the reply as text arrives. Longer replies scroll within
+four lines. It clears when you speak again or after a short reading pause.
+The panel ignores clicks and respects Reduce Motion. The terminal keeps
+the final text unless you pass `--no-transcript`. Use `--no-cursor` to hide
+both the pointer and bubble. If you hide both displays, use `--speak` to
+hear any question the assistant needs you to answer.
+
 The agent pointer starts in the center of the active display and stays
 there until the first action with a target position. Its nonactivating
 macOS panel ignores clicks. For real mouse gestures it follows the
@@ -212,9 +225,7 @@ detection, thinking, tool activity, confirmation, refusal and actual audio
 playback. The agent's pointer moves to targets reported by the native
 driver, follows posted drag events and parks near the top right after
 the action. Actions without target coordinates only change the label.
-The pointer can lag input and does not certify success. Use `--no-cursor`
-to hide only the overlay or `--no-transcript` to hide both sides of the transcript
-in the terminal.
+The pointer can lag input and does not certify success.
 
 ## How an action reaches the Mac
 
