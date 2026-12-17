@@ -4,24 +4,22 @@ User-visible changes by release.
 
 ## Unreleased
 
-- In the [Mac voice demo](guide/voice-desktop.md#play-music), a spoken
-  playback request covers search, selection and play in one music app.
-  The pointer uses rounded type and shows short replies. A pending or
-  blocked mouse click takes precedence over a model's success message.
+- The [full-screen voice demo](guide/voice-desktop.md#share-the-main-display)
+  starts local capture at launch and sends images on speech, after input
+  and on request. The model drives the visible desktop directly without
+  spoken confirmations, command patterns or click quotas. The pointer
+  shows brief replies in the rounded macOS system font.
 
 - [Realtime voice demos](guide/voice-desktop.md#follow-the-pointer) take
   spoken requests and show replies in a scrolling caption bubble beside
   the cursor. Add `--speak` to play response audio as well.
 
 - [Full-screen voice control](guide/voice-desktop.md#share-the-main-display)
-  sends a main-display snapshot on microphone activity and reuses it when
-  speech is detected. The model opens a visible Dock app with a real mouse
-  click. The `app_open` tool stays available in window-only mode.
+  opens a visible Dock app with a real mouse click. For a missing icon,
+  it looks up the exact app. The `app_open` tool stays in window-only mode.
 
 - Default to Gemini Live 1 in the [voice demo](guide/voice-desktop.md).
-  A direct French click request authorizes one mouse gesture. A click
-  proposed by the model still waits for a spoken answer. The host accepts
-  “Vas-y, fais-le” and “Oui, je confirme” for the pending action.
+  Window-only sessions keep spoken confirmation for inferred actions.
 
 - Add [physical mouse gestures](guide/voice-desktop.md#point-and-click-with-the-real-mouse)
   in `--desktop --full-screen` voice sessions. The new Rust and Python

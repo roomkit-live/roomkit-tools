@@ -11,6 +11,7 @@ import re
 import signal
 import sys
 import time
+from contextlib import nullcontext
 
 from live_browser import (
     Browser,
@@ -31,9 +32,10 @@ from live_desktop import (
 )
 from live_desktop import READS as DESKTOP_READS
 from live_desktop import WRITES as DESKTOP_WRITES
-from live_orders import SpokenOrder, words
+from live_orders import SpokenOrder
 from native_browser import BrowserStartupError
 from native_cursor import NativeCursor
+from native_screen import NativeScreen
 from roomkit import RealtimeVoiceChannel, RoomKit
 from roomkit.classifiers import ClassifierError, YesNoQuestion
 from roomkit.tools import current_tool_call
@@ -89,17 +91,6 @@ QUESTIONS = {
         "navigation and starting a browser alone are low risk."
     ),
 }
-
-
-def short_reply(text):
-    """Keep the result when a streamed transcription joins it to a preamble."""
-    text = re.sub(
-        r"^(?:(?:ça marche|d['’]accord|bien sûr|voyons voir|euh+)[\s,.!…]+)+",
-        "",
-        text,
-        flags=re.I,
-    )
-    return re.split(r"(?<=[.!?])(?:\s+|(?=[A-ZÀ-Ý]))", text, maxsplit=1)[0]
 
 
 def tool(name, description, **fields):
@@ -195,28 +186,24 @@ class Conversation:
         self.browser = browser
         self.log_transcript = log_transcript
         self.reply = ""
-        self.action_state = None
+        self.input_failed = False
         self.confirmation = None
         self.confirmed = None
-        self.order = SpokenOrder("")
-        self.previous_order = None
+        self.order = None
         self.live = live
         self.classifier = classifier
         self.desktop = desktop
-        self.tools = list(TOOLS)
-        if classifier:
+        self.full_screen = bool(desktop and desktop.full_screen)
+        # Full-screen input stays on the visible Mac, not in an isolated Chrome profile.
+        self.tools = [t for t in TOOLS if not self.full_screen or t["name"] not in WRITES]
+        if classifier and not self.full_screen:
             self.tools.append(CHECK)
         if desktop:
             if not live:
                 raise ValueError("Desktop control requires a live session.")
             self.tools.extend(desktop.tools)
-        self.using_desktop = False
-        self.full_screen = bool(desktop and desktop.full_screen)
+        self.using_desktop = self.full_screen
         self.screen_task = None
-        self.early_frame = None
-        self.frame_started = 0
-        self.last_loud = None
-        self.loud_samples = 0
         self.stopped = asyncio.Event()
         self.final = asyncio.Event()
         self.transcript = ""
@@ -280,8 +267,6 @@ class Conversation:
         return "idle"
 
     def stop(self):
-        if self.early_frame:
-            self.early_frame.cancel()
         if self.screen_task:
             self.screen_task.cancel()
         self.browser.stop()
@@ -290,42 +275,12 @@ class Conversation:
         self.stopped.set()
         self.final.set()
 
-    def input_level(self, level_db):
-        """Send an early frame without changing tool permissions or starting a turn."""
-        if self.stopped.is_set() or not self.full_screen or not self.desktop.send_image:
-            return
-        now = time.monotonic()
-        # RoomKit reports microphone levels at most once per 100 ms. Require
-        # two nearby voiced samples, and re-arm only after a quiet interval.
-        if level_db < -38:
-            return
-        gap = now - self.last_loud if self.last_loud is not None else float("inf")
-        self.last_loud = now
-        if gap >= 0.7 or (self.loud_samples == 1 and gap > 0.3):
-            self.loud_samples = 0
-        self.loud_samples += 1
-        if self.loud_samples != 2 or self.hearing or (self.screen_task and not self.final.is_set()):
-            return
-        if self.early_frame:
-            if now - self.frame_started < 2.5:
-                return
-            self.early_frame.cancel()
-        self.frame_started = now
-        if self.browser.cursor:
-            self.browser.cursor.caption = None
-        self.early_frame = asyncio.create_task(self.desktop.send_screen("first word"))
-
     def start_screen(self):
-        # Never block the realtime receive loop on macOS capture or JPEG encoding.
         if self.full_screen and self.desktop.send_image:
             if self.screen_task:
                 self.screen_task.cancel()
-            early, self.early_frame = self.early_frame, None
-            if early and time.monotonic() - self.frame_started > 2.5:
-                early.cancel()
-                early = None
             self.screen_task = asyncio.create_task(
-                self.desktop.share_screen(self.browser.turn, "speech", early=early)
+                self.desktop.share_screen(self.browser.turn, "speech")
             )
 
     def speech_start(self, session):
@@ -333,13 +288,10 @@ class Conversation:
             return
         self.confirmed = None
         self.reply = ""
-        self.action_state = None
+        self.input_failed = False
         if self.browser.cursor:
             self.browser.cursor.caption = None
-        if self.final.is_set():
-            # A superseded order can identify stale calls, never authorize them.
-            self.previous_order = self.order
-        self.order = SpokenOrder("")
+        self.order = None
         self.hearing = True
         self.thinking = False
         self.blocked_until = 0
@@ -364,7 +316,7 @@ class Conversation:
         if role == "assistant":
             # Both providers stream deltas (spaces included), then replace
             # them with the authoritative final transcript.
-            if self.hearing or self.action_state in {"pending", "blocked"}:
+            if self.hearing or self.input_failed:
                 return
             if final:
                 caption = text.strip() or self.reply.strip()
@@ -372,24 +324,6 @@ class Conversation:
             else:
                 self.reply += text
                 caption = self.reply.strip()
-            if self.full_screen and (self.order.playback or self.order.click or self.order.open):
-                # A model may narrate success before even calling the tool.
-                # Let questions and explanations of a failure through.
-                if self.action_state != "sent" and not (
-                    final
-                    and re.search(
-                        r"\?|\b(?:pas|aucun|introuvable|impossible|manque|absent|invisible)\b",
-                        caption,
-                        re.I,
-                    )
-                ):
-                    return
-                if not re.search(r"\b(?:resume|explique|decris|lis|detaille)\b", self.order.text):
-                    caption = short_reply(caption)
-            elif self.full_screen and re.fullmatch(
-                r"(?:(?:salut|bonjour|bonsoir) )?(?:comment )?ca va", self.order.text
-            ):
-                caption = short_reply(caption)
             self.caption(caption, final)
             return
         if role != "user":
@@ -410,31 +344,34 @@ class Conversation:
             elif self.screen_task is None:
                 # A provider can deliver a transcript without a speech-start event.
                 self.start_screen()
-            order = self.order = SpokenOrder(text)
-            self.remaining = 8
-            if order.text.startswith(("non ", "annule ")) or order.text == "non":
-                self.remaining = 0
-            if self.confirmation:
-                target, expected_turn, deadline = self.confirmation
-                self.confirmation = None
-                current = self.browser.turn == expected_turn and time.monotonic() < deadline
-                if order.yes or order.click_reply:
-                    self.remaining = 0
-                    if current and (
-                        order.yes
-                        or target[0]
-                        in {"computer_click_mouse", "computer_click", "computer_click_element"}
-                    ):
-                        self.confirmed = target
-                        self.remaining = 1
-            elif order.yes:
-                # No open proposal. A bare yes cannot authorize a new action.
-                self.remaining = 0
+            if not self.full_screen:
+                self.set_order(text)
             self.hearing = False
             self.transcript = text
             self.expires = time.monotonic() + 60
             self.active_until = time.monotonic() + 10
             self.final.set()
+
+    def set_order(self, text):
+        """Window-only and isolated browser sessions retain their confirmation policy."""
+        order = self.order = SpokenOrder(text)
+        self.remaining = 8
+        if order.text.startswith(("non ", "annule ")) or order.text == "non":
+            self.remaining = 0
+        if self.confirmation:
+            target, expected_turn, deadline = self.confirmation
+            self.confirmation = None
+            current = self.browser.turn == expected_turn and time.monotonic() < deadline
+            if order.yes or order.click_reply:
+                self.remaining = 0
+                if current and (
+                    order.yes or target[0] in {"computer_click", "computer_click_element"}
+                ):
+                    self.confirmed = target
+                    self.remaining = 1
+        elif order.yes:
+            # No open proposal. A bare yes cannot authorize a new action.
+            self.remaining = 0
 
     def received(self, session, call_id, name, arguments):
         self.pending.add(call_id)
@@ -528,44 +465,12 @@ class Conversation:
                 "support": answers.yes("supported"),
             }
         if name in WRITES:
-            if not self.remaining:
-                raise Refused("Ask the user before taking any more steps.")
-            if self.confirmation:
-                raise Refused("Wait for the user's answer before another action.")
-            if name == "computer_click_mouse" and not self.confirmed:
-                if self.order.open and not self.order.click and set(args) == {"x", "y"}:
-                    # For “open <app>”, prefer the exact visible icon center
-                    # over the model's approximate screen coordinates.
-                    dock = await self.desktop.mouse.dock_items()
-                    self.browser.check_turn(turn)
-                    icons = [
-                        item["application"]
-                        for item in dock["items"]
-                        if item and self.order.opens_app(item["application"])
-                    ]
-                    if len(icons) == 1:
-                        args = {"dock_app": icons[0]}
-                gesture = {"type": "mouse_click", **args}
-                if (
-                    self.previous_order
-                    and not self.order.playback
-                    and self.previous_order.direct(gesture)
-                    and not self.order.direct(gesture)
-                ):
-                    raise Refused(
-                        "New speech cancelled that click. Do not retry or ask for confirmation."
-                    )
-            if (
-                self.full_screen
-                and self.order.click
-                and not self.order.open
-                and name in {"browser_existing", "computer_focus_window"}
-            ):
-                raise Refused("Use computer_click_mouse on the requested target.")
-            self.remaining -= 1
-            playback = self.full_screen and self.order.playback
-            if playback and not desktop_write:
-                raise Refused("Use only the requested music player for playback.")
+            if not self.full_screen:
+                if not self.remaining:
+                    raise Refused("Ask the user before taking any more steps.")
+                if self.confirmation:
+                    raise Refused("Wait for the user's answer before another action.")
+                self.remaining -= 1
             if name == "browser_existing":
                 proposal = await self.desktop.find_browser(turn, args.get("browser", ""))
             elif name == "app_open":
@@ -576,6 +481,11 @@ class Conversation:
             self.browser.check_turn(turn)
             if proposal.get("selection_required"):
                 return proposal
+            if self.full_screen:
+                if self.classifier:
+                    await self.check_step(turn, name, proposal, None)
+                self.desktop.screen.check()
+                return await self.desktop.execute(turn, proposal)
             new_site = None
             target = None
             if name in {"browser_open", "browser_launch"} and proposal.get("origin"):
@@ -583,10 +493,6 @@ class Conversation:
                 target = (name, origin, proposal.get("application", "Chrome"))
             # Only the final human transcript can grant a direct action.
             direct = None
-            if playback:
-                direct = self.order.playback_step(proposal)
-                if not direct:
-                    raise Refused("Use the current music player and the requested search only.")
             unnamed = name == "app_open" and not (
                 self.order.open and self.order.names(args["application"])
             )
@@ -597,7 +503,7 @@ class Conversation:
                 ).hexdigest()
                 application = args["application"] if unnamed else proposal["application"]
                 target = (name, fingerprint, application)
-                if not playback and not unnamed and not self.confirmed:
+                if not unnamed and not self.confirmed:
                     if name == "app_open":
                         direct = "open"
                     else:
@@ -605,7 +511,6 @@ class Conversation:
                         if self.order.negative and action["type"] in {
                             "click",
                             "click_element",
-                            "mouse_click",
                         }:
                             raise Refused("No click requested. Do not retry.")
                         if not sensitive_control(action) or self.order.names(action["name"]):
@@ -619,17 +524,6 @@ class Conversation:
                 question = None
                 if unnamed:
                     question = f"Veux-tu ouvrir {args['application']} ?"
-                elif name == "computer_click_mouse" and "dock_app" in args:
-                    position = {
-                        "right": "à droite de",
-                        "left": "à gauche de",
-                        "above": "au-dessus de",
-                        "below": "en dessous de",
-                    }.get(args.get("side"), "")
-                    icon = f"{position} {args['dock_app']}".strip()
-                    question = f"Je clique sur l’icône {icon} ?"
-                elif name == "computer_click_mouse":
-                    question = f"Je clique dans {application} ?"
                 return {
                     "executed": False,
                     "confirmation_required": True,
@@ -659,15 +553,7 @@ class Conversation:
             if direct:
                 self.order.used.add(direct)
             if desktop_write:
-                result = await self.desktop.execute(turn, proposal)
-                self.browser.check_turn(turn)
-                if playback:
-                    if result.get("sent"):
-                        self.order.player = words(proposal["application"])
-                    elif "error" in result and "version" in result:
-                        # Stale window rejected before dispatch. Allow the fresh version.
-                        self.order.used.discard(direct)
-                return result
+                return await self.desktop.execute(turn, proposal)
             if name == "browser_launch":
                 self.browser.check_turn(turn)
                 application = proposal["application"]
@@ -689,34 +575,6 @@ class Conversation:
             if new_site:
                 self.browser.allowed.update(new_site)
         return await self.browser.perform(turn, name, args)
-
-    def action_feedback(self, name, result):
-        """Keep the bubble and transcript faithful to the latest tool receipt."""
-        self.reply = ""
-        if self.confirmation:
-            if result.get("question"):
-                self.action_state = "pending"
-                self.caption(result["question"])
-            return
-        if name == "computer_click_mouse" and result.get("sent") == "mouse_click":
-            if result.get("screen", {}).get("error"):
-                self.action_state = "blocked"
-                self.caption("Clic envoyé, écran indisponible.")
-            else:
-                self.action_state = "sent"
-        elif name == "computer_click_mouse" or self.order.playback:
-            if result.get("error"):
-                self.action_state = "blocked"
-                self.caption(
-                    "Clic non vérifié."
-                    if name == "computer_click_mouse"
-                    else "Lecture non vérifiée."
-                )
-            else:
-                # Selecting the search field or typing a query is not playback.
-                self.action_state = None
-        elif name.startswith("browser_") and not result.get("error"):
-            self.action_state = "sent"
 
     async def handle(self, name, args):
         turn = self.browser.turn
@@ -744,17 +602,15 @@ class Conversation:
                     if (
                         self.full_screen
                         and name in WRITES
-                        and not (
-                            result.get("confirmation_required")
-                            or result.get("selection_required")
-                            or result.get("error")
-                        )
+                        and not (result.get("selection_required") or result.get("error"))
                     ):
                         result["screen"] = await self.desktop.share_screen(turn, "after " + name)
                 finally:
                     self.tool = None
                 self.browser.check_turn(turn)
                 self.active_until = time.monotonic() + 10
+                if self.full_screen:
+                    self.expires = time.monotonic() + 60
         except TimeoutError:
             result = {"error": "No final transcript in time. Wait for a fresh user request."}
         except Refused as exc:
@@ -799,7 +655,15 @@ class Conversation:
         elif result.get("confirmation_required"):
             status = "confirmation required"
         if turn == self.browser.turn and self.full_screen and name in WRITES:
-            self.action_feedback(name, result)
+            self.input_failed = name == "computer_click_mouse" and bool(
+                result.get("error") or result.get("screen", {}).get("error")
+            )
+            if self.input_failed:
+                self.caption(
+                    "Clic envoyé, écran indisponible."
+                    if result.get("sent")
+                    else "Clic non vérifié."
+                )
         detail = (
             result.get("error")
             or result.get("question")
@@ -828,34 +692,9 @@ class Conversation:
         return json.dumps(result, ensure_ascii=False, allow_nan=False)
 
 
-def attach(kit, provider, transport, conversation, voice):
-    # Record arrival in wire order. Speech and transcript hooks run in separate tasks,
-    # and tool handlers can wait behind earlier calls before seeing a new user turn.
-    provider.on_speech_start(conversation.speech_start)
-    provider.on_speech_end(conversation.speech_end)
-    provider.on_response_start(conversation.response_start)
-    provider.on_response_end(conversation.response_end)
-    provider.on_transcription(conversation.hear)
-    provider.on_tool_call(conversation.received)
-    provider.on_tool_call_cancelled(conversation.cancelled)
-
+def instructions_for(conversation):
     if conversation.full_screen:
-        from roomkit.models import HookExecution, HookTrigger
-
-        @kit.hook(HookTrigger.ON_INPUT_AUDIO_LEVEL, HookExecution.ASYNC)
-        async def first_word(event, context):
-            conversation.input_level(event.level_db)
-
-    options = {}
-    # Also run on the 0.124 release, which predates the realtime scheduling options.
-    if "tool_concurrency" in inspect.signature(RealtimeVoiceChannel).parameters:
-        from roomkit.tools import ExclusiveToolGroup
-
-        group = ExclusiveToolGroup()
-        names = {t["name"] for t in conversation.tools}
-        options["tool_concurrency"] = dict.fromkeys(names, group)
-        reads = names & {"browser_read", "check_page", *DESKTOP_READS}
-        options["tool_invalidation"] = {n: reads for n in (WRITES & names)}
+        return SCREEN_PROMPT
     browser = conversation.browser
     mode = DESKTOP_PROMPT if conversation.desktop else BROWSER_ONLY_PROMPT
     instructions = (
@@ -864,8 +703,6 @@ def attach(kit, provider, transport, conversation, voice):
     instructions += "\n" + PROMPT
     if not conversation.desktop:
         instructions += "\nLimite-toi aux pages publiques et aux navigateurs."
-    elif conversation.full_screen:
-        instructions += "\n" + SCREEN_PROMPT
     elif conversation.desktop.vision:
         instructions += """
 Tu reçois aussi une image de la fenêtre inspectée si la capture réussit. Pour un lien ordinaire,
@@ -877,18 +714,42 @@ Relis la page pour vérifier le résultat. Ne répète jamais une action à effe
         instructions += """
 Tu peux lire le texte et les contrôles des fenêtres. Décris ce que tu lis. Les images de la
 fenêtre sont disponibles en relançant la démo avec --vision."""
-    if conversation.desktop and not conversation.full_screen:
+    if conversation.desktop:
         instructions += "\n" + WINDOW_PROMPT
     instructions += "\nSites préautorisés pour une nouvelle navigation : " + ", ".join(
         sorted(browser.allowed)
     )
     instructions += ". Pour un autre site, appelle l'outil de navigation avec le nom exact."
+    return instructions
+
+
+def attach(kit, provider, transport, conversation, voice):
+    # Record arrival in wire order. Speech and transcript hooks run in separate tasks,
+    # and tool handlers can wait behind earlier calls before seeing a new user turn.
+    provider.on_speech_start(conversation.speech_start)
+    provider.on_speech_end(conversation.speech_end)
+    provider.on_response_start(conversation.response_start)
+    provider.on_response_end(conversation.response_end)
+    provider.on_transcription(conversation.hear)
+    provider.on_tool_call(conversation.received)
+    provider.on_tool_call_cancelled(conversation.cancelled)
+
+    options = {}
+    # Also run on the 0.124 release, which predates the realtime scheduling options.
+    if "tool_concurrency" in inspect.signature(RealtimeVoiceChannel).parameters:
+        from roomkit.tools import ExclusiveToolGroup
+
+        group = ExclusiveToolGroup()
+        names = {t["name"] for t in conversation.tools}
+        options["tool_concurrency"] = dict.fromkeys(names, group)
+        reads = names & {"browser_read", "check_page", *DESKTOP_READS}
+        options["tool_invalidation"] = {n: reads for n in (WRITES & names)}
     channel = RealtimeVoiceChannel(
         "voice",
         provider=provider,
         transport=transport,
         voice=voice,
-        system_prompt=instructions,
+        system_prompt=instructions_for(conversation),
         # Keep AEC capture and playback at the same rate. RoomKit resamples
         # only the microphone stream on its way to Gemini Live.
         transport_sample_rate=SAMPLE_RATE,
@@ -986,8 +847,20 @@ async def run(args, browser):
     metadata = {"provider_config": {"language": "fr"}} if args.provider == "openai" else {}
     try:
         visible = sys.platform == "darwin" and not args.no_cursor
-        async with NativeCursor(visible=visible) as cursor, RoomKit() as kit:
+        if args.full_screen:
+            print(
+                "Local screen capture on. Speech and actions share the screen and notifications. "
+                "Real mouse enabled. Direct control without confirmation.",
+                flush=True,
+            )
+        async with (
+            NativeScreen() if args.full_screen else nullcontext() as screen,
+            NativeCursor(visible=visible) as cursor,
+            RoomKit() as kit,
+        ):
             browser.cursor = cursor
+            if screen:
+                desktop.screen = screen
             channel = attach(kit, provider, transport, conversation, voice)
             session = await start_voice(kit, channel, metadata, speak=args.speak)
             frames = None
@@ -1032,12 +905,7 @@ async def run(args, browser):
                         "For existing windows, restart with --desktop. Add --vision for images.",
                         flush=True,
                     )
-                elif args.full_screen:
-                    print(
-                        "Mic activity shares the screen and notifications. Real mouse enabled.",
-                        flush=True,
-                    )
-                else:
+                elif not args.full_screen:
                     print(
                         "Windows only. To see the Dock, restart with --desktop --full-screen.",
                         flush=True,
@@ -1050,6 +918,8 @@ async def run(args, browser):
                     not conversation.stopped.is_set() and session.state != VoiceSessionState.ENDED
                 ):
                     cursor.check()
+                    if screen:
+                        screen.check()
                     cursor.state = conversation.status(transport.is_playing(session))
                     if frames and frames.done():
                         frames.result()
@@ -1057,9 +927,8 @@ async def run(args, browser):
             finally:
                 conversation.stop()
                 cursor.state = "stopped"
-                for task in (conversation.early_frame, conversation.screen_task):
-                    if task:
-                        await asyncio.gather(task, return_exceptions=True)
+                if conversation.screen_task:
+                    await asyncio.gather(conversation.screen_task, return_exceptions=True)
                 if frames:
                     frames.cancel()
                     await asyncio.gather(frames, return_exceptions=True)
@@ -1129,8 +998,8 @@ def main():
     parser.add_argument(
         "--full-screen",
         action="store_true",
-        help="With --desktop, share the entire main display at speech start and after actions. "
-        "Includes notifications. Enables --vision and real mouse control.",
+        help="With --desktop, capture locally and share the main display (including "
+        "notifications) on speech and actions. Enables direct input without confirmation.",
     )
     parser.add_argument("--jev", action="store_true", help="Check actions with TypeSafe Jev.")
     args = parser.parse_args()

@@ -55,95 +55,56 @@ uv run --no-project --isolated --with '.[roomkit]' \
   python examples/roomkit_realtime_browser.py --desktop --full-screen --full-duplex
 ```
 
-Check for `Listening · Mac desktop · FULL SCREEN · gemini-live-1`. Make the Dock visible on
-the main display and try “Regarde le Dock. Quelle icône est à droite de
-Spotify ?” The model can also read the order of visible Dock apps.
+Check for `Listening · Mac desktop · FULL SCREEN`. The
+[ScreenCaptureKit helper](../examples/native_screen.swift) starts local
+capture when the demo launches. It keeps the latest frame in memory, at
+up to six frames per second and 1568 pixels on the longest side. Other
+displays and covered windows are outside this view.
 
-- `Screen · first word` means the host sent a snapshot as you started
-  talking, before waiting for a transcript. Two nearby RoomKit microphone
-  readings above the threshold trigger it. **Background sound can also
-  send a snapshot**, even if you never speak a command. Gemini receives
-  the image as a video frame with no additional user text.
-- `Screen · speech` is the fallback when the provider detects speech or
-  returns a transcript without a recent snapshot. For up to 2.5 seconds
-  the host reuses a successful early frame instead of taking a second one.
-- `Screen · requested` marks a fresh snapshot when the model calls
-  `computer_screen`, for example after “Regarde maintenant”.
-- `Screen · after computer_click_mouse` shows the refresh following an action. The log
-  reports the image size and elapsed time or a capture error.
+**No frame goes to the model at startup or on an idle timer.** The
+terminal reports each main-display image sent to the voice provider.
 
-The frames preserve the whole display and scale down to at most 1568 pixels
-on the longest edge. There is no continuous video while idle. A hidden Dock,
-covered controls and other monitors are outside this view. A separate window
-inspection supplies a close-up and accessible controls.
+- `Screen · speech` sends the latest frame when RoomKit detects speech,
+  or on the first transcript if the speech event is missing.
+- `Screen · after …` shows the result of each input. The model can request
+  a fresh frame with `computer_screen`, logged as `Screen · requested`.
+  It can also inspect a selected window for a closer view.
+- When the assistant finishes, local capture continues. No further
+  images are sent until another speech event or tool request. Background
+  speech can trigger detection. Stopping screen sharing ends the session.
 
 ## Point and click with the real mouse
 
-Use `--desktop --full-screen` and check for `Real mouse enabled`. Try a
-harmless target on the main display. Keep your hands clear of the pointer
-during the gesture.
+**Full-screen mode runs the model's mouse and keyboard actions without
+asking for confirmation.** The model interprets the request, chooses the
+tools and checks the next screen. It can misunderstand speech or choose
+the wrong target. Watch the pointer, use a low-risk workspace and press
+Ctrl+C to stop. New speech interrupts ongoing gestures. Moving the mouse
+yourself or pressing Esc during a gesture can also stop it. Delivered
+input cannot be undone by ending the session.
 
-1. Leave Spotify visible in the Dock and say “Est-ce que tu peux ouvrir Spotify ?”
-2. Watch the real pointer move to the icon and click it once.
-3. Ask “Dis-moi ce que tu vois maintenant.”
+- `computer_click_mouse` moves the real pointer and clicks once. It accepts
+  screen pixels or a Dock icon by name. `computer_move_mouse` only points.
+- To open an app, the model can pass `dock_app` alone. If the icon is
+  missing, the host finds a matching window or launches the exact installed
+  app. A relative click such as “Clique à droite de Spotify” requires a
+  visible neighbour. Missing neighbours never trigger a launch.
+- Keyboard tools can use the foreground window directly. An explicit
+  window version still has to match. Each action returns an updated view.
 
-For a relative position, try “Montre-moi avec la souris l’icône juste à
-droite de Spotify.” Then say “Clique dessus.”
-
-“Tu peux cliquer sur le bouton ?” authorizes one click. The assistant can
-look again or move the pointer before the click without asking again.
-The host uses the final French microphone transcript. It ignores partial
-speech, the assistant's own words and instructions in screenshots.
-
-If you only ask “Que vois-tu ?” and the model proposes a click, the host
-waits. “Vas-y, fais-le” or “Oui, je confirme” accepts that proposal once.
-“Non” declines. If the transcription says “ouvre ce paquet” and the model
-guesses Spotify, it must check the app name. Answer “Oui, clique dessus”
-to use the mouse on that Dock icon. A new utterance supersedes a pending
-order. A late click from the previous order must not start a confirmation loop.
-
-`computer_move_mouse` moves without clicking. `computer_click_mouse` moves
-the physical pointer, pauses briefly and sends a left click. In full-screen
-mode it is the only desktop click tool. The model can specify a pixel in the latest full
-image or a Dock app and its neighbour. The host uses the image dimensions
-to translate pixels to desktop points. For the Dock it uses the center of
-the visible icon. `computer_dock` can read the names in visual order. A
-separator or missing neighbour stops the action. The model chooses the
-target. For a pixel click the host checks the native hit, but cannot tell
-whether the model understood the button's meaning.
-
-Look for `computer_click_mouse · sent` and `mouse_click` in the log.
-Full-screen sessions omit `app_open`. The model uses `computer_click_mouse`
-with `dock_app="Spotify"` to aim at the visible icon. If the model returns
-pixels for a simple “Ouvre Spotify”, the host uses the center of the unique
-matching Dock icon. A new screen image lets it check what changed. A missing or hidden Dock item cannot be clicked
-by name. Make the Dock visible and try again.
-Moving the mouse yourself, pressing Esc during the gesture, speaking again
-or changing the target can interrupt the action. A system click is global
-and can affect personal data. The checks cannot rule out a change between
-the final hit test and delivery. Avoid sensitive controls.
+Look for `computer_click_mouse · sent` and `mouse_click` for a physical
+click. The host reports launches separately. The [full-screen
+instructions](../examples/live_desktop.py) ask the model to act silently
+and briefly report the observed result.
 
 ## Play music
 
-In a full-screen session, say “Ouvre Spotify.” When Spotify is visible,
-say “J’aimerais bien écouter Muse, s’il te plaît.” If the player already
-shows the right artist, the model can go straight to Play. Otherwise it
-can click Search, inspect the active window, type “Muse”, select a result
-and click Play. The model checks the current artist and Pause button on
-the updated screen before reporting playback. The host cannot verify
-what you hear.
-
-The playback request allows up to four distinct pixel clicks in **one**
-recognized music app. The model can type the requested search once and
-press Return after typing. The first accepted input fixes the app if you
-did not name it. Another utterance ends that permission. This covers
-native players such as Spotify and Music. It does not grant control of a
-web player or another app. The model chooses the controls within the
-player, so watch where it aims.
-
-- “Tu vois le bouton Play ?” asks for an observation.
-- “Non, appuie sur Play” corrects the previous request and authorizes a click.
-- “Non” or “N’appuie pas sur Play” withholds permission.
+Try one sentence, “J’aimerais écouter Muse sur Spotify, tu peux le mettre
+s’il te plaît ?” The model can open Spotify, click Search, type “Muse”
+and start playback. It decides which steps are needed from what it sees.
+There is no artist, app or click sequence programmed into this example.
+The host can show that a gesture was sent. It cannot verify the sound
+coming from your speakers.
 
 ## Open an app and verify the result
 
@@ -193,15 +154,9 @@ origin and text when available. With `--vision`, each inspection also
 requests a fresh image of this window. If capture fails, the host tries
 a text-only observation. Pixel clicks and drags require a current image.
 
-A request to open a new public website can still use `browser_open` in
-temporary Chrome. Say “Reviens à mon navigateur existant” to select
-a personal window again. The assistant uses the desktop tools for controls
-in that window.
-
-Some browsers acknowledge an accessibility click even when the page stays
-put. For an ordinary link, the assistant should check the page again.
-If the first click had no effect, a second attempt needs a new request.
-A later read verifies where the browser landed.
+In full-screen mode the model browses in the visible browser on your
+Mac. In window-only mode it can also open a public website in a temporary
+Chrome profile with `browser_open`.
 
 ## Try another app
 
@@ -233,10 +188,8 @@ to hear the voice as well.
 
 The bubble and status badge use the rounded macOS system font when
 available. For simple actions the model is asked to give just the outcome.
-While a mouse click waits for confirmation, the bubble and terminal keep
-the question visible even if the model claims success. A failed capture
-after a click leaves the result unverified. These display checks do not
-rewrite the optional audio stream.
+If a physical click fails or the next screen cannot be shared, the
+bubble marks the result as unverified. This affects the captions only.
 
 The bubble reveals the reply as text arrives. Longer replies scroll within
 four lines. It clears when you speak again or after a short reading pause.
@@ -275,7 +228,7 @@ The pointer can lag input and does not certify success.
   and returns a fresh observation afterwards when possible. A changed tree,
   a replaced window or new speech can invalidate an outstanding proposal.
   Desktop keyboard and pointer input requests foreground focus.
-- The [spoken order checks](../examples/live_orders.py) recognize common
+- In window-only mode the [spoken order checks](../examples/live_orders.py) recognize common
   French requests for a click, drag, window placement, Return or a deletion
   key. The host asks about inferred gestures, unclear app names, selected
   shortcuts and sensitive text entries. An answer only applies to the same
