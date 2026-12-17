@@ -13,7 +13,7 @@ host permissions.
 | RoomKit read | `python examples/roomkit_read.py` | A full RoomKit conversation with one selected tool |
 | Delegated read | `python examples/roomkit_delegate.py` | A principal delegates to a researcher and receives its report |
 | Native window, macOS | `python examples/roomkit_native_window.py --demo` | Swift opens a test window. A scripted RoomKit agent reads it with the Rust backend. Add `--screenshot` for a PNG or replace `--demo` with `--title 'Calculator'` for an existing window. |
-| Native actions, macOS | `python examples/roomkit_native_actions.py` | Focus a temporary Swift form, edit Unicode text and verify the result through RoomKit. Add `--pointer` to capture the sample and check click, scroll and drag. |
+| Native actions, macOS | `python examples/roomkit_native_actions.py --agent --pointer` | Watch a local RoomKit agent copy and verify a randomized order number, then test pointer events and interruption. Omit `--agent` for the Unicode and protected-field checks. [Animated preview](../guide/assets/native-cursor.gif) · [Permissions and options](../crates/roomkit-tools-computer-use/README.md#run-from-the-repository-root) |
 | Native window, Rust | `cargo run --locked -p roomkit-tools-computer-use --example native_window -- 'Calculator'` | Inspect an exact window title. Add `--grid` for a labelled capture. See [permissions](../crates/roomkit-tools-computer-use/README.md). |
 | Image viewing | `python examples/roomkit_image.py` | Actual image parts reach the model context |
 

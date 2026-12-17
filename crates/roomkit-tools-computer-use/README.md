@@ -153,17 +153,34 @@ uv run --no-project --isolated --with '.[roomkit]' python examples/roomkit_nativ
 cargo run --locked -p roomkit-tools-computer-use --example native_window -- 'Calculator'
 ```
 
-To try input, run the example below on macOS with Swift, Accessibility
-and permission to read window titles. It opens and focuses its own temporary
-window, edits a Unicode message, checks that a protected field rejects input
-and verifies the result. The RoomKit tool handler runs locally with scripted
-arguments. No model credentials are needed. Add `--pointer` for real window
-captures, clicks, scrolling and dragging on macOS 14+. The last step
-interrupts a drag with `stop()` and verifies release at the starting point.
+### Watch an agent use the form
+
+Run this on macOS with Swift, Accessibility and permission to read window
+titles. The host creates and selects a temporary form. It closes the form
+on exit. No network model or credentials are needed.
 
 ```sh
-uv run --no-project --isolated --with '.[roomkit]' python examples/roomkit_native_actions.py --pointer
+uv run --no-project --isolated --with '.[roomkit]' python examples/roomkit_native_actions.py --agent --pointer
 ```
+
+- **`--agent`** runs a RoomKit `Agent` with a local rule-based provider.
+  It reads a fresh order number from the accessibility tree, finds the field
+  by label, types the number, submits once and checks the acceptance message.
+  It stops if the order changes or verification fails. Omit this flag to
+  exercise Unicode editing, backspace and refusal of input to a protected field.
+- **`--pointer`** adds scripted click, scroll, drag, resize and cancellation
+  checks after either scenario. This part requires macOS 14+ and Screen
+  Recording. The sample compares the cursor tip with actual pointer events
+  within one desktop point. The last drag is interrupted with `stop()` and
+  the sample checks that the button was released at the starting point.
+- **`--no-cursor`** skips the visual cues and their pauses.
+
+The [visual cursor](../../guide/assets/native-cursor.gif) lives in the example.
+It uses a transparent panel above the form, separate from its captured pixels.
+It leaves the system pointer alone. The form supplies control positions for
+named actions. For pixel actions the cue uses the capture dimensions, then
+follows drag events received by the form. A cue shows the intended target.
+The agent verifies the effect by reading the resulting window.
 
 ## Cua Driver
 

@@ -11,6 +11,9 @@ User-visible changes by release.
   `computer_act` and call `stop` to disable input permanently. Accessibility
   rows now include numbers. Rust code matching every `ComputerAction` variant
   must handle the new native-only `Scroll` variant.
+- Add a [macOS demo](examples/roomkit_native_actions.py) with a visual
+  cursor, a local RoomKit order-entry agent and pointer alignment checks.
+  [Watch the sample form](guide/assets/native-cursor.gif).
 
 ## 0.6.0
 
