@@ -344,3 +344,94 @@ async fn an_agent_awaits_a_process_in_one_read() {
     kit.close().await.unwrap();
     assert!(session.close().await);
 }
+
+#[tokio::test]
+async fn waiting_for_exit_is_owner_scoped_and_output_is_not_an_exit() {
+    use std::time::Duration;
+    let fixture = tempfile::tempdir().unwrap();
+    let session = ProcessSession::new(fixture.path()).await.unwrap();
+    let status = ProcessStatus::new(session.clone()).with_exit_wait(Duration::from_secs(30));
+    let start = ProcessStart::new(session.clone());
+    let write = ProcessWrite::new(session.clone());
+    let (room, agent) = ("example", "assistant");
+    let wait_any = json!({"wait_for_exit":true});
+    let empty = data(call::run(&status, room, agent, "process_status", wait_any.clone()).await);
+    assert_eq!(empty["processes"], json!([]));
+    let started = data(
+        call::run(
+            &start,
+            room,
+            agent,
+            "process_start",
+            json!({"command":"cat"}),
+        )
+        .await,
+    );
+    let id = started["process_id"].as_str().unwrap();
+    let arguments = json!({"process_id":id,"wait_for_exit":true});
+    assert!(matches!(
+        call::run(&status, room, "other", "process_status", arguments.clone()).await,
+        Err(ToolError::Refused(_))
+    ));
+    let quick = ProcessStatus::new(session.clone()).with_exit_wait(Duration::from_millis(5));
+    let (message, result) = call::run(&quick, room, agent, "process_status", arguments.clone())
+        .await
+        .unwrap();
+    assert!(matches!(message, ToolResult::Text(text) if text.contains("Wait limit reached")));
+    assert_eq!(result["processes"][0]["state"], "running");
+    let one = call::run(&status, room, agent, "process_status", arguments.clone());
+    let any = call::run(&status, room, agent, "process_status", wait_any);
+    let both = async { tokio::join!(one, any) };
+    tokio::pin!(both);
+    assert!(
+        tokio::time::timeout(Duration::from_millis(50), &mut both)
+            .await
+            .is_err()
+    );
+    data(
+        call::run(
+            &start,
+            "other",
+            agent,
+            "process_start",
+            json!({"command":"true"}),
+        )
+        .await,
+    );
+    data(
+        call::run(
+            &write,
+            room,
+            agent,
+            "process_write",
+            json!({"process_id":id,"text":"partial\n"}),
+        )
+        .await,
+    );
+    assert!(
+        tokio::time::timeout(Duration::from_millis(50), &mut both)
+            .await
+            .is_err()
+    );
+    data(
+        call::run(
+            &write,
+            room,
+            agent,
+            "process_write",
+            json!({"process_id":id,"close_stdin":true}),
+        )
+        .await,
+    );
+    let (one, any) = tokio::time::timeout(Duration::from_secs(5), both)
+        .await
+        .unwrap();
+    let already = call::run(&status, room, agent, "process_status", arguments).await;
+    for response in [one, any, already] {
+        let processes = data(response);
+        assert_eq!(processes["processes"].as_array().unwrap().len(), 1);
+        assert_eq!(processes["processes"][0]["state"], "finished");
+        assert_eq!(processes["processes"][0]["exit_code"], 0);
+    }
+    session.close().await;
+}

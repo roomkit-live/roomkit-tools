@@ -61,3 +61,5 @@ process_adapter!(
     /// Stop and optionally forget an owned process and its retained output.
     ProcessStop, stop_definition, stop, "process_stop"
 );
+
+mod wait;
