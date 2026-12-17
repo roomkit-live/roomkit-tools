@@ -8,8 +8,10 @@ from pathlib import Path
 class NativeCursor:
     """Use as an async context manager around the tools sharing one driver."""
 
-    def __init__(self, driver, *, visible=True):
+    def __init__(self, driver=None, *, visible=True):
         self.driver = driver
+        self.sources = set()
+        self.state = "connecting" if driver is None else None
         self.visible = visible
         self.last = None
         self.events = {}
@@ -17,8 +19,22 @@ class NativeCursor:
         self._process = None
         self._task = None
 
+    def follow(self, driver):
+        driver.cursor_events()
+        self.sources.add(driver)
+
+    def forget(self, driver):
+        self.sources.discard(driver)
+
+    def check(self):
+        if self._task and self._task.done():
+            self._task.result()
+        if self._process and self._process.returncode is not None:
+            raise RuntimeError("The cursor panel closed. Stopping voice control.")
+
     async def __aenter__(self):
-        self.driver.cursor_events()
+        if self.driver is not None:
+            self.follow(self.driver)
         if self.visible:
             self._process = await asyncio.create_subprocess_exec(
                 "xcrun",
@@ -62,13 +78,20 @@ class NativeCursor:
             await self._process.stdin.drain()
 
     async def _pump(self):
+        previous = None
         while True:
-            for event in self.driver.cursor_events():
-                self.last = event
-                self.events[event["phase"]] = event
-                self.changed.set()
-                await self._draw(event)
-            await asyncio.sleep(1 / 90)
+            if previous != self.state:
+                previous = self.state
+                await self._draw(
+                    {"phase": "status", "action": previous, "window": 0, "frame": [0, 0, 0, 0]}
+                )
+            for driver in tuple(self.sources):
+                for event in driver.cursor_events():
+                    self.last = event
+                    self.events[event["phase"]] = event
+                    self.changed.set()
+                    await self._draw(event)
+            await asyncio.sleep(1 / 90 if self.sources else 1 / 30)
 
     async def verified(self):
         """Only the host that verified an effect may show the green confirmation."""

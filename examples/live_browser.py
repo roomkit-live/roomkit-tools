@@ -163,6 +163,7 @@ class View:
 class Browser:
     def __init__(self, *, cursor=True, allow=()):
         self.show_cursor = cursor
+        self.cursor = None
         self.allowed = {GOOGLE, *SITES, *(origin_for(host) for host in allow)}
         self.stack = AsyncExitStack()
         self.driver = None
@@ -228,7 +229,11 @@ class Browser:
         )
         self.driver, self.window = driver, window
         driver.enable_control(window)
-        await self.stack.enter_async_context(NativeCursor(driver, visible=self.show_cursor))
+        if self.cursor is not None:
+            self.cursor.follow(driver)
+            self.stack.callback(self.cursor.forget, driver)
+        else:
+            await self.stack.enter_async_context(NativeCursor(driver, visible=self.show_cursor))
         tree, _ = await self.observe()
         start, links, _ = page(tree)
         if start is not None or len(links) != 1:

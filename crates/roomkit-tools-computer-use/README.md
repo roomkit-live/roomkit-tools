@@ -214,6 +214,12 @@ on overflow. Use one consumer. No tool call exposes this feed to the model.
   URLs and screenshots. Only the host can signal verification after checking
   the application's response. The renderer can lag behind the actual input.
 
+### Control Mac applications by voice
+
+[Run the desktop demo](../../guide/voice-desktop.md) to switch applications,
+inspect personal windows and control them by voice. A persistent cursor
+follows the conversation and native targets across windows.
+
 ### Talk to a realtime browser assistant
 
 [Run the conversational demo](../../guide/realtime-browser.md) with OpenAI Realtime

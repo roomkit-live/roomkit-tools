@@ -4,6 +4,9 @@ User-visible changes by release.
 
 ## Unreleased
 
+- Add [voice control of Mac applications](guide/voice-desktop.md) with
+  `--desktop` and a persistent cursor showing speech and tool activity
+  across windows in the realtime demo.
 - Add a [realtime voice browser example](guide/realtime-browser.md) for macOS
   with OpenAI Realtime or Gemini Live, local WebRTC echo cancellation,
   optional Jev checks and opt-in observations of a temporary Chrome window.

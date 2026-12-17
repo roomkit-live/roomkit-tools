@@ -10,6 +10,8 @@ struct Cue: Decodable {
 }
 
 final class Companion: NSView {
+    private var status: (String, NSColor)?
+    private var parkTimer: Timer?
     private var tip = CGPoint(x: 36, y: 44)
     private var trail: [CGPoint] = []
     private var label = "Ready"
@@ -18,6 +20,38 @@ final class Companion: NSView {
     private var timer: Timer?
     private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
     private var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
+    func update(_ state: String, home: CGPoint) {
+        let modes: [String: (String, NSColor)] = [
+            "connecting": ("Connexion…", .systemGray),
+            "idle": ("À l’écoute", .systemTeal),
+            "hearing": ("Voix détectée", .systemGreen),
+            "thinking": ("Réflexion…", .systemOrange),
+            "speaking": ("Je parle", .systemIndigo),
+            "checking": ("Vérification…", .systemOrange),
+            "looking": ("Observation", .systemBlue),
+            "opening": ("Ouverture", .systemBlue),
+            "typing": ("Saisie", .systemBlue),
+            "clicking": ("Clic", .systemBlue),
+            "scrolling": ("Défilement", .systemBlue),
+            "dragging": ("Glisser-déposer", .systemBlue),
+            "moving": ("Déplacement", .systemBlue),
+            "acting": ("Action en cours", .systemBlue),
+            "confirm": ("À confirmer", .systemOrange),
+            "blocked": ("Action bloquée", .systemRed),
+            "stopped": ("Arrêt", .systemGray),
+        ]
+        if status == nil { move(to: home) }
+        status = modes[state] ?? modes["idle"]
+        needsDisplay = true
+    }
+
+    func returnAfterAction(to home: CGPoint) {
+        parkTimer?.invalidate()
+        parkTimer = Timer.scheduledTimer(withTimeInterval: 1.8, repeats: false) { [weak self] _ in
+            self?.fly(to: home, caption: "")
+        }
+    }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -85,6 +119,7 @@ final class Companion: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
+        let (label, tint) = status ?? (self.label, self.tint)
         func circle(_ p: CGPoint, _ r: CGFloat) -> NSBezierPath {
             NSBezierPath(ovalIn: NSRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r))
         }
@@ -135,7 +170,7 @@ final class Companion: NSView {
         circle(CGPoint(x: badge.minX + 9, y: badge.midY), 3).fill()
         text.draw(at: NSPoint(x: badge.minX + 16, y: badge.minY + 5), withAttributes: style)
     }
-    func consume(_ event: Cue) {
+    func consume(_ event: Cue, screenFrame: NSRect? = nil) {
         switch event.phase {
         case "blocked", "failed": flash("Blocked", color: .systemOrange)
         case "cancelled": flash("Stopped", color: .systemOrange)
@@ -143,7 +178,12 @@ final class Companion: NSView {
         default: break
         }
         guard let p = event.point, p.count == 2 else { return }
-        let at = CGPoint(x: p[0] - event.frame[0], y: event.frame[3] - p[1] + event.frame[1])
+        let at: CGPoint
+        if let screen = screenFrame {
+            at = CGPoint(x: p[0] - screen.minX, y: screen.maxY - p[1])
+        } else {
+            at = CGPoint(x: p[0] - event.frame[0], y: event.frame[3] - p[1] + event.frame[1])
+        }
         if event.action == "drag" {
             timer?.invalidate()
             track(at)
@@ -173,9 +213,38 @@ let companion = Companion(frame: .zero)
 companion.setAccessibilityElement(false)
 panel.contentView = companion
 
+// Session mode stays above ordinary windows, even before the first tool call.
+var persistent = false
+var currentScreen: NSScreen?
+
 // WindowServer points have a top-left origin. AppKit's origin is bottom-left.
 func present(_ event: Cue) {
     guard event.frame.count == 4, let screen = NSScreen.screens.first else { return }
+    if event.phase == "status" { persistent = true }
+    if persistent {
+        if let pt = event.point, pt.count == 2 {
+            let position = CGPoint(x: pt[0], y: screen.frame.maxY - pt[1])
+            currentScreen = NSScreen.screens.first { $0.frame.contains(position) }
+        }
+        let display = currentScreen ?? NSScreen.main ?? screen
+        let frame = display.frame
+        if panel.frame != frame { panel.setFrame(frame, display: true) }
+        panel.level = .statusBar
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        panel.orderFrontRegardless()
+        let home = CGPoint(x: display.visibleFrame.maxX - frame.minX - 195,
+                           y: display.visibleFrame.maxY - frame.minY - 23)
+        if event.phase == "status" {
+            companion.update(event.action, home: home)
+        } else {
+            // Translate the display's AppKit frame to WindowServer desktop points.
+            let desktop = NSRect(x: frame.minX, y: screen.frame.maxY - frame.maxY,
+                                 width: frame.width, height: frame.height)
+            companion.consume(event, screenFrame: desktop)
+            if event.point != nil { companion.returnAfterAction(to: home) }
+        }
+        return
+    }
     let f = event.frame
     let frame = NSRect(x: f[0], y: screen.frame.maxY - f[1] - f[3], width: f[2], height: f[3])
     if frame != panel.frame { panel.setFrame(frame, display: true) }

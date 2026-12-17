@@ -6,6 +6,11 @@ until you stop it. The model chooses the steps and speaks the answers in
 French. The [example host](../examples/roomkit_realtime_browser.py) controls
 which steps can reach the [native driver](../crates/roomkit-tools-computer-use/README.md).
 
+The agent cursor stays visible throughout the conversation and shows speech
+and tool activity. To control other apps and personal windows, see
+[Control a Mac by voice](voice-desktop.md). The `--live` commands below
+stay limited to browser tools.
+
 ## Run on macOS
 
 Use Python 3.12 or later, uv, the Rust toolchain and Xcode command line tools.
