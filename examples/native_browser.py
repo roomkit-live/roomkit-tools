@@ -21,6 +21,10 @@ ROW = re.compile(
 )
 
 
+class BrowserStartupError(RuntimeError):
+    """An actionable, non-sensitive startup failure."""
+
+
 def page(tree):
     """Only accept the top-level web area. Ignore nested frames and browser UI."""
     root_depth = None
@@ -98,13 +102,17 @@ async def chrome_window(url, label):
                     if w["title"] == title and w["application"] == "Google Chrome"
                 ]
                 if listing["truncated"] or len(matches) > 1:
-                    raise RuntimeError("Ambiguous browser selection.")
+                    raise BrowserStartupError(
+                        "Could not identify a unique temporary Chrome window."
+                    )
                 if matches and proc.returncode is None:
                     await asyncio.sleep(0.7)
                     yield driver, matches[0]["window_id"]
                     return
                 await asyncio.sleep(0.1)
-            raise RuntimeError("Check Chrome and macOS Screen Recording access for window titles.")
+            raise BrowserStartupError(
+                "Check Chrome and macOS Screen Recording access for window titles."
+            )
         finally:
             driver.stop()
             if proc.returncode is None:

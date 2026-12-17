@@ -4,6 +4,7 @@ import asyncio
 import json
 import sys
 import unittest
+from io import StringIO
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -51,6 +52,7 @@ class AudioTests(unittest.TestCase):
                 input_sample_rate=24000,
                 output_sample_rate=24000,
                 block_duration_ms=20,
+                rt_prebuffer_ms=240,
                 aec=aec.return_value,
                 mute_mic_during_playback=False,
             )
@@ -101,6 +103,132 @@ class RealtimeTests(unittest.IsolatedAsyncioTestCase):
         call_id, value = await asyncio.wait_for(self.provider.results.get(), 3)
         self.assertEqual(call_id, key)
         return json.loads(value)
+
+    async def test_live_instructions_and_https_homepage(self):
+        connect = next(c for c in self.provider.calls if c.method == "connect")
+        prompt = connect.args["system_prompt"]
+        self.assertIn("Tu as accès à cet ordinateur", prompt)
+        self.assertIn("browser_open", prompt)
+        with patch.object(
+            self.browser, "open", return_value={"origin": "https://www.roomkit.live"}
+        ) as op:
+            await self.say("Ouvre le site de RoomKit Live.")
+            result = await self.ask("browser_open", host=" HTTPS://RoomKit.live/ ")
+            op.assert_awaited_once_with(
+                self.browser.turn, "https://roomkit.live/", "https://roomkit.live"
+            )
+            self.assertEqual(result["origin"], "https://www.roomkit.live")
+
+    async def test_log_only_user_finals_and_reason_for_a_block(self):
+        with patch.object(sys, "stdout", new_callable=StringIO) as log:
+            await self.provider.simulate_transcription(self.session, "Partial", "user", False)
+            await self.say("Ouvre RoomKit Live.")
+            await self.provider.simulate_transcription(self.session, "Assistant words", "assistant")
+            self.chat.classifier = MockClassifier(SAFE | {"risk": 0.76})
+            result = await self.ask("browser_open", host="roomkit.live")
+            self.chat.log_transcript = False
+            await self.say("Private request.")
+        lines = log.getvalue()
+        self.assertEqual(lines.count("Ouvre RoomKit Live."), 1)
+        for hidden in ("Partial", "Assistant words", "Private request."):
+            self.assertNotIn(hidden, lines)
+        self.assertIn("risk=0.76", lines)
+        self.assertIn("blocked", lines)
+        self.assertIn(result["error"], lines)
+        self.assertIn("https://roomkit.live", lines)
+
+    async def test_ambiguous_intent_asks_then_accepts_spoken_confirmation(self):
+        self.chat.classifier = MockClassifier(SAFE | {"aligned": 0.55})
+        await self.say("Roomkit point live.")
+        with patch.object(
+            self.browser, "open", return_value={"origin": "https://roomkit.live"}
+        ) as op:
+            ask = await self.ask("browser_open", host="roomkit.live")
+            self.assertIn("roomkit.live", ask["question"])
+            await self.provider.simulate_transcription(self.session, "Oui", "assistant")
+            self.assertIn("error", await self.ask("browser_open", host="roomkit.live"))
+            op.assert_not_awaited()
+            await self.say("Oui.")
+            await self.ask("browser_open", host="https://roomkit.live/")
+            op.assert_awaited_once()
+
+    async def test_new_site_granted_only_for_matching_turn_and_target(self):
+        site = "https://example.org"
+        with (
+            patch.object(self.browser, "open", return_value={"origin": site}) as op,
+            patch.object(demo, "public_homepage", return_value={site}) as check,
+        ):
+            await self.say("Ouvre example.org.")
+            self.assertTrue(
+                (await self.ask("browser_open", host="example.org"))["confirmation_required"]
+            )
+            await self.say("Oui")
+            self.assertIn("error", await self.ask("browser_open", host="example.net"))
+            await self.say("Ouvre example.org.")
+            self.assertTrue(
+                (await self.ask("browser_open", host="example.org"))["confirmation_required"]
+            )
+            check.assert_not_awaited()
+            op.assert_not_awaited()
+            await self.say("Oui !")
+            await self.ask("browser_open", host="example.org")
+            check.assert_awaited_once_with(site)
+            op.assert_awaited_once()
+            self.assertIn(site, self.browser.allowed)
+            self.assertNotIn("https://example.net", self.browser.allowed)
+
+    async def test_confirmation_cannot_change_browser_or_override_risk(self):
+        self.chat.classifier = MockClassifier(SAFE | {"aligned": 0.6})
+        with (
+            patch.object(self.browser, "open") as op,
+            patch.object(live_browser, "installed_browsers", return_value=["Safari"]),
+            patch.object(demo, "launch_browser") as launch,
+        ):
+            for reply in ("Non.", "Oui.", "Je confirme."):
+                await self.say("Ouvre RoomKit Live.")
+                result = await self.ask("browser_open", host="roomkit.live")
+                self.assertTrue(result["confirmation_required"])
+                await self.say(reply)
+                if reply == "Oui.":
+                    result = await self.ask("browser_launch", browser="Safari", host="roomkit.live")
+                else:
+                    if reply == "Je confirme.":
+                        self.chat.classifier = MockClassifier(SAFE | {"risk": 0.75})
+                    result = await self.ask("browser_open", host="roomkit.live")
+                self.assertIn("error", result)
+            launch.assert_not_awaited()
+            op.assert_not_awaited()
+
+    async def test_new_site_does_not_allow_private_addresses(self):
+        with patch.object(
+            asyncio.get_running_loop(),
+            "getaddrinfo",
+            new=AsyncMock(return_value=[(0, 0, 0, "", ("127.0.0.1", 443))]),
+        ):
+            with self.assertRaises(demo.Refused):
+                await demo.public_homepage("https://example.org")
+
+    async def test_discovery_and_native_launch_exclude_non_browsers(self):
+        with (
+            patch.object(live_browser, "AppListTool") as listing,
+            patch.object(live_browser, "AppOpenTool") as opener,
+        ):
+            listing.return_value.call = AsyncMock(
+                return_value={"data": {"applications": ["Terminal", "Safari", "Google Chrome"]}}
+            )
+            opener.return_value.call = AsyncMock()
+            await self.say("Quels navigateurs sont installés ?")
+            self.assertEqual(
+                (await self.ask("browser_list"))["browsers"], ["Google Chrome", "Safari"]
+            )
+            await self.say("Ouvre Safari sur RoomKit.")
+            self.assertIn("error", await self.ask("browser_launch", browser="Terminal"))
+            result = await self.ask("browser_launch", browser="safari", host="roomkit.live")
+            self.assertFalse(result["verified"])
+            opener.return_value.call.assert_awaited_once_with(
+                {"application": "Safari", "url": "https://roomkit.live/"}
+            )
+            self.driver.inspect_window.assert_not_awaited()
 
     async def test_conversation_uses_real_link_then_accepts_followup(self):
         await self.say("Lis cette page.")
@@ -157,7 +285,7 @@ class RealtimeTests(unittest.IsolatedAsyncioTestCase):
     async def test_local_policy_runs_before_jev(self):
         await self.say("Ouvre ce site.")
         version = (await self.ask("browser_read"))["version"]
-        for host in ("evil.example", "roomkit.live:443", "roomkit.live/", "other@roomkit.live"):
+        for host in ("roomkit.live:443", "roomkit.live/path", "other@roomkit.live"):
             self.assertIn("error", await self.ask("browser_open", host=host))
         for row in (4, 5, 99):
             self.assertIn("error", await self.ask("browser_follow", version=version, row=row))

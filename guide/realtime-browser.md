@@ -8,10 +8,10 @@ which steps can reach the [native driver](../crates/roomkit-tools-computer-use/R
 
 ## Run on macOS
 
-Use Python 3.12 or later, uv, the Rust toolchain, Xcode command line tools
-and Google Chrome in `/Applications`. Allow microphone access. For live
-navigation the terminal also needs Accessibility and Screen Recording
-access for Chrome window titles and captures.
+Use Python 3.12 or later, uv, the Rust toolchain and Xcode command line tools.
+Allow microphone access. To read, click and scroll in a managed browser, install
+Google Chrome in `/Applications` and grant the terminal Accessibility and Screen
+Recording access for Chrome window titles and captures.
 
 Set `OPENAI_API_KEY` in the environment. From the repository root, run
 
@@ -21,19 +21,27 @@ uv run --no-project --isolated --with '.[roomkit]' \
   python examples/roomkit_realtime_browser.py --provider openai --live --full-duplex
 ```
 
-Wait for `Listening`. Try these requests in the **same session**.
+Wait for `Listening · live`. Start with a direct request. Chrome can be closed.
 
-1. “Va sur Google, cherche RoomKit Live, clique sur le résultat officiel,
-   dis-moi quand tu es arrivé et explique-moi ce que fait RoomKit.”
+1. “Ouvre le site roomkit.live et lis-moi la page.”
 2. “Ouvre la documentation et lis-moi les premiers titres.”
-3. “Qu’est-ce qui est prévu pour les interruptions vocales ?”
-4. “Stop.”
+3. “Quels navigateurs sont installés sur mon Mac ?”
+4. “Ouvre roomkit.live dans Safari.”
+5. “Stop.”
 
-Google may show a consent or verification page. Handle it yourself in the
-temporary window and ask the assistant to read the results again, or say
-“Ouvre directement www.roomkit.live”. The direct route is a useful first
-test. Google can also open a link in another window, which the driver
-cannot follow. Use Ctrl+C in the terminal to stop independently of speech.
+The host uses `browser_open` for a fresh Chrome profile. It accepts either
+`roomkit.live` or `https://roomkit.live/`. For a named browser, `browser_list`
+filters the applications installed on the Mac and `browser_launch` asks macOS
+to open the selected browser, optionally with a homepage. This can open a
+**personal browser profile**. The assistant cannot inspect or click there.
+Only the temporary Chrome window is controlled and closed on exit.
+
+For Google, try “Va sur Google, cherche RoomKit Live, clique sur le résultat
+officiel, dis-moi quand tu es arrivé et explique-moi ce que fait RoomKit.”
+You may need to handle a consent or verification page in the temporary
+window. Ask the assistant to read the results again afterwards. Google can
+also open a link in another window, which the driver cannot follow.
+Use Ctrl+C in the terminal to stop independently of speech.
 
 For Gemini Live set `GEMINI_API_KEY`. This example also enables images.
 Omit `--vision` and `--with pillow` for text observations only.
@@ -54,10 +62,37 @@ uv run --no-project --isolated --with '.[roomkit]' \
   where the input went. Only a later observation can show what changed.
 - Use `--allow-host docs.example.org` for each additional trusted hostname.
   The defaults are `www.google.com`, `roomkit.live` and `www.roomkit.live`.
-  Hostnames are exact. Include a redirect destination separately.
+  You can also ask for another public homepage by voice. The assistant
+  asks for confirmation of the exact site and browser. Reply “oui” on the
+  next turn within 30 seconds. The host checks public DNS answers before
+  opening it. For managed Chrome the site and its public `www` counterpart
+  are then approved for this session. Other redirect targets need approval.
 
 For the single-request demo with local Apple speech recognition and no
 model key, see [Ask for RoomKit Live in French](../crates/roomkit-tools-computer-use/README.md#ask-for-roomkit-live-in-french).
+
+## What the terminal shows
+
+The live instructions tell the model to act on the Mac using its tools and
+verify the result. The terminal shows the final **user** transcript, the
+tool name, time and outcome. For example, a successful request can look like
+
+```text
+You · "Ouvre le site roomkit.live et lis-moi la page."
+browser_open · https://roomkit.live · ok · 2537 ms · https://www.roomkit.live
+browser_read · ok · 52 ms · https://www.roomkit.live
+```
+
+- Use `--no-transcript` to hide spoken text, including the partial stop
+  command. Tool logs can still show hostnames. The example writes no audio
+  or transcript file. Treat terminal scrollback as private.
+- If you see `blocked`, read the reason on that line. With `--jev`, look for
+  the scores immediately above it. Try the first command without `--jev` to
+  test just the voice and browser connection.
+- A `Speaker underrun` means the playback buffer ran out of samples.
+  It does not report the outcome of a tool. The demo buffers 240 ms of
+  audio before playback. Try `--prebuffer-ms 360` for a bursty connection,
+  or 120 for lower startup latency.
 
 ## Echo cancellation and interruptions
 
@@ -99,7 +134,9 @@ include Jev. This demo uses RoomKit's own voice, tool and classifier APIs.
 The optional `JevClassifier` sends three questions together before each
 action. The demo requires at least 0.8 probability for both an addressed
 request and a relevant step, and at most 0.2 for risk. These are example
-thresholds. An unavailable or uncertain check blocks the step. Jev also
+thresholds. For a homepage, a fresh confirmation of the same target can
+resolve uncertain intent. The risk check still runs. An unavailable check,
+invalid score or excess risk blocks the action even after confirmation. Jev also
 enables `check_page`, which estimates support for a yes/no question in the
 first 1,800 characters. Always verify the site from the actual origin.
 The model has no tool to approve its own exception.

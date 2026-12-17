@@ -4,7 +4,9 @@ import asyncio
 import base64
 import hashlib
 import io
+import ipaddress
 import re
+import socket
 import time
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
@@ -12,7 +14,7 @@ from urllib.parse import urlencode
 
 from native_browser import GOOGLE, SITES, chrome_window, page
 from native_cursor import NativeCursor
-from roomkit_tools import UnsupportedResourceError
+from roomkit_tools import AppListTool, AppOpenTool, LocalDesktop, UnsupportedResourceError
 
 HOST = re.compile(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}")
 RISK = re.compile(
@@ -26,10 +28,94 @@ class Refused(Exception):
     """A public reason that can be returned to the model."""
 
 
+# Match installed names exactly. Never pass an arbitrary app name or URL to the OS.
+BROWSERS = {
+    "Google Chrome",
+    "Safari",
+    "Firefox",
+    "Brave Browser",
+    "Microsoft Edge",
+    "Arc",
+    "Opera",
+    "Vivaldi",
+    "Chromium",
+    "DuckDuckGo",
+    "Orion",
+    "Zen",
+}
+
+
 def origin_for(host):
-    if not isinstance(host, str) or not HOST.fullmatch(host.lower()):
-        raise Refused("Use a DNS hostname without a path, port or credentials.")
-    return "https://" + host.lower()
+    if isinstance(host, str):
+        host = host.strip().lower().removeprefix("https://").removesuffix("/")
+        if HOST.fullmatch(host):
+            return "https://" + host
+    raise Refused("Expected a hostname or HTTPS homepage without path, port or credentials.")
+
+
+async def public_homepage(origin):
+    """Check a new homepage after spoken consent. Limit redirects to the www pair."""
+    host = origin.removeprefix("https://")
+    if host.endswith(
+        (
+            ".local",
+            ".localhost",
+            ".internal",
+            ".home.arpa",
+            ".onion",
+            ".test",
+            ".invalid",
+            ".example",
+        )
+    ):
+        raise Refused("This demo opens public websites only.")
+    alias = host[4:] if host.startswith("www.") else "www." + host
+    approved = set()
+    for candidate in (host, alias):
+        if not HOST.fullmatch(candidate):
+            continue
+        try:
+            records = await asyncio.get_running_loop().getaddrinfo(
+                candidate, 443, type=socket.SOCK_STREAM
+            )
+        except OSError:
+            continue
+        if records and all(ipaddress.ip_address(row[4][0]).is_global for row in records):
+            approved.add("https://" + candidate)
+    if origin not in approved:
+        raise Refused("The hostname did not resolve to a public address.")
+    return approved
+
+
+async def installed_browsers():
+    result = await AppListTool(LocalDesktop()).call({})
+    return sorted(BROWSERS.intersection(result["data"]["applications"]))
+
+
+async def resolve_browser(name):
+    apps = await installed_browsers()
+    aliases = {"chrome": "google chrome", "edge": "microsoft edge", "brave": "brave browser"}
+    key = name.strip().casefold()
+    matches = [app for app in apps if app.casefold() == aliases.get(key, key)]
+    if len(matches) != 1:
+        raise Refused(
+            "Browser not found. Use browser_list and ask which installed browser to open."
+        )
+    return matches[0]
+
+
+async def launch_browser(application, origin):
+    # A handoff to the desktop never gives this session control of an existing window.
+    args = {"application": application}
+    if origin:
+        args["url"] = origin + "/"
+    await AppOpenTool(LocalDesktop()).call(args)
+    return {
+        "launched": application,
+        "requested_origin": origin,
+        "verified": False,
+        "message": "macOS received the request. This browser has no read or click access.",
+    }
 
 
 @dataclass
@@ -98,7 +184,7 @@ class Browser:
 
     def require(self, origin):
         if origin not in self.allowed:
-            raise Refused("Unapproved destination. Ask the user to add its host with --allow-host.")
+            raise Refused("Outside the approved sites. Ask to open the exact hostname directly.")
 
     async def observe(self, *, capture=False):
         if self.stopped or not self.driver:
@@ -170,9 +256,14 @@ class Browser:
 
     async def proposal(self, name, args):
         """Resolve the real link before asking a classifier about it."""
+        if name == "browser_launch":
+            app = await resolve_browser(args["browser"])
+            origin = origin_for(args["host"]) if "host" in args else None
+            return {"application": app, "origin": origin}
         if name == "browser_open":
-            self.require(origin_for(args["host"]))
-        elif name == "browser_search":
+            origin = origin_for(args["host"])
+            return {"origin": origin, "action": "Open the HTTPS homepage in isolated Chrome."}
+        if name == "browser_search":
             if not args["query"].strip() or len(args["query"]) > 240:
                 raise Refused("Use a short public query.")
         else:
@@ -192,6 +283,8 @@ class Browser:
 
     async def perform(self, turn, name, args):
         self.check_turn(turn)
+        if name == "browser_list":
+            return {"browsers": await installed_browsers()}
         if name == "browser_open":
             origin = origin_for(args["host"])
             return await self.open(turn, origin + "/", origin)
