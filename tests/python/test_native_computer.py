@@ -13,11 +13,27 @@ from roomkit_tools import (
     ComputerListWindowsTool,
     InvalidInputError,
     NativeDriver,
+    NativeMouse,
     UnsupportedResourceError,
 )
 
 
 class NativeObservation(unittest.IsolatedAsyncioTestCase):
+    async def test_physical_pointer_is_separate_and_stop_is_permanent(self):
+        mouse = NativeMouse()
+        self.assertEqual(mouse.cursor_events(), [])
+        with self.assertRaises(UnsupportedResourceError):
+            await mouse.perform("not-issued", True)
+        expected = InvalidInputError if sys.platform == "darwin" else UnsupportedResourceError
+        with self.assertRaises(expected):
+            await mouse.target(100, 30, 100, 75)
+        self.assertEqual(mouse.cursor_events(), [])
+        mouse.stop()
+        with self.assertRaises(asyncio.CancelledError):
+            await mouse.perform("not-issued", True)
+        with self.assertRaises(asyncio.CancelledError):
+            await mouse.dock_items()
+
     async def test_read_only_and_no_implicit_discovery(self):
         driver = NativeDriver()
         self.assertEqual(driver.is_available(), sys.platform == "darwin")

@@ -186,8 +186,8 @@ uv run --no-project --isolated --with '.[roomkit]' python examples/roomkit_nativ
 ### Reuse the cursor in another host
 
 The [visual cursor](../../guide/assets/native-cursor.gif) is a transparent
-macOS panel separate from the target. The pointer stays under the user's
-control. Both demos use the same [Python host](../../examples/native_cursor.py)
+macOS panel separate from the target. Window-bound input leaves the
+physical pointer under the user’s control. Both demos use the same [Python host](../../examples/native_cursor.py)
 and [Swift renderer](../../examples/native_cursor.swift). From a script in
 `examples/`, wrap the calls sharing a driver in the context manager.
 
@@ -217,6 +217,32 @@ on overflow. Use one consumer. No tool call exposes this feed to the model.
 - These are best-effort cues. The feed omits typed text, labels, titles,
   URLs and screenshots. Only the host can signal verification after checking
   the application's response. The renderer can lag behind the actual input.
+
+### Move the physical mouse on macOS
+
+`NativeMouse` is a separate host capability in Rust and Python. It can
+move the system pointer and post a global left click on the main display.
+Window-bound `NativeDriver` actions never fall back to this path. Create
+a mouse session only for an explicitly authorized, supervised workflow.
+It needs Accessibility access. A change at the instant of dispatch can
+still redirect a click.
+
+- `dock_items()` returns an `axis` and visually ordered `items`. Each visible
+  application has an `application` label and a session-specific `target_id`.
+  Other slots are null. Keep the handles private to the host.
+- `target(x, y, width, height)` resolves a pixel in a complete image of the
+  main display, measured from the top left, to an application and handle.
+  Use the actual image dimensions after resizing.
+- `perform(target_id, click)` moves the pointer and optionally clicks.
+  Recheck the target and obtain approval before allowing a click. The driver
+  checks the accessible element at the point before moving and after the
+  hover. A receipt only confirms that the events were posted.
+- `cursor_events()` enables or drains the bounded feed. Events use action
+  `mouse`, phase `move` or `click` and global desktop points. `stop()` cancels
+  this mouse session permanently. In Rust pass a cancellation token as the
+  last argument to each async method.
+
+See [the supervised voice example](../../guide/voice-desktop.md#point-and-click-with-the-real-mouse).
 
 ### Control Mac applications by voice
 

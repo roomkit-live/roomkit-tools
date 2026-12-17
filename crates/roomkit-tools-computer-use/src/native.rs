@@ -4,7 +4,10 @@
 mod control;
 #[forbid(unsafe_code)]
 mod cursor;
+#[forbid(unsafe_code)]
+mod mouse;
 use control::{Binding, Permit, Snapshot};
+pub use mouse::NativeMouse;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(test)]

@@ -31,6 +31,7 @@ from .computer import (
     ComputerListWindowsTool,
     CuaDriver,
     NativeDriver,
+    NativeMouse,
 )
 from .desktop import (
     ActiveWindowTool,
@@ -245,6 +246,7 @@ __all__ = [
     "MemoryTool",
     "LocalNetwork",
     "NativeDriver",
+    "NativeMouse",
     "NetworkBackend",
     "NetworkCheck",
     "NetworkCheckTool",

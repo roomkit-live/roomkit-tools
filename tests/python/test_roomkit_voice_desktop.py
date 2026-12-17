@@ -100,6 +100,112 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
         )
         return capture.return_value.call
 
+    def use_mouse(self):
+        self.use_screen()
+        mouse = Mock(
+            dock_items=AsyncMock(
+                return_value={
+                    "axis": "horizontal",
+                    "items": [
+                        None,
+                        {"application": "Spotify", "target_id": "music"},
+                        {"application": "Python", "target_id": "neighbour"},
+                    ],
+                }
+            ),
+            perform=AsyncMock(return_value={"sent": "mouse_click", "verified": False}),
+            target=AsyncMock(return_value={"application": "Form", "target_id": "button"}),
+        )
+        self.desktop.mouse = mouse
+        return mouse
+
+    async def test_real_dock_click_uses_relative_position_without_opening_an_app(self):
+        mouse = self.use_mouse()
+        args = {"dock_app": "Spotify", "side": "right"}
+        self.say("Clique sur l’icône à droite de Spotify.")
+        dock = await self.call("computer_dock")
+        self.assertEqual(dock["items"], [None, "Spotify", "Python"])
+        with patch.object(live_desktop, "AppOpenTool") as opener:
+            self.assertIn(
+                "computer_click_mouse", (await self.call("app_open", application="Python"))["error"]
+            )
+            request = await self.call("computer_click_mouse", **args)
+            self.assertIn("à droite de Spotify", request["question"])
+            mouse.perform.assert_not_called()
+            self.say("Oui.")
+            result = await self.call("computer_click_mouse", **args)
+            mouse.perform.assert_awaited_once_with("neighbour", True)
+            self.assertEqual(result["sent"], "mouse_click")
+            self.assertFalse(result["verified"])
+            self.assertEqual(result["screen"]["display"], "main")
+            self.factory.assert_not_called()
+            opener.assert_not_called()
+
+    async def test_no_skipping_dock_gaps_or_reusing_an_approval_after_reordering(self):
+        mouse = self.use_mouse()
+        args = {"dock_app": "Spotify"}
+        self.say("Montre le Dock.")
+        for side in ["left", "above", "below"]:
+            self.assertIn("error", await self.call("computer_move_mouse", side=side, **args))
+        self.assertIn("error", await self.call("computer_move_mouse", x=1, y=2, **args))
+        args["side"] = "right"
+        self.assertTrue((await self.call("computer_click_mouse", **args))["confirmation_required"])
+        mouse.dock_items.return_value["items"][2]["target_id"] = "different"
+        self.say("Oui.")
+        self.assertIn("error", await self.call("computer_click_mouse", **args))
+        mouse.perform.assert_not_called()
+
+    async def test_screen_mouse_uses_actual_image_size_and_move_never_clicks(self):
+        mouse = self.use_mouse()
+        mouse.perform.return_value = {"sent": "mouse_move"}
+        self.say("Montre-moi ce bouton.")
+        self.assertIn("error", await self.call("computer_move_mouse", x=1500, y=10))
+        self.assertIn("error", await self.call("computer_move_mouse", x=1))
+        self.assertIn("error", await self.call("computer_move_mouse", x=-5, y=0))
+        result = await self.call("computer_move_mouse", x=860, y=76)
+        self.assertEqual(result["sent"], "mouse_move")
+        mouse.target.assert_awaited_once_with(860, 76, 1500, 950)
+        mouse.perform.assert_awaited_once_with("button", False)
+        self.desktop.send_image.side_effect = RuntimeError("no connection")
+        self.say("Regarde encore.")
+        self.assertIn("error", await self.call("computer_move_mouse", x=860, y=76))
+        self.assertEqual(mouse.perform.await_count, 1)
+
+    async def test_new_speech_interrupts_physical_motion(self):
+        mouse = self.use_mouse()
+        entered = asyncio.Event()
+        released = asyncio.Event()
+
+        async def move(*args):
+            entered.set()
+            await released.wait()
+            raise asyncio.CancelledError
+
+        mouse.perform.side_effect = move
+        mouse.stop.side_effect = released.set
+        self.say("Montre Spotify.")
+        task = asyncio.create_task(self.call("computer_move_mouse", dock_app="Spotify"))
+        await asyncio.wait_for(entered.wait(), 1)
+        self.chat.speech_start(None)
+        self.assertIn("Interrupted", (await asyncio.wait_for(task, 1))["error"])
+        mouse.stop.assert_called_once()
+        await self.chat.screen_task
+
+    async def test_cursor_pipe_error_cannot_mask_cancellation_or_normal_voice_stop(self):
+        for error in (ConnectionResetError, BrokenPipeError):
+            cursor = NativeCursor(visible=False)
+
+            async def broken(failure=error):
+                raise failure("closed")
+
+            cursor._task = asyncio.create_task(broken())
+            await asyncio.sleep(0)
+            with self.assertRaises(error):
+                cursor.check()
+            await cursor.__aexit__(asyncio.CancelledError, asyncio.CancelledError(), None)
+            cursor.state = "stopped"
+            await cursor.__aexit__(None, None, None)
+
     async def test_window_vision_does_not_share_the_desktop(self):
         with patch.object(live_desktop, "ScreenCaptureTool") as capture:
             chat = demo.Conversation(
@@ -111,6 +217,8 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
             chat.hear(None, "Regarde le Dock.", "user", True)
             self.assertIn("error", json.loads(await chat.handle("computer_screen", {})))
             self.assertIsNone(chat.screen_task)
+            self.assertIsNone(chat.desktop.mouse)
+            self.assertFalse(live_desktop.MOUSE.intersection(t["name"] for t in chat.tools))
             capture.assert_not_called()
 
     async def test_screen_arrives_during_speech_and_refresh_is_independent_of_window_access(self):

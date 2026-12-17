@@ -6,7 +6,7 @@ mod capture;
 #[forbid(unsafe_code)]
 mod grid;
 mod native;
-pub use native::NativeDriver;
+pub use native::{NativeDriver, NativeMouse};
 
 const MAX_TEXT: usize = 100_000;
 const MAX_WINDOWS: usize = 256;

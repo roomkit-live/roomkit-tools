@@ -4,6 +4,13 @@ User-visible changes by release.
 
 ## Unreleased
 
+- Add [physical mouse gestures](guide/voice-desktop.md#point-and-click-with-the-real-mouse)
+  in `--desktop --full-screen` voice sessions. The new Rust and Python
+  `NativeMouse` can point at screen pixels or visible Dock apps and
+  left-click. The demo asks for a spoken confirmation before a system
+  click. The cursor follows the gesture and Ctrl+C closes the voice
+  session and cursor together.
+
 - Add [main display sharing](guide/voice-desktop.md#share-the-main-display)
   to the Mac voice demo with `--desktop --full-screen`. The voice provider
   receives snapshots at speech start, on request and after actions. These

@@ -620,6 +620,14 @@
     "list_windows": ["async def", "arguments"],
     "stop": ["def"]
   },
+  "roomkit_tools.NativeMouse": {
+    "__init__": ["def"],
+    "cursor_events": ["def"],
+    "dock_items": ["async def"],
+    "perform": ["async def", "target_id", "click"],
+    "stop": ["def"],
+    "target": ["async def", "x", "y", "width", "height"]
+  },
   "roomkit_tools.NetworkBackend": {
     "check": ["async def", "arguments"],
     "is_available": ["def"],

@@ -187,6 +187,13 @@ final class Companion: NSView {
         } else {
             at = CGPoint(x: p[0] - event.frame[0], y: event.frame[3] - p[1] + event.frame[1])
         }
+        if event.action == "mouse" {
+            timer?.invalidate()
+            parkTimer?.invalidate()
+            move(to: at)
+            if event.phase == "click" { flash("Clic", color: .systemTeal) }
+            return
+        }
         if event.action == "drag" {
             timer?.invalidate()
             track(at)

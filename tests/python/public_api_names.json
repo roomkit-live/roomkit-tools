@@ -105,6 +105,7 @@
     "MoveTool",
     "MutationPreview",
     "NativeDriver",
+    "NativeMouse",
     "NetworkBackend",
     "NetworkCheck",
     "NetworkCheckTool",
@@ -237,7 +238,8 @@
     "ComputerInspectWindowTool",
     "ComputerListWindowsTool",
     "CuaDriver",
-    "NativeDriver"
+    "NativeDriver",
+    "NativeMouse"
   ],
   "roomkit_tools.desktop": [
     "ActiveWindowTool",

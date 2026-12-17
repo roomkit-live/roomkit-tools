@@ -40,6 +40,44 @@ async def _call(
         token.cancel()
 
 
+class NativeMouse:
+    """Host-only control of the physical macOS pointer on the main display."""
+
+    def __init__(self) -> None:
+        self._native = _native._NativeMouse()
+
+    async def _request(
+        self,
+        pixel: tuple[int, int, int, int] | None = None,
+        action: tuple[str, bool] | None = None,
+    ) -> dict[str, Any]:
+        token = _native._Cancellation()
+        try:
+            return json.loads(await self._native.call(token, pixel, action))
+        finally:
+            token.cancel()
+
+    async def dock_items(self) -> dict[str, Any]:
+        """List the main Dock in visual order. Non-app items have no target."""
+        return await self._request()
+
+    async def target(self, x: int, y: int, width: int, height: int) -> dict[str, Any]:
+        """Resolve a pixel of a complete main-display image to a checked target."""
+        return await self._request(pixel=(x, y, width, height))
+
+    async def perform(self, target_id: str, click: bool) -> dict[str, Any]:
+        """Move the real pointer to a resolved target and optionally left-click once."""
+        return await self._request(action=(target_id, click))
+
+    def cursor_events(self) -> list[dict[str, Any]]:
+        """Start or drain pointer telemetry in desktop points."""
+        return json.loads(self._native.cursor_events())
+
+    def stop(self) -> None:
+        """Cancel gestures and disable the session permanently."""
+        self._native.stop()
+
+
 class NativeDriver(ComputerBackend):
     """Native local desktop. Input is off until the host binds one window."""
 

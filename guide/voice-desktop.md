@@ -41,7 +41,8 @@ and other visible windows together, use the following option.
 the voice provider.** This can include other apps, private messages,
 notifications and credentials. Close sensitive content first. Allow Screen
 Recording for the terminal in macOS. This option requires `--desktop` and
-includes `--vision`.
+includes `--vision`. It also enables **real movement and clicks of your
+system mouse**. Use `--desktop --vision` for window-only input.
 
 ```sh
 uv run --no-project --isolated --with '.[roomkit]' \
@@ -51,7 +52,7 @@ uv run --no-project --isolated --with '.[roomkit]' \
 
 Check for `Listening · Mac desktop · FULL SCREEN`. Make the Dock visible on
 the main display and try “Regarde le Dock. Quelle icône est à droite de
-Spotify ?” Then ask the assistant to open the app by name.
+Spotify ?” The model can also read the order of visible Dock apps.
 
 - `Screen · speech` marks a snapshot triggered by speech detection. This can
   happen before transcription, including on a false detection. If the
@@ -64,9 +65,35 @@ Spotify ?” Then ask the assistant to open the app by name.
 The frames preserve the whole display and scale down to at most 1568 pixels
 on the longest edge. There is no continuous video while idle. A hidden Dock,
 covered controls and other monitors are outside this view. A separate window
-inspection supplies a close-up and accessible controls. To open an app the
-assistant can use its name or focus an existing window. Clicks and drags
-still target an inspected window. There is no direct click on the Dock.
+inspection supplies a close-up and accessible controls.
+
+## Point and click with the real mouse
+
+Use `--desktop --full-screen` and check for `Real mouse enabled`. Try a
+harmless target on the main display. Keep your hands clear of the pointer
+during the gesture.
+
+1. “Montre-moi avec la souris l’icône juste à droite de Spotify.”
+2. “Clique dessus.”
+3. Say “Oui” after checking the proposed target. Say “Non” to decline.
+4. “Dis-moi ce que tu vois maintenant.”
+
+`computer_move_mouse` moves without clicking. `computer_click_mouse` moves
+the physical pointer, pauses briefly and sends a left click after a fresh
+spoken confirmation. The model can specify a pixel in the latest full
+image or a Dock app and its neighbour. The host uses the image dimensions
+to translate pixels to desktop points. For the Dock it uses the center of
+the visible icon. `computer_dock` can read the names in visual order. A
+separator or missing neighbour stops the action. Window-only click tools
+take coordinates from a different image.
+
+Look for `computer_click_mouse · sent` and `mouse_click` in the log.
+`app_open` means the host activated or launched an application. It does
+not prove a click. A new screen image lets the model check what changed.
+Moving the mouse yourself, pressing Esc during the gesture, speaking again
+or changing the target can interrupt the action. A system click is global
+and can affect personal data. The checks cannot rule out a change between
+the final hit test and delivery. Avoid sensitive controls.
 
 ## Open an app and verify the result
 
@@ -150,14 +177,15 @@ Scrolling uses a local capture to determine pixel scale.
 
 The agent pointer starts in the center of the active display and stays
 there until the first action with a target position. Its nonactivating
-macOS panel ignores clicks and leaves your own pointer in place.
+macOS panel ignores clicks. For real mouse gestures it follows the
+system pointer. Other window actions leave the system pointer in place.
 Its label follows connection, listening, speech
 detection, thinking, tool activity, confirmation, refusal and actual audio
 playback. The agent's pointer moves to targets reported by the native
 driver, follows posted drag events and parks near the top right after
 the action. Actions without target coordinates only change the label.
 The pointer can lag input and does not certify success. Use `--no-cursor`
-to hide it or `--no-transcript` to hide both sides of the transcript
+to hide only the overlay or `--no-transcript` to hide both sides of the transcript
 in the terminal.
 
 ## How an action reaches the Mac

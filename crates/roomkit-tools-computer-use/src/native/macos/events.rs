@@ -17,7 +17,7 @@ fn unavailable() -> ToolError {
     ToolError::UnsupportedResource("Could not create a native input event.".into())
 }
 
-fn ready() -> Result<()> {
+pub(super) fn ready() -> Result<()> {
     if !CGPreflightPostEventAccess() {
         return Err(ToolError::AccessRefused(
             "macOS denied event posting. Check Accessibility permissions.".into(),

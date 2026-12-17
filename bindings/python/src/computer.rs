@@ -2,7 +2,7 @@
 use pyo3::prelude::*;
 use roomkit_tools_computer_use::{
     ComputerActTool, ComputerBackend, ComputerInspectWindowTool, ComputerListWindowsTool,
-    CuaDriver, NativeDriver,
+    CuaDriver, NativeDriver, NativeMouse,
 };
 use std::sync::Arc;
 
@@ -131,6 +131,47 @@ impl PythonComputerDriver {
                 _ => return Err(InvalidInputError::new_err("unknown computer tool")),
             }
             .map_err(|e| ToolError::new_err(e.to_string()))
+        })
+    }
+}
+
+#[pyclass(name = "_NativeMouse", frozen, module = "roomkit_tools._native")]
+pub(super) struct PythonMouse(NativeMouse);
+
+#[pymethods]
+impl PythonMouse {
+    #[new]
+    fn new() -> Self {
+        Self(NativeMouse::new())
+    }
+
+    fn stop(&self) {
+        self.0.stop();
+    }
+
+    fn cursor_events(&self) -> PyResult<String> {
+        serde_json::to_string(&self.0.cursor_events())
+            .map_err(|e| InvalidInputError::new_err(e.to_string()))
+    }
+
+    fn call<'py>(
+        &self,
+        py: Python<'py>,
+        cancellation: &Cancellation,
+        pixel: Option<[u32; 4]>,
+        action: Option<(String, bool)>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let mouse = self.0.clone();
+        let token = cancellation.token.clone();
+        crate::runtime::future_into_py(py, async move {
+            let value = match (pixel, action) {
+                (None, None) => mouse.dock_items(&token).await,
+                (Some([x, y, w, h]), None) => mouse.target(x, y, w, h, &token).await,
+                (None, Some((id, click))) => mouse.perform(&id, click, &token).await,
+                _ => return Err(InvalidInputError::new_err("Choose one mouse operation")),
+            }
+            .map_err(|e| tool_error(&e))?;
+            Ok(value.to_string())
         })
     }
 }

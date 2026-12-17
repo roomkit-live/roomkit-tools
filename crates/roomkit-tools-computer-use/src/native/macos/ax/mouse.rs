@@ -1,0 +1,292 @@
+//! Resolve visual targets through system hit testing. Only this explicit host
+//! capability, never a window action, posts to the physical pointer.
+use super::super::{events, started};
+use super::{AXIsProcessTrusted, AXUIElementGetPid, Element, Result, application, check, denied};
+use crate::native::{cursor, mouse::Request, tree::Element as _};
+use objc2_app_kit::NSRunningApplication;
+use objc2_core_foundation::{CFRetained, CFType, CGPoint};
+use objc2_core_graphics::{
+    CGDisplayBounds, CGEvent as Event, CGEventField, CGEventFlags, CGEventSource,
+    CGEventSourceStateID, CGEventTapLocation, CGEventType as Kind, CGMainDisplayID, CGMouseButton,
+};
+use objc2_foundation::NSString;
+use roomkit_tools_core::ToolError;
+use serde_json::{Value, json};
+use std::{
+    hash::{BuildHasher, RandomState},
+    ptr::NonNull,
+    time::Duration,
+};
+use tokio_util::sync::CancellationToken;
+
+unsafe extern "C" {
+    fn AXUIElementCreateSystemWide() -> *mut CFType;
+    fn AXUIElementCopyElementAtPosition(
+        system: &CFType,
+        x: f32,
+        y: f32,
+        out: &mut *mut CFType,
+    ) -> i32;
+}
+
+fn changed() -> ToolError {
+    ToolError::UnsupportedResource(
+        "Mouse target unavailable or changed. Observe the screen again.".into(),
+    )
+}
+
+fn hit(point: CGPoint) -> Result<Element> {
+    let bounds = CGDisplayBounds(CGMainDisplayID());
+    if !(0.0..bounds.size.width).contains(&point.x) || !(0.0..bounds.size.height).contains(&point.y)
+    {
+        return Err(changed());
+    }
+    let mut raw = std::ptr::null_mut();
+    let mut pid = 0;
+    // SAFETY: Create and successful Copy transfer ownership. The returned
+    // AX element stays live through GetPid and is type checked by Element.
+    unsafe {
+        if !AXIsProcessTrusted() {
+            return Err(denied());
+        }
+        let system =
+            CFRetained::from_raw(NonNull::new(AXUIElementCreateSystemWide()).ok_or_else(changed)?);
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "AX accepts bounded desktop coordinates as floats"
+        )]
+        let result =
+            AXUIElementCopyElementAtPosition(&system, point.x as f32, point.y as f32, &mut raw);
+        if result != 0 {
+            return Err(changed());
+        }
+        let object = CFRetained::from_raw(NonNull::new(raw).ok_or_else(changed)?);
+        if AXUIElementGetPid(&object, &mut pid) != 0 || pid <= 0 {
+            return Err(changed());
+        }
+        Element::new(object, pid)
+    }
+}
+
+struct Target {
+    id: String,
+    application: String,
+}
+
+impl Target {
+    fn resolve(salt: &RandomState, point: CGPoint, item: &Element) -> Result<Self> {
+        let role = item.public_role()?.ok_or_else(|| {
+            ToolError::AccessRefused("Cannot point at a protected control.".into())
+        })?;
+        let pid = item.pid;
+        let process = NSRunningApplication::runningApplicationWithProcessIdentifier(pid)
+            .ok_or_else(changed)?;
+        let subrole = item.text("AXSubrole")?;
+        let title = item.text("AXTitle")?;
+        let name = if process
+            .bundleIdentifier()
+            .is_some_and(|b| b.to_string() == "com.apple.dock")
+        {
+            if subrole.as_deref() != Some("AXApplicationDockItem") {
+                return Err(changed());
+            }
+            title.clone()
+        } else {
+            process.localizedName().map(|n| n.to_string())
+        };
+        let application = name
+            .filter(|s| !s.is_empty() && s.len() <= 256)
+            .ok_or_else(changed)?;
+        let position = format!("{},{}", point.x, point.y);
+        let fingerprint = salt.hash_one((
+            &position,
+            CGMainDisplayID(),
+            pid,
+            started(pid).ok_or_else(changed)?,
+            role,
+            subrole,
+            title,
+            item.attribute("AXURL")?.as_deref(),
+            &*item.object,
+        ));
+        Ok(Self {
+            id: format!("{position},{fingerprint:016x}"),
+            application,
+        })
+    }
+
+    fn report(self) -> Value {
+        json!({"target_id":self.id, "application":self.application})
+    }
+}
+
+fn dock(salt: &RandomState, cancel: &CancellationToken) -> Result<Value> {
+    let processes = NSRunningApplication::runningApplicationsWithBundleIdentifier(
+        &NSString::from_str("com.apple.dock"),
+    );
+    if processes.count() != 1 {
+        return Err(changed());
+    }
+    let process = processes.objectAtIndex(0);
+    let path = process
+        .executableURL()
+        .and_then(|url| url.path())
+        .ok_or_else(changed)?;
+    if path.to_string() != "/System/Library/CoreServices/Dock.app/Contents/MacOS/Dock" {
+        return Err(changed());
+    }
+    let root = application(process.processIdentifier())?;
+    let mut entries = Vec::new();
+    for list in root.elements("AXChildren", 8)?.0 {
+        if list.text("AXRole")?.as_deref() != Some("AXList") {
+            continue;
+        }
+        let (items, more) = list.elements("AXChildren", crate::MAX_WINDOWS)?;
+        if more {
+            return Err(changed());
+        }
+        for item in items {
+            check(cancel)?;
+            let [x, y] = item.pair("AXPosition", 1)?.ok_or_else(changed)?;
+            let [width, height] = item.pair("AXSize", 2)?.ok_or_else(changed)?;
+            let p = CGPoint::new((x + width / 2.0).floor(), (y + height / 2.0).floor());
+            // Keep separators and non-app items in place. Never skip over a
+            // neighbour and silently choose the next available application.
+            let target = if item.text("AXSubrole")?.as_deref() == Some("AXApplicationDockItem")
+                && hit(p).is_ok_and(|found| found.object == item.object)
+            {
+                Target::resolve(salt, p, &item)?.report()
+            } else {
+                Value::Null
+            };
+            entries.push((p, target));
+        }
+        break;
+    }
+    if !entries.iter().any(|(_, item)| !item.is_null()) {
+        return Err(changed());
+    }
+    let first = entries.first().ok_or_else(changed)?.0;
+    let last = entries.last().ok_or_else(changed)?.0;
+    let horizontal = (first.x - last.x).abs() >= (first.y - last.y).abs();
+    let axis = |p: CGPoint| if horizontal { p.x } else { p.y };
+    entries.sort_by(|a, b| axis(a.0).total_cmp(&axis(b.0)));
+    let items: Vec<_> = entries.into_iter().map(|(_, item)| item).collect();
+    Ok(json!({"axis": if horizontal {"horizontal"} else {"vertical"}, "items":items}))
+}
+
+fn pointer() -> Result<CGPoint> {
+    Ok(Event::location(Some(
+        &*Event::new(None).ok_or_else(changed)?,
+    )))
+}
+
+fn ready(expected: CGPoint, cancel: &CancellationToken) -> Result<()> {
+    events::ready()?;
+    let at = pointer()?;
+    if (at.x - expected.x).hypot(at.y - expected.y) > 2.0
+        || [CGMouseButton::Right, CGMouseButton::Center]
+            .into_iter()
+            .any(|button| CGEventSource::button_state(CGEventSourceStateID::HIDSystemState, button))
+    {
+        return Err(ToolError::AccessRefused(
+            "Local input is active. Mouse gesture stopped.".into(),
+        ));
+    }
+    check(cancel)
+}
+
+fn mouse_event(kind: Kind, point: CGPoint) -> Result<CFRetained<Event>> {
+    let e = Event::new_mouse_event(None, kind, point, CGMouseButton::Left).ok_or_else(changed)?;
+    Event::set_flags(Some(&e), CGEventFlags::empty());
+    if kind != Kind::MouseMoved {
+        Event::set_integer_value_field(Some(&e), CGEventField::MouseEventClickState, 1);
+    }
+    Ok(e)
+}
+
+fn gesture(
+    salt: &RandomState,
+    queue: Option<&cursor::Queue>,
+    id: &str,
+    click: bool,
+    cancel: &CancellationToken,
+) -> Result<Value> {
+    let mut fields = id.split(',');
+    let mut coord = || {
+        fields
+            .next()
+            .and_then(|v| v.parse::<f64>().ok())
+            .ok_or_else(changed)
+    };
+    let end = CGPoint::new(coord()?, coord()?);
+    let verify = || {
+        if Target::resolve(salt, end, &hit(end)?)?.id != id {
+            return Err(changed());
+        }
+        Ok(())
+    };
+    verify()?;
+    let emit = |p: CGPoint, phase: &str| {
+        if let Some(q) = queue {
+            cursor::push(
+                q,
+                json!({"window":0,"frame":[0,0,0,0],"action":"mouse","phase":phase,"point":[p.x,p.y]}),
+            );
+        }
+    };
+    let start = pointer()?;
+    let mut last = start;
+    for step in 1..=32 {
+        let t = f64::from(step) / 32.0;
+        let u = t * t * (3.0 - 2.0 * t);
+        let p = CGPoint::new(
+            start.x + (end.x - start.x) * u,
+            start.y + (end.y - start.y) * u,
+        );
+        let event = mouse_event(Kind::MouseMoved, p)?;
+        ready(last, cancel)?;
+        Event::post(CGEventTapLocation::HIDEventTap, Some(&event));
+        emit(p, "move");
+        last = p;
+        std::thread::sleep(Duration::from_millis(16));
+    }
+    std::thread::sleep(Duration::from_millis(140));
+    verify()?;
+    ready(end, cancel)?;
+    if click {
+        // Allocate both first and never suspend or check cancellation between them.
+        let up = mouse_event(Kind::LeftMouseUp, end)?;
+        let down = mouse_event(Kind::LeftMouseDown, end)?;
+        ready(end, cancel)?;
+        Event::post(CGEventTapLocation::HIDEventTap, Some(&down));
+        Event::post(CGEventTapLocation::HIDEventTap, Some(&up));
+        emit(end, "click");
+    }
+    Ok(json!({"sent":if click {"mouse_click"} else {"mouse_move"},"verified":false}))
+}
+
+pub(in crate::native) fn dispatch_mouse(
+    salt: &RandomState,
+    queue: Option<&cursor::Queue>,
+    request: Request,
+    cancel: &CancellationToken,
+) -> Result<Value> {
+    objc2::rc::autoreleasepool(|_| match request {
+        Request::Dock => dock(salt, cancel),
+        Request::Pixel([x, y, width, height]) => {
+            if x >= width || y >= height {
+                return Err(ToolError::InvalidInput(
+                    "Pixel outside the screen image.".into(),
+                ));
+            }
+            let size = CGDisplayBounds(CGMainDisplayID()).size;
+            let scale = |v: u32, pixels: u32, extent: f64| {
+                ((f64::from(v) + 0.5) * extent / f64::from(pixels)).floor()
+            };
+            let p = CGPoint::new(scale(x, width, size.width), scale(y, height, size.height));
+            Ok(Target::resolve(salt, p, &hit(p)?)?.report())
+        }
+        Request::Perform(id, click) => gesture(salt, queue, &id, click, cancel),
+    })
+}

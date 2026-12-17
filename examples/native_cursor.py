@@ -42,6 +42,8 @@ class NativeCursor:
                 str(Path(__file__).with_suffix(".swift")),
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
+                # The parent owns Ctrl+C and closes the panel via EOF after teardown.
+                start_new_session=True,
             )
             try:
                 async with asyncio.timeout(15):
@@ -62,13 +64,17 @@ class NativeCursor:
                 self._process.kill()
                 await self._process.wait()
 
-    async def __aexit__(self, *exc):
+    async def __aexit__(self, exc_type, exc, traceback):
         try:
             if self._task:
                 self._task.cancel()
                 await asyncio.gather(self._task, return_exceptions=True)
                 if not self._task.cancelled():
-                    self._task.result()
+                    try:
+                        self._task.result()
+                    except (BrokenPipeError, ConnectionResetError):
+                        if exc is None and self.state != "stopped":
+                            raise
         finally:
             await self._close()
 

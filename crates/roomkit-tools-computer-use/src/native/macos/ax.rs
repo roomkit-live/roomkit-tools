@@ -1,5 +1,6 @@
 //! Accessibility observations and input of the unique matching window of one process.
 mod input;
+pub(super) mod mouse;
 use super::super::{Result, Window, check, stale, tree};
 pub(super) use input::perform;
 use objc2_core_foundation::{
@@ -268,17 +269,20 @@ fn title_matches(window: &Window, title: &str) -> bool {
     })
 }
 
-fn locate(window: &Window, cancel: &CancellationToken) -> Result<(Element, Element)> {
+fn application(pid: i32) -> Result<Element> {
     // SAFETY: a non-prompting, argument-free trust check.
     if !unsafe { AXIsProcessTrusted() } {
         return Err(denied());
     }
-    let pid = window.target.pid;
-    // SAFETY: process came from the live CG window. Create returns ownership.
+    // SAFETY: process came from macOS. Create returns ownership.
     let app = unsafe {
         CFRetained::from_raw(NonNull::new(AXUIElementCreateApplication(pid)).ok_or_else(stale)?)
     };
-    let app = Element::new(app, pid)?;
+    Element::new(app, pid)
+}
+
+fn locate(window: &Window, cancel: &CancellationToken) -> Result<(Element, Element)> {
+    let app = application(window.target.pid)?;
     let (windows, more) = app.elements("AXWindows", crate::MAX_WINDOWS)?;
     if more {
         return Err(stale());

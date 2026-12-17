@@ -8,6 +8,7 @@ import inspect
 import json
 import os
 import re
+import signal
 import sys
 import time
 
@@ -220,7 +221,14 @@ class Conversation:
         if self.hearing:
             return "hearing"
         if self.tool:
-            if self.tool in {"browser_follow", "computer_click", "computer_click_element"}:
+            if self.tool == "computer_move_mouse":
+                return "moving"
+            if self.tool in {
+                "browser_follow",
+                "computer_click",
+                "computer_click_element",
+                "computer_click_mouse",
+            }:
                 return "clicking"
             if self.tool.endswith("scroll"):
                 return "scrolling"
@@ -273,6 +281,8 @@ class Conversation:
         self.thinking = False
         self.blocked_until = 0
         self.pending.clear()
+        if self.full_screen:
+            self.desktop.interrupt_mouse()
         self.browser.turn += 1
         self.final.clear()
         self.transcript = ""
@@ -346,7 +356,7 @@ class Conversation:
             {
                 "user": self.transcript,
                 "tool": name,
-                "target": proposal,
+                "target": {k: v for k, v in proposal.items() if k != "target_id"},
                 "user_confirmed_target": target is not None and self.confirmed == target,
             },
             QUESTIONS,
@@ -414,6 +424,18 @@ class Conversation:
                 raise Refused("Ask the user before taking any more steps.")
             if self.confirmation:
                 raise Refused("Wait for the user's answer before another action.")
+            if (
+                self.full_screen
+                and re.search(r"\b(?:cliqu\w*|clic|souris)\b", self.transcript, re.I)
+                and (
+                    name in {"computer_click", "computer_click_element"}
+                    or (
+                        name in {"app_open", "computer_focus_window", "browser_existing"}
+                        and not re.search(r"\b(?:ouvr\w*|lanc\w*)\b", self.transcript, re.I)
+                    )
+                )
+            ):
+                raise Refused("Use computer_click_mouse or computer_move_mouse for the gesture.")
             self.remaining -= 1
             if name == "browser_existing":
                 proposal = await self.desktop.find_browser(turn, args.get("browser", ""))
@@ -436,15 +458,31 @@ class Conversation:
                 self.transcript
             )
             if desktop_write and (unnamed or needs_confirmation(proposal)):
-                fingerprint = hashlib.sha256(json.dumps(args, sort_keys=True).encode()).hexdigest()
+                # Bind the spoken yes to the native hit, including a Dock neighbour.
+                identity = [args, proposal.get("target_id")]
+                fingerprint = hashlib.sha256(
+                    json.dumps(identity, sort_keys=True).encode()
+                ).hexdigest()
                 target = (name, fingerprint, proposal["application"])
             if self.confirmed and self.confirmed != target:
                 raise Refused("The user confirmed a different action. No input sent.")
             if desktop_write and target and self.confirmed != target:
                 self.confirmation = (target, self.browser.turn + 1, time.monotonic() + 30)
+                question = None
+                if unnamed:
+                    question = f"Veux-tu ouvrir {args['application']} ?"
+                elif name == "computer_click_mouse" and "dock_app" in args:
+                    position = {
+                        "right": "à droite de",
+                        "left": "à gauche de",
+                        "above": "au-dessus de",
+                        "below": "en dessous de",
+                    }.get(args.get("side"), "")
+                    icon = f"{position} {args['dock_app']}".strip()
+                    question = f"Je clique sur l’icône {icon} ?"
                 return {
                     "confirmation_required": True,
-                    **({"question": f"Veux-tu ouvrir {args['application']} ?"} if unnamed else {}),
+                    **({"question": question} if question else {}),
                     "next": "Describe this exact action and its consequences in French, ask "
                     "for confirmation and wait. On yes repeat the same tool and arguments.",
                 }
@@ -583,6 +621,8 @@ class Conversation:
             signals.append("tree changed" if result["tree_changed"] else "tree unchanged")
         if "sent" in result and not result.get("verified"):
             status = "sent"
+            if name in {"computer_click_mouse", "computer_move_mouse"}:
+                signals.append(result["sent"])
         if signals:
             detail = " · ".join(filter(None, [detail, *signals]))
         elapsed = (time.monotonic() - started) * 1000
@@ -622,6 +662,8 @@ def attach(kit, provider, transport, conversation, voice):
     instructions += "\n" + PROMPT
     if not conversation.desktop:
         instructions += "\nLimite-toi aux pages publiques et aux navigateurs."
+    elif conversation.full_screen:
+        instructions += "\n" + SCREEN_PROMPT
     elif conversation.desktop.vision:
         instructions += """
 Tu reçois aussi une image de la fenêtre inspectée si la capture réussit. Pour un lien ordinaire,
@@ -633,8 +675,8 @@ Relis la page pour vérifier le résultat. Ne répète jamais une action à effe
         instructions += """
 Tu peux lire le texte et les contrôles des fenêtres. Décris ce que tu lis. Les images de la
 fenêtre sont disponibles en relançant la démo avec --vision."""
-    if conversation.desktop:
-        instructions += "\n" + (SCREEN_PROMPT if conversation.full_screen else WINDOW_PROMPT)
+    if conversation.desktop and not conversation.full_screen:
+        instructions += "\n" + WINDOW_PROMPT
     instructions += "\nSites préautorisés pour une nouvelle navigation : " + ", ".join(
         sorted(browser.allowed)
     )
@@ -714,6 +756,8 @@ async def run(args, browser):
         desktop=desktop,
     )
     voice = args.voice or ("alloy" if args.provider == "openai" else "Aoede")
+    loop = asyncio.get_running_loop()
+    handling_interrupt = False
     metadata = {"provider_config": {"language": "fr"}} if args.provider == "openai" else {}
     try:
         visible = sys.platform == "darwin" and not args.no_cursor
@@ -727,6 +771,10 @@ async def run(args, browser):
             )
             frames = None
             try:
+                # Repeated interrupts during websocket shutdown must not cancel cleanup.
+                if sys.platform == "darwin":
+                    loop.add_signal_handler(signal.SIGINT, conversation.stop)
+                    handling_interrupt = True
                 if desktop and args.vision:
 
                     async def send_image(jpeg, prompt):
@@ -756,7 +804,7 @@ async def run(args, browser):
                     )
                 elif args.full_screen:
                     print(
-                        "Sharing the main display on speech and actions, including notifications.",
+                        "Sharing the main display and notifications. Real mouse enabled.",
                         flush=True,
                     )
                 else:
@@ -786,9 +834,13 @@ async def run(args, browser):
                     await asyncio.gather(frames, return_exceptions=True)
                 await channel.end_session(session)
     finally:
-        await browser.close()
-        if classifier:
-            await classifier.close()
+        try:
+            await browser.close()
+            if classifier:
+                await classifier.close()
+        finally:
+            if handling_interrupt:
+                loop.remove_signal_handler(signal.SIGINT)
 
 
 def main():
@@ -842,7 +894,7 @@ def main():
         "--full-screen",
         action="store_true",
         help="With --desktop, share the entire main display at speech start and after actions. "
-        "Includes other windows and notifications. Enables --vision.",
+        "Includes notifications. Enables --vision and real mouse control.",
     )
     parser.add_argument("--jev", action="store_true", help="Check actions with TypeSafe Jev.")
     args = parser.parse_args()

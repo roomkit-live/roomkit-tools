@@ -47,11 +47,15 @@ impl Snapshot {
             "phase":phase, "action":action, "point":point,
             "frame":self.window.frame,"window":self.window.target.number,
         });
-        if let Ok(mut queue) = queue.lock() {
-            if queue.len() >= CAPACITY {
-                queue.pop_front();
-            }
-            queue.push_back(event);
+        push(queue, event);
+    }
+}
+
+pub(super) fn push(queue: &Queue, event: Value) {
+    if let Ok(mut queue) = queue.lock() {
+        if queue.len() >= CAPACITY {
+            queue.pop_front();
         }
+        queue.push_back(event);
     }
 }
