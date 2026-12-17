@@ -39,6 +39,39 @@ class Provider(MockRealtimeProvider):
         self.results.put_nowait((call_id, result))
 
 
+class AudioTests(unittest.TestCase):
+    def test_transport_cancels_echo_even_with_the_mic_open(self):
+        with (
+            patch("roomkit.voice.pipeline.aec.WebRTCAECProvider") as aec,
+            patch("roomkit.voice.backends.LocalAudioBackend") as backend,
+        ):
+            demo.make_transport(full_duplex=True)
+            aec.assert_called_once_with(sample_rate=24000, stream_delay_ms=0)
+            backend.assert_called_once_with(
+                input_sample_rate=24000,
+                output_sample_rate=24000,
+                block_duration_ms=20,
+                aec=aec.return_value,
+                mute_mic_during_playback=False,
+            )
+            demo.make_transport(full_duplex=False, aec_delay_ms=42)
+            aec.assert_called_with(sample_rate=24000, stream_delay_ms=42)
+            self.assertTrue(backend.call_args.kwargs["mute_mic_during_playback"])
+
+    def test_missing_webrtc_requires_explicit_opt_out(self):
+        with (
+            patch("roomkit.voice.pipeline.aec.WebRTCAECProvider", side_effect=ImportError) as aec,
+            patch("roomkit.voice.backends.LocalAudioBackend") as backend,
+        ):
+            with self.assertRaisesRegex(demo.Refused, "webrtc-aec"):
+                demo.make_transport(full_duplex=True)
+            backend.assert_not_called()
+            demo.make_transport(full_duplex=True, aec_delay_ms=None)
+            aec.assert_called_once()
+            self.assertIsNone(backend.call_args.kwargs["aec"])
+            self.assertFalse(backend.call_args.kwargs["mute_mic_during_playback"])
+
+
 class RealtimeTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.browser = demo.Browser(cursor=False)

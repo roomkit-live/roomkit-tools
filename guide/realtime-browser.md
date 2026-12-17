@@ -11,13 +11,13 @@ which steps can reach the [native driver](../crates/roomkit-tools-computer-use/R
 Use Python 3.12 or later, uv, the Rust toolchain, Xcode command line tools
 and Google Chrome in `/Applications`. Allow microphone access. For live
 navigation the terminal also needs Accessibility and Screen Recording
-access for Chrome window titles and captures. Use headphones for interruptions.
+access for Chrome window titles and captures.
 
 Set `OPENAI_API_KEY` in the environment. From the repository root, run
 
 ```sh
 uv run --no-project --isolated --with '.[roomkit]' \
-  --with 'roomkit[local-audio,realtime-openai,typesafe]>=0.124' \
+  --with 'roomkit[local-audio,webrtc-aec,realtime-openai,typesafe]>=0.124' \
   python examples/roomkit_realtime_browser.py --provider openai --live --full-duplex
 ```
 
@@ -40,8 +40,8 @@ Omit `--vision` and `--with pillow` for text observations only.
 
 ```sh
 uv run --no-project --isolated --with '.[roomkit]' \
-  --with 'roomkit[local-audio,realtime-gemini,typesafe]>=0.124' --with pillow \
-  python examples/roomkit_realtime_browser.py --provider gemini --live --vision
+  --with 'roomkit[local-audio,webrtc-aec,realtime-gemini,typesafe]>=0.124' --with pillow \
+  python examples/roomkit_realtime_browser.py --provider gemini --live --vision --full-duplex
 ```
 
 - Omit `--live` and `--vision` to preview proposed actions. Preview still
@@ -49,8 +49,7 @@ uv run --no-project --isolated --with '.[roomkit]' \
 - Set `TYPESAFE_API_KEY` and add `--jev` to either command for extra checks.
   The `typesafe` dependency alone leaves Jev off.
 - Use `--model` and `--voice` to override RoomKit's provider defaults and the
-  example's voices (`alloy` and `Aoede`). By default the mic is muted during
-  playback. Use `--full-duplex` with headphones to interrupt by voice.
+  example's voices (`alloy` and `Aoede`).
 - `--no-cursor` hides the native target overlay. A cursor mark indicates
   where the input went. Only a later observation can show what changed.
 - Use `--allow-host docs.example.org` for each additional trusted hostname.
@@ -59,6 +58,26 @@ uv run --no-project --isolated --with '.[roomkit]' \
 
 For the single-request demo with local Apple speech recognition and no
 model key, see [Ask for RoomKit Live in French](../crates/roomkit-tools-computer-use/README.md#ask-for-roomkit-live-in-french).
+
+## Echo cancellation and interruptions
+
+Both providers use local WebRTC AEC3 by default. RoomKit's `LocalAudioBackend`
+feeds the audio played by the speakers to the canceller as a reference.
+It processes microphone audio at the same 24 kHz rate before sending it to
+the voice provider. One canceller stays active across turns. The startup
+line shows the echo and duplex settings.
+
+- With `--full-duplex`, try asking for a long description and interrupting
+  with “Résume en une phrase”. The mic stays open while the assistant speaks.
+  If the first words of an interruption get lost, lower the speaker volume
+  or use headphones. Omit this flag to mute the mic during playback if the
+  assistant hears itself.
+- RoomKit handles timing automatically by default. If you have measured the
+  speaker-to-mic delay, use `--aec-delay-ms` with that value in milliseconds
+  (1–500). Zero restores automatic timing.
+- With headphones, `--no-aec` lets you run without the `webrtc-aec` extra.
+  Otherwise a missing WebRTC dependency stops startup before the mic opens.
+  Echo cancellation runs locally. The voice provider still receives mic audio.
 
 ## Trace a request
 

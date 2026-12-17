@@ -5,8 +5,8 @@ User-visible changes by release.
 ## Unreleased
 
 - Add a [realtime voice browser example](guide/realtime-browser.md) for macOS
-  with OpenAI Realtime or Gemini Live, optional Jev checks and opt-in
-  observations of a temporary Chrome window.
+  with OpenAI Realtime or Gemini Live, local WebRTC echo cancellation,
+  optional Jev checks and opt-in observations of a temporary Chrome window.
 - Add [`NativeDriver`](crates/roomkit-tools-computer-use/README.md)
   in Rust and Python for macOS window discovery, accessibility text and
   optional single-window screenshots. Input defaults to off. Hosts can bind
