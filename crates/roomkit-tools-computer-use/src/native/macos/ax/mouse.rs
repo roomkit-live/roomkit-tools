@@ -214,6 +214,47 @@ fn contains_hit(control: &Element, hit: &Element) -> Result<bool> {
     Ok(false)
 }
 
+// The printed symbol and the spoken name can differ (e.g. "+" and
+// "Ajouter"). Only use the system Calculator's stable button identifiers
+// in that app. Other applications keep exact visible-label matching.
+fn calculator_key(label: &str) -> Option<&'static str> {
+    Some(match label {
+        "+" => "Add",
+        "-" | "−" => "Subtract",
+        "×" | "*" => "Multiply",
+        "÷" | "/" => "Divide",
+        "=" => "Equals",
+        "%" => "Percent",
+        "ac" => "AllClear",
+        _ => return None,
+    })
+}
+
+fn matches_control(node: &Element, finder: bool, exact: bool, key: Option<&str>) -> Result<bool> {
+    let role = node.public_role()?;
+    if !exact {
+        return Ok(role.as_deref() == Some("AXButton")
+            && key.is_some()
+            && node.text("AXIdentifier")?.as_deref() == key);
+    }
+    // Finder sidebar items are static text inside a row.
+    Ok((finder && role.as_deref() == Some("AXStaticText"))
+        || matches!(
+            role.as_deref(),
+            Some(
+                "AXLink"
+                    | "AXButton"
+                    | "AXPopUpButton"
+                    | "AXMenuButton"
+                    | "AXCheckBox"
+                    | "AXRadioButton"
+                    | "AXTextField"
+                    | "AXComboBox"
+                    | "AXTab"
+            )
+        ))
+}
+
 fn labeled(salt: &RandomState, label: &str, cancel: &CancellationToken) -> Result<Value> {
     let windows = visible(None, cancel)?;
     let front = windows.first().ok_or_else(changed)?;
@@ -223,6 +264,11 @@ fn labeled(salt: &RandomState, label: &str, cancel: &CancellationToken) -> Resul
     }
     let window = app.child("AXFocusedWindow")?;
     let name = normalized(label);
+    let key = calculator_key(&name).filter(|_| {
+        NSRunningApplication::runningApplicationWithProcessIdentifier(app.pid)
+            .and_then(|p| p.bundleIdentifier())
+            .is_some_and(|id| id.to_string() == "com.apple.calculator")
+    });
     let mut matches = Vec::new();
     let chromium = super::request_page(&app, front);
     for attempt in 0..=1 {
@@ -237,8 +283,9 @@ fn labeled(salt: &RandomState, label: &str, cancel: &CancellationToken) -> Resul
             }
         }
         let (_, truncated) = tree::visit(window.clone(), cancel, |_, node, first| {
-            if first.is_some_and(|v| normalized(v) == name) {
-                matches.push(node.clone());
+            let exact = first.is_some_and(|v| normalized(v) == name);
+            if exact || key.is_some() {
+                matches.push((node.clone(), exact));
             }
         })?;
         if truncated {
@@ -252,27 +299,9 @@ fn labeled(salt: &RandomState, label: &str, cancel: &CancellationToken) -> Resul
     }
     let finder = super::is_finder(app.pid);
     let mut found = None;
-    for node in matches {
+    for (node, exact) in matches {
         check(cancel)?;
-        let role = node.public_role()?;
-        // Finder sidebar items are static text inside a row.
-        let sidebar = finder && role.as_deref() == Some("AXStaticText");
-        if !sidebar
-            && !matches!(
-                role.as_deref(),
-                Some(
-                    "AXLink"
-                        | "AXButton"
-                        | "AXPopUpButton"
-                        | "AXMenuButton"
-                        | "AXCheckBox"
-                        | "AXRadioButton"
-                        | "AXTextField"
-                        | "AXComboBox"
-                        | "AXTab"
-                )
-            )
-        {
+        if !matches_control(&node, finder, exact, key)? {
             continue;
         }
         let (Some([x, y]), Some([w, h])) = (node.pair("AXPosition", 1)?, node.pair("AXSize", 2)?)
@@ -517,4 +546,27 @@ pub(in crate::native) fn dispatch_mouse(
         Request::DoubleClick(id) => gesture(salt, queue, &id, 2, None, cancel),
         Request::Scroll(id, dx, dy) => gesture(salt, queue, &id, 0, Some((dx, dy)), cancel),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{calculator_key, normalized};
+
+    #[test]
+    fn calculator_symbols_match_only_whole_key_labels() {
+        for (label, id) in [
+            (" + ", "Add"),
+            ("−", "Subtract"),
+            ("×", "Multiply"),
+            ("÷", "Divide"),
+            ("=", "Equals"),
+            ("AC", "AllClear"),
+            ("%", "Percent"),
+        ] {
+            assert_eq!(calculator_key(&normalized(label)), Some(id));
+        }
+        for label in ["", "4", "42 + 42", "++", "a c", "C", "Add", "Tout effacer"] {
+            assert_eq!(calculator_key(&normalized(label)), None);
+        }
+    }
 }

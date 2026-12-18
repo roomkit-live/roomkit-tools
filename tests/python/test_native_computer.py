@@ -55,6 +55,30 @@ class NativeObservation(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(asyncio.CancelledError):
             await mouse.dock_items()
 
+    @unittest.skipUnless(
+        sys.platform == "darwin" and os.getenv("ROOMKIT_TEST_CALCULATOR"),
+        "requires Apple's Calculator in front in basic mode on the main display",
+    )
+    async def test_resolve_calculator_keypad_without_moving_the_pointer(self):
+        driver = NativeDriver()
+        windows = (await driver.list_windows({}))["data"]["windows"]
+        app = os.environ["ROOMKIT_TEST_CALCULATOR"]
+        if not windows or windows[0]["application"] != app:
+            self.fail("Bring Calculator to the front and set its localized name.")
+        await driver.inspect_window({"window_id": windows[0]["window_id"]})
+        mouse = NativeMouse()
+        self.addCleanup(mouse.stop)
+        points = {}
+        for key in ("4", "2", "+", "=", "−", "×", "÷", "%"):
+            hit = await mouse.label_target(key)
+            self.assertEqual(hit["application"], app)
+            points[key] = hit["point"]
+        self.assertEqual(len({tuple(p) for p in points.values()}), len(points))
+        for key in ("4", "2", "+", "="):
+            self.assertEqual((await mouse.label_target(key))["point"], points[key])
+        with self.assertRaises(UnsupportedResourceError):
+            await mouse.label_target("42+42=")
+
     async def test_read_only_and_no_implicit_discovery(self):
         driver = NativeDriver()
         self.assertEqual(driver.is_available(), sys.platform == "darwin")

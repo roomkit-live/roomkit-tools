@@ -101,6 +101,17 @@ impl Element {
         {
             return Ok(None);
         }
+        // SwiftUI toolbar buttons (e.g. Calculator's sidebar and mode)
+        // can return kAXErrorFailure for a missing subrole. Otherwise
+        // even a lookup elsewhere in the window aborts. public_role
+        // still checks AXProtectedContent on the button.
+        if status == -25200
+            && key == "AXSubrole"
+            && self.text("AXRole")?.as_deref() == Some("AXButton")
+            && self.child("AXParent")?.text("AXRole")?.as_deref() == Some("AXToolbar")
+        {
+            return Ok(None);
+        }
         if !present(status)? {
             return Ok(None);
         }

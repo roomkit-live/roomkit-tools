@@ -120,11 +120,34 @@ each click. Intermediate frames stay
 on the Mac. The next model request carries the gesture receipts and the
 latest available observation.
 
+For example, with Apple Calculator visible and ready for a new calculation,
+Astra can enter “42 plus 42” with one tool call.
+
+```python
+computer_click_mouse(
+    label="4",
+    then=[{"label": key, "clicks": 1} for key in ["2", "+", "4", "2", "="]],
+)
+```
+
+Each repeated digit gets a fresh hit test. On a French Mac the native
+driver can identify the `+` and `=` buttons even though Accessibility
+calls them “Ajouter” and “Égale”. Check the displayed result after the
+sequence. To test button resolution without moving the pointer, put
+Calculator in front in basic mode and run the following in the Python
+test environment. Set the variable to the app's localized name.
+
+```sh
+ROOMKIT_TEST_CALCULATOR=Calculatrice python -m pytest -q tests/python/test_native_computer.py -k calculator
+```
+
 A missing or ambiguous label, changed target, different application or new
 speech stops the sequence. If you say “ouvre le PDF de 2025” without an
 exact filename, Astra can inspect the folder before choosing the file.
 Look for `Local ·` as gestures happen and `Local sequence` for the total.
-An incomplete sequence returns the remaining steps. If the model stops
+An incomplete sequence returns the remaining steps. If a label lookup
+times out, the trace gives the step number and last lookup issue without
+printing the requested label. If the model stops
 without recovering, the bubble and room history report an interruption.
 A sent gesture still needs a visual check of its effect.
 

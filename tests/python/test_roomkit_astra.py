@@ -348,6 +348,7 @@ class AstraTests(unittest.IsolatedAsyncioTestCase):
         final = json.dumps(self.requests[-1][1]["input"])
         self.assertIn("sequence_stopped", final)
         self.assertIn("Images", final)
+        self.assertIn("Accessibility target unavailable", final)
 
     async def test_partial_double_click_stops_before_next_visible_label(self):
         self.finder_frames([[], ["RBC"], ["2025.pdf"]])
@@ -420,6 +421,28 @@ class AstraTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.mouse.perform.await_count, 6)
         self.assertEqual(len(self.requests), 2)
         self.assertIn("109", json.dumps(self.requests[-1][1]["input"]))
+
+    async def test_keypad_rechecks_every_key_when_ocr_cannot_read_buttons(self):
+        keys = ["AC", "4", "2", "+", "4", "2", "="]
+        screen = self.finder_frames([[] for _ in keys] + [["84"]])
+        self.mouse.label_target.side_effect = [
+            {"application": "Calculatrice", "target_id": f"key-{i}"} for i in range(len(keys))
+        ]
+        self.answers = [
+            {"label": keys[0], "then": [{"label": key, "clicks": 1} for key in keys[1:]]},
+            "84",
+        ]
+        await self.command("Fais 42 plus 42 dans Calculatrice.")
+        self.assertEqual(self.mouse.label_target.await_args_list, [call(key) for key in keys])
+        self.assertEqual(
+            self.mouse.perform.await_args_list, [call(f"key-{i}", True) for i in range(len(keys))]
+        )
+        self.assertEqual(screen.fresh_frame.await_count, len(keys))
+        self.assertEqual(len(self.requests), 2)
+        final = json.dumps(self.requests[-1][1]["input"])
+        self.assertIn("84", final)
+        self.assertNotIn("sequence_stopped", final)
+        self.assertNotIn("key-0", final)
 
     async def test_named_click_stops_at_wrong_application(self):
         self.finder_frames([[], ["Documents"]])

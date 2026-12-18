@@ -310,6 +310,10 @@ still redirect a click.
   `target_id`. Other slots are null. Keep the handles private to the host.
 - `label_target(label)` looks for one visible control in the front window
   by its primary accessibility label. It ignores case and repeated whitespace.
+  In Apple Calculator, the driver also matches the printed keys `+`, `−`,
+  `×`, `÷`, `%`, `=` and `AC` against the corresponding button identifiers,
+  so the caller doesn't need the localized spoken names. The keyboard
+  equivalents `-`, `*` and `/` work as labels too.
   It returns the application, a target handle and the control center in global
   desktop points. The center must hit the control or a child of it on the
   main display. Missing, duplicate or obscured matches and incomplete

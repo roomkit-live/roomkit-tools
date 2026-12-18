@@ -609,6 +609,7 @@ class Conversation:
         receipt = result
         steps = result["follow_ups"] = []
         completed = 0
+        lookup_issue = None
         try:
             while plan.remaining():
                 self.browser.check_turn(turn)
@@ -619,6 +620,7 @@ class Conversation:
                 deadline = loop.time() + 0.85
                 label = requested[completed]["label"]
                 while True:
+                    lookup_issue = None
                     key = plan.candidate(index, receipt)
                     if key is not None:
                         target = await desktop.views.resolve(key, desktop.screen, desktop.mouse)
@@ -629,8 +631,16 @@ class Conversation:
                     try:
                         target = await desktop.mouse.label_target(label)
                     except UnsupportedResourceError as exc:
+                        # Keep a diagnostic across the frame wait without logging
+                        # private labels, window titles or the raw driver exception.
                         if "Multiple visible controls" in str(exc):
+                            lookup_issue = "Ambiguous Accessibility label."
                             raise
+                        lookup_issue = (
+                            "No matching label in OCR or Accessibility."
+                            if "No visible control matches" in str(exc)
+                            else "No OCR match. Accessibility target unavailable."
+                        )
                     else:
                         count = plan.accept_accessible(index, label, target["application"])
                         key = "accessibility"
@@ -672,9 +682,11 @@ class Conversation:
                 next="Inspect the latest screen. Resume from the first missing step. "
                 "Do not repeat delivered gestures or assume a partial double-click succeeded.",
             )
+            if lookup_issue:
+                result["lookup_issue"] = lookup_issue
             print(
-                f"Local · sequence stopped · {type(exc).__name__} · "
-                f"{len(requested) - completed} remaining",
+                f"Local · sequence stopped · step {completed + 2}/{len(requested) + 1} · "
+                f"{lookup_issue or type(exc).__name__} · {len(requested) - completed} remaining",
                 flush=True,
             )
 
