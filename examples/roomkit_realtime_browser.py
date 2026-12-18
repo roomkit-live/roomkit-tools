@@ -1051,7 +1051,14 @@ async def run(args, browser):
 
                 loop.add_signal_handler(signal.SIGINT, conversation.stop)
                 handling_interrupt = True
-                await listen(kit, conversation, transport, args.model or ASTRA_MODEL, args.effort)
+                await listen(
+                    kit,
+                    conversation,
+                    transport,
+                    args.model or ASTRA_MODEL,
+                    args.effort,
+                    anticipate=not args.final_only,
+                )
                 return
             channel = attach(kit, provider, transport, conversation, voice)
             session = await start_voice(kit, channel, metadata, speak=args.speak)
@@ -1204,6 +1211,11 @@ def main():
         help="With --desktop, capture locally and share the main display (including "
         "notifications) on speech and actions. Enables direct input without confirmation.",
     )
+    parser.add_argument(
+        "--final-only",
+        action="store_true",
+        help="Astra only. Send only final transcripts and skip speculative planning.",
+    )
     parser.add_argument("--jev", action="store_true", help="Check actions with TypeSafe Jev.")
     args = parser.parse_args()
     if args.full_screen and not args.desktop:
@@ -1215,8 +1227,8 @@ def main():
         if args.speak or args.voice or args.jev:
             parser.error("Astra uses local STT and captions. Omit --speak, --voice and --jev.")
         args.effort = args.effort or "low"
-    elif args.effort:
-        parser.error("--effort only applies to Astra.")
+    elif args.effort or args.final_only:
+        parser.error("--effort and --final-only only apply to Astra.")
     args.vision = args.vision or args.full_screen
     args.live = args.live or args.desktop
     if args.aec_delay_ms is not None and not 0 <= args.aec_delay_ms <= 500:

@@ -25,10 +25,11 @@ content first. For browser-only control, use [`--live`](realtime-browser.md).
 The full-screen demo defaults to
 [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra)
 and [Cohere Transcribe 2.0 2B](https://huggingface.co/mlx-community/cohere-transcribe-2.0-6bit)
-in French. **The microphone stays on the Mac.** OpenAI receives the transcript,
-conversation context, tool results and unredacted images of your main display.
-These can include notifications and private messages. The agent moves and clicks
-the real mouse without asking for confirmation.
+in French. **The microphone stays on the Mac.** OpenAI receives provisional and final
+transcripts, conversation context, tool results and unredacted images of your
+main display, including notifications and private messages. Use `--final-only`
+to send speech text only after the full local transcription. The agent moves
+and clicks the real mouse without asking for confirmation.
 
 Use macOS 26 or later on Apple silicon. Set `OPENAI_API_KEY` in the terminal.
 The [launcher](../examples/roomkit_astra.sh) uses Python 3.12, the local
@@ -61,7 +62,10 @@ Try “Ouvre Chrome, va sur roomkit.live et clique sur Build Your First Agent.�
 The launcher uses `--desktop --full-screen --full-duplex --provider astra`.
 The default reasoning effort is `low` for quick interaction. Try
 `./examples/roomkit_astra.sh --effort medium` to compare. The `Cohere · local` line measures transcription after speech detection.
-The `Astra` line measures each model response, excluding gesture time.
+The `Astra` response line measures the remaining wait after RoomKit starts its
+turn, excluding gesture time. When a preview is reused, `head start` measures
+how early that request started. The two lines refer to the same request
+number. Discarded requests can still be billed, even if no usage arrives.
 
 The launcher prefers adjacent `roomkit` and `roomkit-providers` checkouts
 with the observation and OCR APIs. Otherwise it installs the pinned source
@@ -133,10 +137,25 @@ Vision and AppKit via the Xcode command line tools. See the
 ### Speech and steering
 
 RoomKit's local audio backend feeds TEN-VAD and the offline MLX recognizer.
-Each `TEN-VAD · speech start` triggers a screen capture. The silence
-threshold is 420 ms. At `TEN-VAD · speech end`,
-Cohere starts transcribing the audio locally.
-After transcription, a RoomKit `Agent` uses OpenAI Responses with one tool
+Each `TEN-VAD · speech start` triggers a screen capture. During a new command
+a second TEN-VAD detector listens for a short pause (80 ms). Cohere decodes
+that first phrase locally while the main detector keeps listening. If a
+screen is ready, the demo can start **one provisional Astra request** with
+the text and the screen. The preview stays outside the room. It cannot
+trigger a tool or display a reply. A spoken correction during an active
+agent turn uses the normal steering path.
+
+After 420 ms of silence, Cohere transcribes the whole utterance. RoomKit
+builds the authoritative request. The demo reuses the pending stream only
+if the full requests match, including instructions, conversation, transcript,
+tools and screen. A correction like “Documents… non, plutôt Images” discards
+the first plan. Only the final request can move the pointer. Empty speech
+and stop commands discard any pending preview.
+
+Compare the same command with `./examples/roomkit_astra.sh --final-only`
+to skip the early decode and request. This also keeps provisional text local.
+
+The RoomKit `Agent` uses OpenAI Responses with one tool
 call at a time. One call can include a sequence of clicks. Only the newest
 observation accompanies the next request.
 The conversation keeps text and tool results. Screenshots stay out of its
@@ -163,7 +182,8 @@ displays and covered windows are outside this view.
 terminal reports each main-display capture prepared for the model.
 
 - `Screen · speech` captures the latest frame as speech begins. With Astra
-  the frame waits locally for the transcript. Empty speech sends nothing.
+  the frame waits locally for a nonempty transcript. A provisional transcript
+  can send that frame even if the final transcript ends up empty.
 - `Screen · after …` shows the result of each input. The model can request
   a fresh frame with `computer_screen`, logged as `Screen · requested`.
   It can also inspect a selected window for a closer view.

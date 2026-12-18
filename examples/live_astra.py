@@ -9,6 +9,7 @@ from pathlib import Path
 from live_browser import Refused
 from live_desktop import MOUSE, SCREEN_PROMPT, WRITES
 from live_orders import STOP
+from live_preview import EarlyPlanning
 from live_views import DisplayObservations
 from roomkit import (
     Agent,
@@ -33,6 +34,7 @@ from roomkit.voice.pipeline.vad import SherpaOnnxVADConfig, SherpaOnnxVADProvide
 from roomkit_tools import CursorStatus
 
 VAD_SILENCE_MS = 420
+PREVIEW_SILENCE_MS = 80
 COHERE = "mlx-community/cohere-transcribe-2.0-6bit"
 REVISION = "5084d9c8cb806833dbd92568fb333dfb12a4c49a"
 
@@ -77,6 +79,7 @@ class Astra(OpenAIAIProvider):
         )
         self.chat = chat
         self.generations = 0
+        self.early = EarlyPlanning()
         self.views = DisplayObservations(vision)
         self.gate = SpeechGate()
         self.segment = 0
@@ -114,8 +117,21 @@ class Astra(OpenAIAIProvider):
             jpeg, prompt, display=display, size=size, mouse=self.chat.desktop.mouse
         )
 
+    def same_request(self, preview, final):
+        # Compare what this pinned Responses provider sends, including its
+        # normalization of tool results and the model's effective effort.
+        return self._responses_body(preview) == self._responses_body(final)
+
+    async def anticipate(self, turn, text):
+        view = await self.views.observe(None)
+        if self.early.begin(
+            turn, self.generations + 1, text, view, super().generate_structured_stream
+        ):
+            self.generations += 1
+
     async def close(self):
         self.gate.stop()
+        await self.early.discard()
         await self.views.close()
         await super().close()
 
@@ -138,9 +154,11 @@ class Astra(OpenAIAIProvider):
         if chat.stopped.is_set() or not chat.final.is_set():
             raise asyncio.CancelledError
         chat.reply = ""
-        self.generations += 1
         start = time.monotonic()
-        async with aclosing(super().generate_structured_stream(context)) as stream:
+        answer = []
+        self.early.history = None
+        events = self.early.events(self, context, super().generate_structured_stream)
+        async with aclosing(events) as stream:
             async for event in stream:
                 current = await self.gate.wait(revision)
                 if chat.stopped.is_set():
@@ -155,6 +173,7 @@ class Astra(OpenAIAIProvider):
                 if isinstance(event, StreamToolCall):
                     chat.received(None, event.id, event.name, event.arguments)
                 elif isinstance(event, StreamTextDelta):
+                    answer.append(event.text)
                     chat.hear(None, event.text, "assistant", False)
                 elif isinstance(event, StreamDone):
                     elapsed = (time.monotonic() - start) * 1000
@@ -169,6 +188,7 @@ class Astra(OpenAIAIProvider):
                         flush=True,
                     )
                     if event.finish_reason == "stop":
+                        self.early.remember(context, "".join(answer))
                         chat.hear(None, "", "assistant", True)
                 yield event
 
@@ -176,37 +196,39 @@ class Astra(OpenAIAIProvider):
 async def attach_agent(kit, chat, planner):
     # A text channel keeps raw microphone data out of the room and its model history.
     kit.register_channel(WebSocketChannel("commands"))
-    kit.register_channel(
-        Agent(
-            "operator",
-            provider=planner,
-            observations=ObservationPolicy(planner.views.observe, frozenset(WRITES)),
-            system_prompt=SCREEN_PROMPT
-            + '\nUtilise target="42.1" pour [42.1] dans la dernière vue.'
-            " Regroupe les clics connus dans le même appel avec then."
-            ' Pour Finder puis Documents puis RBC, passe dock_app="Finder",'
-            ' then=[{"label":"Documents","clicks":1},{"label":"RBC","clicks":2}].'
-            " Chaque geste attend sa cible sur le nouvel écran. Si le nom exact est"
-            " inconnu, observe le résultat avant de choisir la suite."
-            " Si la séquence s’arrête, reprends à la première étape manquante."
-            + (
-                "\nLa transcription peut déformer un nom. Si la cible est claire,"
-                " utilise le libellé exact visible à l’écran."
-                "\nEnchaîne les étapes jusqu’au résultat demandé. Après chaque geste,"
-                " regarde le nouvel écran et poursuis sans attendre une autre consigne."
-                " Une précision en cours de route complète la demande en cours."
-                " Une correction remplace les étapes concernées. Ne refais pas les étapes"
-                " déjà accomplies. Vérifie le résultat avant de répondre."
-            ),
-            identity_in_prompt=False,
-            auto_greet=False,
-            tools=[AITool(**tool) for tool in chat.tools],
-            tool_handler=planner.handle,
-            tool_search=False,
-            tool_timeout_seconds=40,
-            steer_room_turns=True,
-        )
+    operator = Agent(
+        "operator",
+        provider=planner,
+        observations=ObservationPolicy(planner.views.observe, frozenset(WRITES)),
+        system_prompt=SCREEN_PROMPT + '\nUtilise target="42.1" pour [42.1] dans la dernière vue.'
+        " Regroupe les clics connus dans le même appel avec then."
+        ' Pour Finder puis Documents puis RBC, passe dock_app="Finder",'
+        ' then=[{"label":"Documents","clicks":1},{"label":"RBC","clicks":2}].'
+        " Chaque geste attend sa cible sur le nouvel écran. Si le nom exact est"
+        " inconnu, observe le résultat avant de choisir la suite."
+        " Si la séquence s’arrête, reprends à la première étape manquante."
+        + (
+            "\nLa transcription peut déformer un nom. Si la cible est claire,"
+            " utilise le libellé exact visible à l’écran."
+            "\nEnchaîne les étapes jusqu’au résultat demandé. Après chaque geste,"
+            " regarde le nouvel écran et poursuis sans attendre une autre consigne."
+            " Une précision en cours de route complète la demande en cours."
+            " Une correction remplace les étapes concernées. Ne refais pas les étapes"
+            " déjà accomplies. Vérifie le résultat avant de répondre."
+        ),
+        identity_in_prompt=False,
+        auto_greet=False,
+        tools=[AITool(**tool) for tool in chat.tools],
+        tool_handler=planner.handle,
+        tool_search=False,
+        tool_timeout_seconds=40,
+        steer_room_turns=True,
     )
+    planner.early.prompt = operator.system_prompt
+    # The pinned RoomKit agent also declares its paged tool-result reader.
+    if hasattr(operator, "_eviction"):
+        planner.early.tools = operator._eviction.with_reread_tool(operator.extra_tools)
+    kit.register_channel(operator)
 
     @kit.hook(HookTrigger.ON_AI_RESPONSE, execution=HookExecution.ASYNC)
     async def report_turn(event, _context):
@@ -232,12 +254,15 @@ async def attach_agent(kit, chat, planner):
 
 
 class LocalTurns:
-    def __init__(self, kit, chat, planner, stt, vad):
+    def __init__(self, kit, chat, planner, stt, vad, *, preview_vad=None):
         self.kit = kit
         self.chat = chat
         self.planner = planner
         self.stt = stt
         self.vad = vad
+        self.preview_vad = preview_vad
+        self.preview = None
+        self.preview_turn = None
         self.tasks = set()
         self.transcribing = asyncio.Lock()
         self.segments = []
@@ -247,6 +272,22 @@ class LocalTurns:
         if chat.stopped.is_set():
             return
         event = self.vad.process(frame, session.id)
+        if self.preview_vad is not None:
+            early = self.preview_vad.process(frame, session.id)
+            if (
+                early
+                and early.type == VADEventType.SPEECH_END
+                and early.audio_bytes
+                and not event
+                and chat.hearing
+                and not self.tasks
+                and not self.segments
+                and self.preview_turn != chat.browser.turn
+            ):
+                self.preview_turn = chat.browser.turn
+                self.preview = asyncio.create_task(
+                    self.anticipate(self.preview_turn, early.audio_bytes)
+                )
         if not event:
             return
         if event.type == VADEventType.SPEECH_START:
@@ -260,6 +301,29 @@ class LocalTurns:
             task = asyncio.create_task(self.respond(chat.browser.turn, event.audio_bytes))
             self.tasks.add(task)
             task.add_done_callback(self.tasks.discard)
+
+    async def anticipate(self, turn, pcm):
+        try:
+            async with self.transcribing:
+                if turn != self.chat.browser.turn or not self.chat.hearing:
+                    return
+                result = await self.stt.transcribe(AudioFrame(pcm, sample_rate=16_000))
+            text = result.text.strip()
+            if (
+                not text
+                or STOP.match(text)
+                or not self.chat.screen_task
+                or not self.chat.screen_task.done()
+            ):
+                return
+            if (
+                turn == self.chat.browser.turn
+                and self.chat.hearing
+                and not self.chat.stopped.is_set()
+            ):
+                await self.planner.anticipate(turn, text)
+        except Exception as exc:
+            print(f"Preview · skipped · {type(exc).__name__}", flush=True)
 
     def cancel_others(self):
         for task in self.tasks:
@@ -325,6 +389,7 @@ class LocalTurns:
                 print(f"{stage} · error · {detail}", flush=True)
                 chat.caption(f"{stage} indisponible.")
         finally:
+            await self.planner.early.discard(turn)
             # A steered message returns as soon as RoomKit accepts it. The
             # original task still owns the agent, cursor and pending image.
             if turn == chat.browser.turn:
@@ -337,6 +402,10 @@ class LocalTurns:
 
     async def close(self):
         self.chat.stop()
+        await self.planner.early.discard()
+        if self.preview:
+            self.preview.cancel()
+            await asyncio.gather(self.preview, return_exceptions=True)
         for task in self.tasks:
             task.cancel()
         await asyncio.gather(*self.tasks, return_exceptions=True)
@@ -344,7 +413,7 @@ class LocalTurns:
             await asyncio.gather(self.chat.screen_task, return_exceptions=True)
 
 
-async def listen(kit, chat, transport, model, effort):
+async def listen(kit, chat, transport, model, effort, *, anticipate=True):
     cursor = chat.browser.cursor
     async with AsyncExitStack() as stack:
         stack.push_async_callback(transport.close)
@@ -353,6 +422,14 @@ async def listen(kit, chat, transport, model, effort):
                 SherpaOnnxVADConfig.from_local_model("ten-vad", silence_threshold_ms=VAD_SILENCE_MS)
             )
             stack.callback(vad.close)
+            preview_vad = None
+            if anticipate:
+                preview_vad = SherpaOnnxVADProvider(
+                    SherpaOnnxVADConfig.from_local_model(
+                        "ten-vad", silence_threshold_ms=PREVIEW_SILENCE_MS
+                    )
+                )
+                stack.callback(preview_vad.close)
             stt = local_stt()
             stack.push_async_callback(stt.close)
             print("Loading Cohere Transcribe 2.0 2B · local · fr", flush=True)
@@ -381,7 +458,7 @@ async def listen(kit, chat, transport, model, effort):
         planner = Astra(chat, model, effort, vision=vision)
         stack.push_async_callback(planner.close)
         await attach_agent(kit, chat, planner)
-        turns = LocalTurns(kit, chat, planner, stt, vad)
+        turns = LocalTurns(kit, chat, planner, stt, vad, preview_vad=preview_vad)
         stack.push_async_callback(turns.close)
         if chat.stopped.is_set():
             return
@@ -389,6 +466,12 @@ async def listen(kit, chat, transport, model, effort):
         session = await transport.connect("live", "local", "commands")
         await transport.start_listening(session)
         echo = "WebRTC AEC3" if transport.feeds_aec_reference else "AEC off"
+        if anticipate:
+            print(
+                f"Early planning · TEN-VAD {PREVIEW_SILENCE_MS} ms "
+                "· provisional text + screen to Astra",
+                flush=True,
+            )
         print(
             f"Listening · Mac desktop · FULL SCREEN · {model} ({effort}) · Cohere local · "
             f"TEN-VAD ({VAD_SILENCE_MS} ms silence) · {echo} · silent captions · Ctrl+C to stop",

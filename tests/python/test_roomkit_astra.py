@@ -37,6 +37,8 @@ class Selection(unittest.TestCase):
     def test_default_and_explicit_providers(self):
         args = self.parse("--full-duplex")
         self.assertEqual((args.provider, args.effort, args.speak), ("astra", "low", False))
+        self.assertFalse(args.final_only)
+        self.assertTrue(self.parse("--final-only").final_only)
         self.assertEqual(self.parse("--effort", "medium").effort, "medium")
         self.assertEqual(self.parse("--provider", "gemini").provider, "gemini")
         self.assertEqual(self.parse("--provider", "openai").provider, "openai")
@@ -106,6 +108,14 @@ class AstraTests(unittest.IsolatedAsyncioTestCase):
         response = {"status": "completed", "output": [item]}
         if hasattr(self, "usage"):
             response["usage"] = self.usage
+        if hasattr(self, "deltas"):
+            events = [{"type": "response.output_text.delta", "delta": s} for s in self.deltas]
+            events.append({"type": "response.completed", "response": response})
+            return httpx2.Response(
+                200,
+                text="".join(f"data: {json.dumps(event)}\n\n" for event in events),
+                headers={"content-type": "text/event-stream"},
+            )
         return httpx2.Response(200, json=response)
 
     def speech(self, event):
@@ -120,6 +130,130 @@ class AstraTests(unittest.IsolatedAsyncioTestCase):
         self.speech(VADEventType.SPEECH_END)
         async with asyncio.timeout(5):
             await asyncio.gather(*(self.turns.tasks - prior))
+
+    async def start_preview(self, text):
+        self.speech(VADEventType.SPEECH_START)
+        await self.chat.screen_task
+        self.stt.transcribe.return_value = SimpleNamespace(text=text)
+        self.vad.process.return_value = None
+        self.turns.preview_vad = Mock()
+        self.turns.preview_vad.process.return_value = VADEvent(
+            type=VADEventType.SPEECH_END, audio_bytes=b"early audio!"
+        )
+        self.turns.audio(SimpleNamespace(id="local"), AudioFrame(b"mics"))
+        await self.turns.preview
+        self.turns.preview_vad.process.return_value = None
+
+    async def finish_preview(self, text):
+        self.stt.transcribe.return_value = SimpleNamespace(text=text)
+        self.speech(VADEventType.SPEECH_END)
+        async with asyncio.timeout(5):
+            await asyncio.gather(*self.turns.tasks)
+
+    async def test_preview_primes_astra_without_arming_a_mouse_click(self):
+        self.answers = [{"dock_app": "Chrome"}, "Chrome ouvert."]
+        await self.start_preview("Ouvre Chrome.")
+        await self.planner.early.pending.first
+        self.assertEqual(len(self.requests), 1)
+        self.assertFalse(self.chat.pending)
+        self.assertIsNone(self.host.cursor.caption)
+        self.mouse.perform.assert_not_awaited()
+        self.assertNotIn(base64.b64encode(b"early audio!").decode(), json.dumps(self.requests))
+        await self.finish_preview("Ouvre Chrome.")
+        self.mouse.perform.assert_awaited_once_with("chrome", True)
+        self.assertEqual(len(self.requests), 2)
+        self.assertIsNone(self.planner.early.pending)
+        self.assertEqual(self.host.cursor.caption, ("Chrome ouvert.", True))
+        self.answers = ["Oui."]
+        await self.start_preview("Tu vois Chrome ?")
+        await self.planner.early.pending.first
+        self.assertIsNone(self.host.cursor.caption)
+        await self.finish_preview("Tu vois Chrome ?")
+        self.assertEqual(len(self.requests), 3)
+        self.assertEqual(self.host.cursor.caption, ("Oui.", True))
+
+    async def test_changed_final_discards_preview_before_any_action_or_history(self):
+        self.answers = [{"label": "Documents"}, {"label": "Images"}, "Images ouvert."]
+        await self.start_preview("Ouvre Documents.")
+        await self.planner.early.pending.first
+        await self.finish_preview("Ouvre Images.")
+        self.mouse.label_target.assert_awaited_once_with("Images")
+        self.assertEqual(len(self.requests), 3)
+        for _, body in self.requests[1:]:
+            self.assertIn("Ouvre Images.", json.dumps(body["input"]))
+            self.assertNotIn("Documents", json.dumps(body["input"]))
+        self.assertEqual(self.host.cursor.caption, ("Images ouvert.", True))
+
+    async def test_second_pause_does_not_submit_another_preview(self):
+        self.answers = ["Oui."]
+        await self.start_preview("Tu vois Chrome ?")
+        await self.planner.early.pending.first
+        self.turns.preview_vad.process.return_value = VADEvent(
+            type=VADEventType.SPEECH_END, audio_bytes=b"later audio!"
+        )
+        self.turns.audio(SimpleNamespace(id="local"), AudioFrame(b"mics"))
+        await self.finish_preview("Tu vois Chrome ?")
+        self.assertEqual(self.stt.transcribe.await_count, 2)
+        self.assertEqual(len(self.requests), 1)
+
+    async def test_new_view_invalidates_a_preview_even_when_speech_matches(self):
+        self.answers = [{"label": "Documents"}, "La fenêtre a changé."]
+        await self.start_preview("Ouvre Documents.")
+        await self.planner.early.pending.first
+        await self.chat.desktop.share_screen(self.chat.browser.turn, "requested")
+        await self.finish_preview("Ouvre Documents.")
+        self.mouse.perform.assert_not_awaited()
+        self.assertEqual(len(self.requests), 2)
+        self.assertEqual(self.host.cursor.caption, ("La fenêtre a changé.", True))
+
+    async def test_failed_preview_does_not_block_the_final_request(self):
+        async def fail():
+            raise RuntimeError("private transport error")
+
+        self.answers = [fail, "Oui."]
+        await self.start_preview("Tu vois Chrome ?")
+        await self.finish_preview("Tu vois Chrome ?")
+        self.assertEqual(len(self.requests), 2)
+        self.assertEqual(self.host.cursor.caption, ("Oui.", True))
+
+    async def test_stop_discards_an_inflight_preview(self):
+        started, cancelled = asyncio.Event(), asyncio.Event()
+
+        async def pending():
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                cancelled.set()
+
+        self.answers = [pending]
+        await self.start_preview("Ouvre Chrome.")
+        await asyncio.wait_for(started.wait(), 2)
+        await self.finish_preview("Stop.")
+        self.assertTrue(self.chat.stopped.is_set())
+        self.assertTrue(cancelled.is_set())
+        self.assertIsNone(self.planner.early.pending)
+        self.mouse.perform.assert_not_awaited()
+
+    async def test_streamed_preview_is_only_visible_after_the_final_transcript(self):
+        self.deltas = ["Je ", "vois Chrome."]
+        self.answers = ["Je vois Chrome."]
+        await self.start_preview("Tu vois quoi ?")
+        await self.planner.early.pending.first
+        self.assertIsNone(self.host.cursor.caption)
+        await self.finish_preview("Tu vois quoi ?")
+        self.assertEqual(len(self.requests), 1)
+        self.assertEqual(self.host.cursor.caption, ("Je vois Chrome.", True))
+
+    async def test_preview_alone_cannot_commit_an_empty_turn(self):
+        self.answers = [{"dock_app": "Chrome"}]
+        await self.start_preview("Ouvre Chrome.")
+        await self.planner.early.pending.first
+        await self.finish_preview("")
+        self.assertIsNone(self.planner.early.pending)
+        self.assertFalse(self.chat.final.is_set())
+        self.assertFalse(self.chat.pending)
+        self.mouse.perform.assert_not_awaited()
 
     async def test_cached_input_accounted_for_separately(self):
         self.answers = ["Oui."]
