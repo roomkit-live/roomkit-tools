@@ -133,7 +133,7 @@ impl DesktopViews {
             else {
                 continue;
             };
-            if !(2..=72).contains(&text.chars().count())
+            if !(1..=72).contains(&text.chars().count())
                 || w == 0
                 || h == 0
                 || w > size.0.saturating_sub(x)
@@ -197,6 +197,7 @@ pub struct ClickSequence {
     previous: u64,
     application: Option<String>,
     expected: Option<&'static str>,
+    observed: Option<u64>,
 }
 impl fmt::Debug for ClickSequence {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -209,19 +210,17 @@ impl ClickSequence {
     /// Validate the whole continuation before the host sends its initial click.
     /// Each step has exactly a label and a click count of one or two.
     /// # Errors
-    /// Rejects empty, malformed or oversized plans and repeated labels.
+    /// Rejects empty, malformed or oversized plans. Repeated key labels are allowed on new frames.
     pub fn new(steps: Value, sequence: u64) -> Result<Self, ToolError> {
-        let invalid =
-            || ToolError::InvalidInput("Expected one to three distinct named clicks".into());
+        let invalid = || ToolError::InvalidInput("Expected one to eight named clicks".into());
         if !steps
             .as_array()
-            .is_some_and(|items| (1..=3).contains(&items.len()))
+            .is_some_and(|items| (1..=8).contains(&items.len()))
         {
             return Err(invalid());
         }
         let mut steps: std::collections::VecDeque<Step> =
             serde_json::from_value(steps).map_err(|_| invalid())?;
-        let mut seen = std::collections::HashSet::new();
         for step in &mut steps {
             step.label = step
                 .label
@@ -229,10 +228,7 @@ impl ClickSequence {
                 .collect::<Vec<_>>()
                 .join(" ")
                 .to_lowercase();
-            if !(1..=2).contains(&step.clicks)
-                || !(2..=72).contains(&step.label.chars().count())
-                || !seen.insert(&step.label)
-            {
+            if !(1..=2).contains(&step.clicks) || !(1..=72).contains(&step.label.chars().count()) {
                 return Err(invalid());
             }
         }
@@ -241,6 +237,7 @@ impl ClickSequence {
             previous: sequence,
             application: None,
             expected: None,
+            observed: None,
         })
     }
     /// How many follow-ups have not yet been authorized.
@@ -258,6 +255,7 @@ impl ClickSequence {
         receipt: &Value,
     ) -> Result<Option<String>, ToolError> {
         let step = self.steps.front().ok_or_else(stale)?;
+        self.observed = None;
         let app = receipt["application"]
             .as_str()
             .filter(|a| !a.is_empty())
@@ -275,6 +273,7 @@ impl ClickSequence {
             return Err(stale());
         }
         self.application.get_or_insert_with(|| app.to_owned());
+        self.observed = Some(views.sequence);
         match views.labels.get(&step.label) {
             Some(Some(key)) => Ok(Some(key.clone())),
             Some(None) => Err(ToolError::UnsupportedResource(
@@ -295,9 +294,42 @@ impl ClickSequence {
         application: &str,
     ) -> Result<u8, ToolError> {
         let step = self.steps.front().ok_or_else(stale)?;
+        if views.labels.get(&step.label).and_then(Option::as_deref) != Some(key) {
+            return Err(stale());
+        }
+        self.advance(views, application)
+    }
+
+    /// Accept a fresh exact native accessibility hit when OCR missed the label.
+    /// The host must first resolve it through `NativeMouse::label_target`.
+    /// # Errors
+    /// Rejects conflicting OCR evidence, a different label, stale view or app.
+    pub fn accept_accessible(
+        &mut self,
+        views: &DesktopViews,
+        label: &str,
+        application: &str,
+    ) -> Result<u8, ToolError> {
+        let step = self.steps.front().ok_or_else(stale)?;
+        if views.labels.contains_key(&step.label)
+            || label
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .to_lowercase()
+                != step.label
+        {
+            return Err(stale());
+        }
+        self.advance(views, application)
+    }
+
+    fn advance(&mut self, views: &DesktopViews, application: &str) -> Result<u8, ToolError> {
+        let step = self.steps.front().ok_or_else(stale)?;
         if self.application.as_deref() != Some(application)
+            || self.observed != Some(views.sequence)
+            || !views.published
             || views.sequence <= self.previous
-            || views.labels.get(&step.label).and_then(Option::as_deref) != Some(key)
         {
             return Err(stale());
         }
@@ -326,6 +358,39 @@ mod tests {
             ExtendedColorType::Rgb8,
         )?;
         Ok(data)
+    }
+    #[test]
+    fn keypad_sequences_and_accessible_fallback_still_require_each_new_hit()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let mut views = DesktopViews::new();
+        let jpeg = frame(255)?;
+        let labels = ["1", "+", "6", "1", "="];
+        let steps: Vec<_> = labels
+            .iter()
+            .map(|s| json!({"label":s,"clicks":1}))
+            .collect();
+        let mut plan = ClickSequence::new(json!(steps), views.sequence())?;
+        let receipt = json!({"application":"Calculator","sent":"mouse_click"});
+        for label in labels {
+            let seq = views.clear();
+            views.prepare(seq, &jpeg, 32, 32)?;
+            if label == "+" {
+                views.publish(seq, &[], &[])?;
+                assert!(plan.accept_accessible(&views, label, "Calculator").is_err());
+                assert!(plan.candidate(&views, &receipt)?.is_none());
+                assert!(plan.accept_accessible(&views, label, "Other").is_err());
+                assert!(plan.accept_accessible(&views, "-", "Calculator").is_err());
+                assert_eq!(plan.accept_accessible(&views, label, "Calculator")?, 1);
+            } else {
+                views.publish(seq, &[], &[json!({"text":label,"rect":[2,3,6,8]})])?;
+                let key = plan.candidate(&views, &receipt)?.ok_or("missing digit")?;
+                assert!(plan.accept_accessible(&views, label, "Calculator").is_err());
+                assert_eq!(plan.accept(&views, &key, "Calculator")?, 1);
+            }
+        }
+        assert_eq!(plan.remaining(), 0);
+        assert!(ClickSequence::new(json!(vec![json!({"label":"1","clicks":1}); 9]), 0).is_err());
+        Ok(())
     }
     #[test]
     fn continuation_uses_only_new_unambiguous_same_app_hits()

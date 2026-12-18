@@ -227,6 +227,18 @@ def desktop_tools(vision, *, full_screen=False, normalized=False):
             continue  # One click path with full-display coordinates.
         if not vision and name in {"computer_click", "computer_drag"}:
             continue
+        if full_screen and name == "computer_scroll":
+            tools.append(
+                schema(
+                    name,
+                    "Move the mouse over the scrollable region and use the wheel. "
+                    "Positive delta_y scrolls UP, negative DOWN (1 to 100 lines). "
+                    "No window inspection needed. " + coordinates,
+                    {key: {"type": "integer"} for key in ("x", "y", "delta_x", "delta_y")},
+                    ["x", "y", "delta_y"],
+                )
+            )
+            continue
         omit = {"type", "name"}
         if name == "computer_scroll":
             omit.update({"x", "y"})
@@ -237,7 +249,21 @@ def desktop_tools(vision, *, full_screen=False, normalized=False):
             props["version"]["description"] = "Omit to use the current foreground window."
         else:
             required.insert(0, "version")
-        tools.append(schema(name, item["description"], props, required))
+        description = item["description"]
+        if full_screen and name == "computer_press_key":
+            props["repeat"] = {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 16,
+                "description": "Only for Shift plus an arrow. After selecting one item, "
+                "extend by four more with key=down, modifiers=[shift], repeat=4.",
+            }
+        if full_screen and name == "computer_drag":
+            description = (
+                "Requires computer_inspect_window first. Use only the returned window "
+                "version and original window pixels. For selection use Shift+arrow with repeat."
+            )
+        tools.append(schema(name, description, props, required))
     return tools
 
 
@@ -445,7 +471,7 @@ class Desktop:
         try:
             text, pixels, data = await self.snapshot(turn, self.vision and image)
         except (AccessRefusedError, LimitExceededError, UnsupportedResourceError):
-            if not self.vision:
+            if not self.vision or not image:
                 raise
             # A missing capture permission or oversized PNG need not prevent a
             # text answer. Retry only the same handle, without requesting pixels.
@@ -684,7 +710,12 @@ class Desktop:
         self.screen_size = None
         try:
             kind = proposal["action"]["type"]
-            if kind == "mouse_double_click":
+            if kind == "mouse_scroll":
+                action = proposal["action"]
+                receipt = await mouse.scroll(
+                    proposal["target_id"], action["delta_x"], action["delta_y"]
+                )
+            elif kind == "mouse_double_click":
                 receipt = await mouse.double_click(proposal["target_id"])
             else:
                 receipt = await mouse.perform(proposal["target_id"], kind == "mouse_click")
@@ -707,6 +738,24 @@ class Desktop:
         return {**receipt, "application": proposal["application"]}
 
     async def proposal(self, name, args):
+        if self.full_screen and name == "computer_scroll":
+            dx, dy = args.get("delta_x", 0), args["delta_y"]
+            if not 1 <= max(abs(dx), abs(dy)) <= 100:
+                raise Refused("Use 1 to 100 scroll lines.")
+            target = await self.mouse_proposal(
+                self.host.turn, "computer_move_mouse", {"x": args["x"], "y": args["y"]}
+            )
+            target["action"] = {"type": "mouse_scroll", "delta_x": dx, "delta_y": dy}
+            return target
+        repeat = args.get("repeat", 1)
+        if repeat != 1 and not (
+            self.full_screen
+            and name == "computer_press_key"
+            and 2 <= repeat <= 16
+            and args["key"].lower() in {"up", "down", "left", "right"}
+            and [m.lower() for m in args.get("modifiers", [])] == ["shift"]
+        ):
+            raise Refused("Only Shift+arrow selection supports repeat (1 to 16).")
         if name in MOUSE:
             return await self.mouse_proposal(self.host.turn, name, args)
         if (
@@ -714,7 +763,17 @@ class Desktop:
             and name in {"computer_type_text", "computer_press_key"}
             and "version" not in args
         ):
-            window = await self.read(self.host.turn, "computer_current_window", {}, image=False)
+            turn = self.host.turn
+            try:
+                window = await self.read(turn, "computer_current_window", {}, image=False)
+            except UnsupportedResourceError:
+                # Finder can create a transient surface when inline renaming starts.
+                # Re-read the same bound window once. Never retry the input.
+                if not self.window or self.window["application"] != "Finder":
+                    raise
+                await asyncio.sleep(0.12)
+                self.host.check_turn(turn)
+                window = await self.inspect(turn, require_front=True, image=False)
             args = {**args, "version": window["version"]}
         if name == "computer_focus_window":
             window_id = args["window_id"]
@@ -730,14 +789,20 @@ class Desktop:
         if self.version is None or args["version"] != self.version:
             raise Refused("Inspect the selected window again before acting.")
         if name in {"computer_click", "computer_drag"} and not self.has_image:
-            raise Refused("No current image. Use accessible controls or inspect again.")
-        action = {k: v for k, v in args.items() if k != "version"}
+            raise Refused(
+                "No current image. Use computer_inspect_window for original window pixels."
+            )
+        action = {k: v for k, v in args.items() if k not in {"version", "repeat"}}
         action["type"] = name.removeprefix("computer_")
         if name == "computer_click_element":
             if action["row"] not in self.rows:
                 raise Refused("Choose an accessible row with a label from the last inspection.")
             action["name"] = self.rows[action["row"]]
-        return {"application": self.window["application"] or "Mac", "action": action}
+        return {
+            "application": self.window["application"] or "Mac",
+            "action": action,
+            **({"repeat": repeat} if repeat > 1 else {}),
+        }
 
     async def focus(self, turn, window_id):
         """Observe, raise the bound window if needed, then check what the user can see."""
@@ -783,6 +848,30 @@ class Desktop:
             await AppOpenTool(self.local).call(proposal)
             application = proposal["application"]
             return {"launched": application, **await self.after_launch(turn, application)}
+        if "repeat" in proposal:
+            sent = 0
+            for _ in range(proposal["repeat"]):
+                self.host.check_turn(turn)
+                self.screen.check()
+                try:
+                    step = await self.window_action(turn, proposal, selecting=True)
+                except ToolError:
+                    return {
+                        "error": "Selection interrupted. Verify before continuing.",
+                        "keys_sent": sent,
+                    }
+                if step.get("sent"):
+                    sent += 1
+                if step.get("error") or not step.get("foreground"):
+                    return {
+                        **step,
+                        "keys_sent": sent,
+                        "error": "Selection interrupted. Check the view before continuing.",
+                    }
+            return {**step, "keys_sent": sent, "next": "Verify the selected count on screen."}
+        return await self.window_action(turn, proposal)
+
+    async def window_action(self, turn, proposal, *, selecting=False):
         self.version = None
         action = proposal["action"].copy()
         kind = action["type"]
@@ -804,8 +893,12 @@ class Desktop:
         request = {"window_id": self.window["window_id"], "action": action}
         if kind != "set_window_frame":
             request["delivery_mode"] = "foreground"
+        if selecting and not await self.foreground(turn):
+            return {"error": "Focus changed. No key sent.", "executed": False}
         output = await self.driver.act(request)
-        await asyncio.sleep(0.25)
+        if self.views and isinstance(self.screen.sequence, int):
+            self.action_frame = self.screen.sequence
+        await asyncio.sleep(0.06 if selecting else 0.25)
         self.host.check_turn(turn)
         receipt = {"sent": kind, "verified": False}
         if kind == "type_text" and isinstance(output, dict):
@@ -820,6 +913,9 @@ class Desktop:
             observation = await self.inspect(turn, image=not self.full_screen)
             changed = text != self.text
             if not observation["foreground"]:
+                if self.full_screen:
+                    self.release()
+                    observation.pop("version", None)
                 receipt["next"] = (
                     "The selected window is in the background. Check which window appeared."
                 )

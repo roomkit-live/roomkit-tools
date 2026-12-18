@@ -287,12 +287,14 @@ pass the returned four pixel arguments to `NativeMouse.target`. Only the
 mouse driver dispatches a gesture. Refresh after any stale reference.
 
 To follow a known path, construct `ClickSequence::new(steps, views.sequence())`
-before the first click. Supply one to three distinct follow-ups such as
+before the first click. Supply one to eight named follow-ups such as
 `[{"label":"Documents","clicks":1},{"label":"RBC","clicks":2}]`.
 Publish a new view after every gesture. While `remaining()` is positive,
 call `candidate` with the current view and the previous gesture receipt
-(including `sent` and `application`). On `None`, wait for another frame within
-the host's deadline. Resolve the returned id and call `accept` with the view,
+(including `sent` and `application`). On `None`, wait for a new frame or try
+`NativeMouse.label_target` for the exact pending label. Pass only a unique
+native hit to `accept_accessible` with the label and application. For an OCR
+hit, use the original reference path. Resolve the returned id and call `accept` with the view,
 id and hit application. Send the returned click count through the driver.
 Stop on any error or user interruption. Never replay a previous coordinate.
 
@@ -319,6 +321,9 @@ still redirect a click.
   Recheck the target and obtain approval before allowing a click. The driver
   checks the accessible element at the point before moving and after the
   hover. A receipt only confirms that the events were posted.
+- `scroll(target_id, delta_x, delta_y)` moves the real pointer to the
+  checked target and posts a wheel event. Use 1–100 lines in at least
+  one direction. Positive deltas scroll left and up. No button is pressed.
 - `double_click(target_id)` moves once and sends two down/up pairs with
   click counts 1 and 2. The driver checks the target again between pairs
   and respects the system double-click interval. A complete gesture returns

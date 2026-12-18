@@ -365,11 +365,27 @@ fn mouse_event(kind: Kind, point: CGPoint, count: i64) -> Result<CFRetained<Even
     Ok(e)
 }
 
+fn wheel_event(end: CGPoint, dx: i32, dy: i32) -> Result<CFRetained<Event>> {
+    let event = Event::new_scroll_wheel_event2(
+        None,
+        objc2_core_graphics::CGScrollEventUnit::Line,
+        2,
+        dy,
+        dx,
+        0,
+    )
+    .ok_or_else(changed)?;
+    Event::set_location(Some(&event), end);
+    Event::set_flags(Some(&event), CGEventFlags::empty());
+    Ok(event)
+}
+
 fn gesture(
     salt: &RandomState,
     queue: Option<&cursor::Queue>,
     id: &str,
     clicks: u8,
+    wheel: Option<(i32, i32)>,
     cancel: &CancellationToken,
 ) -> Result<Value> {
     let mut fields = id.split(',');
@@ -425,6 +441,13 @@ fn gesture(
     std::thread::sleep(Duration::from_millis(55));
     verify()?;
     ready(end, end, cancel)?;
+    if let Some((dx, dy)) = wheel {
+        let event = wheel_event(end, dx, dy)?;
+        ready(end, end, cancel)?;
+        Event::post(CGEventTapLocation::HIDEventTap, Some(&event));
+        emit(end, "scroll");
+        return Ok(json!({"sent":"mouse_scroll","verified":false}));
+    }
     let started = Instant::now();
     let mut sent = "mouse_move";
     for count in 1..=clicks {
@@ -490,7 +513,8 @@ pub(in crate::native) fn dispatch_mouse(
             let p = CGPoint::new(scale(x, width, size.width), scale(y, height, size.height));
             Ok(Target::resolve(salt, p, &hit(p)?)?.report())
         }
-        Request::Perform(id, click) => gesture(salt, queue, &id, u8::from(click), cancel),
-        Request::DoubleClick(id) => gesture(salt, queue, &id, 2, cancel),
+        Request::Perform(id, click) => gesture(salt, queue, &id, u8::from(click), None, cancel),
+        Request::DoubleClick(id) => gesture(salt, queue, &id, 2, None, cancel),
+        Request::Scroll(id, dx, dy) => gesture(salt, queue, &id, 0, Some((dx, dy)), cancel),
     })
 }

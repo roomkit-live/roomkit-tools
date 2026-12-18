@@ -15,6 +15,7 @@ pub(super) enum Request {
     Pixel([u32; 4]),
     Perform(String, bool),
     DoubleClick(String),
+    Scroll(String, i32, i32),
 }
 
 /// A local macOS physical mouse session. Construction neither observes nor moves the pointer.
@@ -95,6 +96,30 @@ impl NativeMouse {
     pub async fn double_click(&self, target_id: &str, cancel: &CancellationToken) -> Result<Value> {
         self.request(Request::DoubleClick(target_id.to_owned()), cancel)
             .await
+    }
+
+    /// Move to a resolved main-display target and scroll in lines. Positive
+    /// vertical values scroll up. No window screenshot or mouse button is used.
+    ///
+    /// # Errors
+    /// Rejects zero or excessive deltas, stale hits, interruption or lost access.
+    pub async fn scroll(
+        &self,
+        target_id: &str,
+        delta_x: i32,
+        delta_y: i32,
+        cancel: &CancellationToken,
+    ) -> Result<Value> {
+        if !(1..=100).contains(&delta_x.unsigned_abs().max(delta_y.unsigned_abs())) {
+            return Err(roomkit_tools_core::ToolError::InvalidInput(
+                "Use 1–100 scroll lines in at least one direction.".into(),
+            ));
+        }
+        self.request(
+            Request::Scroll(target_id.to_owned(), delta_x, delta_y),
+            cancel,
+        )
+        .await
     }
 
     /// Enable or drain bounded pointer telemetry, in desktop points.

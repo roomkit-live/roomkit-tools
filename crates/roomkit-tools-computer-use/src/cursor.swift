@@ -296,6 +296,7 @@ final class Companion: NSView {
         if event.action == "mouse" {
             timer?.invalidate()
             move(to: at)
+            if event.phase == "scroll" { flash("Défilement", color: .systemTeal) }
             if event.phase == "click" { flash("Clic", color: .systemTeal) }
             if event.phase == "double_click" { flash("Double-clic", color: .systemTeal) }
             return

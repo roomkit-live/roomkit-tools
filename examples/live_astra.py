@@ -95,12 +95,12 @@ class Astra(OpenAIAIProvider):
                 tool["parameters"]["properties"]["then"] = {
                     "type": "array",
                     "description": (
-                        "For a known path, include the next 1-3 clicks in this app now. "
+                        "For a known path, include the next 1-8 clicks in this app now. "
                         "Each waits for an exact unique label on a fresh screen. "
                         "Never guess an unknown filename. Omit for a single gesture."
                     ),
                     "minItems": 1,
-                    "maxItems": 3,
+                    "maxItems": 8,
                     "items": {
                         "type": "object",
                         "properties": {
@@ -173,9 +173,20 @@ class Astra(OpenAIAIProvider):
                 if isinstance(event, StreamToolCall):
                     chat.received(None, event.id, event.name, event.arguments)
                 elif isinstance(event, StreamTextDelta):
+                    if chat.input_failed and chat.recovery:
+                        # Do not display or commit a speculative success after a failed gesture.
+                        continue
                     answer.append(event.text)
                     chat.hear(None, event.text, "assistant", False)
                 elif isinstance(event, StreamDone):
+                    if chat.input_failed and chat.recovery:
+                        # Provider replay must agree with the text the room actually stored.
+                        metadata = dict(event.metadata)
+                        metadata.pop("openai.responses.output", None)
+                        event = event.model_copy(update={"metadata": metadata})
+                        if event.finish_reason == "stop":
+                            answer = [chat.recovery]
+                            yield StreamTextDelta(text=chat.recovery)
                     elapsed = (time.monotonic() - start) * 1000
                     counters = " ".join(
                         f"{key}={value}"
@@ -206,7 +217,14 @@ async def attach_agent(kit, chat, planner):
         ' then=[{"label":"Documents","clicks":1},{"label":"RBC","clicks":2}].'
         " Chaque geste attend sa cible sur le nouvel écran. Si le nom exact est"
         " inconnu, observe le résultat avant de choisir la suite."
-        " Si la séquence s’arrête, reprends à la première étape manquante."
+        " Si sequence_stopped apparaît, la tâche est inachevée. Reprends l’étape manquante"
+        " sur la dernière image. Ne déduis jamais un succès d’un geste envoyé."
+        " Pour une calculatrice, regroupe les touches visibles avec then, y compris =."
+        " Pour sélectionner plusieurs fichiers contigus, clique sur le premier puis utilise"
+        " Maj+flèche avec repeat pour les suivants. Vérifie le nombre sélectionné."
+        " Pour défiler, utilise computer_scroll sur la zone visible."
+        " Cherche le nom localisé de l’app si nécessaire, par exemple Calculatrice pour calculette."
+        " Une touche ambiguë ou absente des libellés peut être ciblée au centre en pixels."
         + (
             "\nLa transcription peut déformer un nom. Si la cible est claire,"
             " utilise le libellé exact visible à l’écran."
@@ -263,6 +281,7 @@ class LocalTurns:
         self.preview_vad = preview_vad
         self.preview = None
         self.preview_turn = None
+        self.paused_reply = None
         self.tasks = set()
         self.transcribing = asyncio.Lock()
         self.segments = []
@@ -294,6 +313,8 @@ class LocalTurns:
             self.planner.segment = self.planner.gate.begin()
             self.planner.views.clear()
             print("TEN-VAD · speech start", flush=True)
+            if self.tasks and self.paused_reply is None:
+                self.paused_reply = (chat.reply, chat.input_failed, chat.recovery)
             chat.speech_start(session)
         elif event.type == VADEventType.SPEECH_END and chat.hearing:
             print("TEN-VAD · speech end", flush=True)
@@ -354,8 +375,12 @@ class LocalTurns:
             if not self.segments:
                 print("Cohere · empty transcript · ignored", flush=True)
                 if len(self.tasks) > 1:
+                    if self.paused_reply is not None:
+                        chat.reply, chat.input_failed, chat.recovery = self.paused_reply
                     chat.final.set()
+                self.paused_reply = None
                 return
+            self.paused_reply = None
             text = " ".join(self.segments)
             self.segments.clear()
             if not self.planner.gate.commit(self.planner.segment, text):

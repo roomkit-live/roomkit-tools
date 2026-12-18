@@ -32,6 +32,11 @@ class NativeObservation(unittest.IsolatedAsyncioTestCase):
             await mouse.perform("not-issued", True)
         with self.assertRaises(UnsupportedResourceError):
             await mouse.double_click("not-issued")
+        with self.assertRaises(UnsupportedResourceError):
+            await mouse.scroll("not-issued", 0, -4)
+        for delta in [0, 101, -101]:
+            with self.assertRaises(InvalidInputError):
+                await mouse.scroll("not-issued", 0, delta)
         with self.assertRaises(TypeError):
             await mouse.perform("not-issued", 2)
         expected = InvalidInputError if sys.platform == "darwin" else UnsupportedResourceError
@@ -45,6 +50,8 @@ class NativeObservation(unittest.IsolatedAsyncioTestCase):
             await mouse.perform("not-issued", True)
         with self.assertRaises(asyncio.CancelledError):
             await mouse.double_click("not-issued")
+        with self.assertRaises(asyncio.CancelledError):
+            await mouse.scroll("not-issued", 0, 3)
         with self.assertRaises(asyncio.CancelledError):
             await mouse.dock_items()
 

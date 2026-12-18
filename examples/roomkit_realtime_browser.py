@@ -41,7 +41,13 @@ from roomkit import RealtimeVoiceChannel, RoomKit
 from roomkit.classifiers import ClassifierError, YesNoQuestion
 from roomkit.tools import current_tool_call
 from roomkit.voice.base import VoiceSessionState
-from roomkit_tools import AccessRefusedError, ClickSequence, ToolError, UnsupportedResourceError
+from roomkit_tools import (
+    AccessRefusedError,
+    ClickSequence,
+    InvalidInputError,
+    ToolError,
+    UnsupportedResourceError,
+)
 
 SAMPLE_RATE = 24_000
 GEMINI_MODEL = "gemini-live-1"
@@ -147,6 +153,7 @@ CHECK = tool(
     "check_page", "Check a yes/no fact against the start of the current page.", question="string"
 )
 INPUT_CAPTIONS = {
+    "computer_scroll": ("Défilement interrompu.", "Défilement envoyé, écran indisponible."),
     "computer_click_mouse": ("Clic non vérifié.", "Clic envoyé, écran indisponible."),
     "computer_double_click_mouse": (
         "Double-clic non vérifié.",
@@ -595,12 +602,13 @@ class Conversation:
                 self.browser.allowed.update(new_site)
         return await self.browser.perform(turn, name, args)
 
-    async def follow_clicks(self, turn, plan, result):
+    async def follow_clicks(self, turn, plan, requested, result):
         """Keep the tool round open as local frames arrive. No intermediate model requests."""
         desktop = self.desktop
         index = desktop.views.index
         receipt = result
         steps = result["follow_ups"] = []
+        completed = 0
         try:
             while plan.remaining():
                 self.browser.check_turn(turn)
@@ -609,7 +617,24 @@ class Conversation:
                     raise Refused("No complete observation or gesture.")
                 loop = asyncio.get_running_loop()
                 deadline = loop.time() + 0.85
-                while (key := plan.candidate(index, receipt)) is None:
+                label = requested[completed]["label"]
+                while True:
+                    key = plan.candidate(index, receipt)
+                    if key is not None:
+                        target = await desktop.views.resolve(key, desktop.screen, desktop.mouse)
+                        count = plan.accept(index, key, target["application"])
+                        break
+                    # Finder sidebar labels and small buttons can be absent from OCR.
+                    # Only use a unique hit in the focused window, never a fuzzy match.
+                    try:
+                        target = await desktop.mouse.label_target(label)
+                    except UnsupportedResourceError as exc:
+                        if "Multiple visible controls" in str(exc):
+                            raise
+                    else:
+                        count = plan.accept_accessible(index, label, target["application"])
+                        key = "accessibility"
+                        break
                     # Keep the last usable image if the stream stops changing.
                     async with asyncio.timeout_at(deadline):
                         await desktop.screen.fresh_frame(desktop.sampled_frame)
@@ -617,9 +642,7 @@ class Conversation:
                     result["screen"] = await desktop.share_screen(turn, "following")
                     if not result["screen"].get("display") or loop.time() > deadline:
                         raise Refused("Next label not observed.")
-                target = await desktop.views.resolve(key, desktop.screen, desktop.mouse)
                 self.browser.check_turn(turn)
-                count = plan.accept(index, key, target["application"])
                 name = "computer_click_mouse" if count == 1 else "computer_double_click_mouse"
                 self.tool = name
                 action = "mouse_click" if count == 1 else "mouse_double_click"
@@ -634,16 +657,26 @@ class Conversation:
                     f"Local · {name} · target {key} · {receipt.get('sent', 'unverified')}",
                     flush=True,
                 )
+                delivered = not receipt.get("error") and receipt.get("sent") == action
+                if delivered:
+                    completed += 1
                 result["screen"] = await desktop.share_screen(turn, "after " + name)
-                if receipt.get("error") or receipt.get("sent") != action:
+                if not delivered:
                     raise Refused("Partial gesture. Check latest view.")
         except (TimeoutError, ToolError, Refused, ClassifierError) as exc:
             self.browser.check_turn(turn)
-            result["sequence_stopped"] = (
-                "Stopped after the reported gestures. Inspect the last view and resume "
-                "only the remaining steps."
+            result.update(
+                error="Incomplete sequence. Do not report success.",
+                sequence_stopped=True,
+                remaining=requested[completed:],
+                next="Inspect the latest screen. Resume from the first missing step. "
+                "Do not repeat delivered gestures or assume a partial double-click succeeded.",
             )
-            print(f"Local · sequence stopped · {type(exc).__name__}", flush=True)
+            print(
+                f"Local · sequence stopped · {type(exc).__name__} · "
+                f"{len(requested) - completed} remaining",
+                flush=True,
+            )
 
     async def handle(self, name, args):
         turn = self.browser.turn
@@ -677,19 +710,39 @@ class Conversation:
                     plan = None
                     if "then" in args:
                         args = args.copy()
-                        plan = ClickSequence(args.pop("then"), self.desktop.views.sequence)
+                        requested = args.pop("then")
+                        try:
+                            plan = ClickSequence(requested, self.desktop.views.sequence)
+                        except InvalidInputError as exc:
+                            raise Refused(
+                                "No click sent. Use then with 1-8 labels and clicks=1 or 2."
+                            ) from exc
                     result = await self.execute(turn, name, args)
                     if (
                         self.full_screen
                         and name in WRITES
                         and not result.get("selection_required")
-                        and (result.get("sent") or not result.get("error") or "version" in result)
+                        and (
+                            result.get("sent")
+                            or "keys_sent" in result
+                            or not result.get("error")
+                            or "version" in result
+                        )
                     ):
                         if plan is not None and result.get("sent"):
                             print(f"Local · {name} · {result['sent']}", flush=True)
                         result["screen"] = await self.desktop.share_screen(turn, "after " + name)
+                        if (
+                            self.desktop.views
+                            and result["screen"].get("display")
+                            and name in {"computer_type_text", "computer_press_key"}
+                        ):
+                            # Keep the authoritative tree in the host. Avoid persisting
+                            # its 5,600-character excerpt for every keystroke.
+                            for field in ("tree", "next_offset", "excerpt"):
+                                result.pop(field, None)
                         if plan is not None:
-                            await self.follow_clicks(turn, plan, result)
+                            await self.follow_clicks(turn, plan, requested, result)
                 except LabelUnavailable as exc:
                     result = {
                         "error": str(exc),
@@ -789,7 +842,9 @@ class Conversation:
             if self.input_failed:
                 self.reply = ""
                 failed, no_screen = INPUT_CAPTIONS[name]
-                if reason:
+                if result.get("sequence_stopped"):
+                    self.recovery = "Séquence interrompue. Résultat non confirmé."
+                elif reason:
                     self.caption(reason)
                 elif status == "refreshed" and result.get("executed") is False:
                     # Give the agent the new frame first. Only surface a
@@ -829,6 +884,8 @@ class Conversation:
         if "screen_pixel" in result:
             x, y = result["screen_pixel"]
             signals.append(f"pixel ({x},{y})")
+        if "keys_sent" in result:
+            signals.append(f"keys sent {result['keys_sent']}")
         if "text_observed" in result:
             signals.append("text observed" if result["text_observed"] else "text unconfirmed")
         if (

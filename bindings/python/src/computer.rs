@@ -161,10 +161,21 @@ impl PythonMouse {
         pixel: Option<[u32; 4]>,
         action: Option<(String, u8)>,
         label: Option<String>,
+        scroll: Option<(String, i32, i32)>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let mouse = self.0.clone();
         let token = cancellation.token.clone();
         crate::runtime::future_into_py(py, async move {
+            if let Some((id, dx, dy)) = scroll {
+                if pixel.is_some() || action.is_some() || label.is_some() {
+                    return Err(InvalidInputError::new_err("Choose one mouse operation"));
+                }
+                return mouse
+                    .scroll(&id, dx, dy, &token)
+                    .await
+                    .map(|value| value.to_string())
+                    .map_err(|e| tool_error(&e));
+            }
             let value = match (pixel, action, label) {
                 (None, None, None) => mouse.dock_items(&token).await,
                 (None, None, Some(name)) => mouse.label_target(&name, &token).await,

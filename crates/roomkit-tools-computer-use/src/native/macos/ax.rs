@@ -309,7 +309,10 @@ fn application(pid: i32) -> Result<Element> {
 pub(super) fn prefer_focused_window(windows: &mut [Window]) {
     let [first, second, ..] = windows else { return };
     let pid = first.target.pid;
-    if !first.title.is_empty() || second.target.pid != pid {
+    // Finder's inline rename editor may appear above the focused folder as
+    // a separate, titled Quartz surface. Preserve the same PID, foreground,
+    // and unique focused-frame checks for it as for autocomplete popups.
+    if second.target.pid != pid || (!first.title.is_empty() && !is_finder(pid)) {
         return;
     }
     let Ok(app) = application(pid) else { return };

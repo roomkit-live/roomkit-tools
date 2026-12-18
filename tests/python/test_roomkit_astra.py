@@ -291,6 +291,7 @@ class AstraTests(unittest.IsolatedAsyncioTestCase):
         self.mouse.dock_items.return_value["items"][0].update(
             application="Finder", target_id="finder"
         )
+        self.mouse.label_target.side_effect = live_desktop.UnsupportedResourceError("Missing")
         self.mouse.target = AsyncMock(return_value={"application": "Finder", "target_id": "row"})
         self.mouse.double_click = AsyncMock(return_value={"sent": "mouse_double_click"})
         self.planner.views.pipeline.process_vision = AsyncMock(
@@ -363,6 +364,62 @@ class AstraTests(unittest.IsolatedAsyncioTestCase):
         final = json.dumps(self.requests[-1][1]["input"])
         self.assertIn("sequence_stopped", final)
         self.assertIn("Partial.", final)
+
+    async def test_missing_ocr_can_use_a_unique_ax_hit_in_the_same_app(self):
+        self.finder_frames([[], [], ["RBC"], ["2025.pdf"]])
+        self.mouse.label_target.side_effect = None
+        self.mouse.label_target.return_value = {"application": "Finder", "target_id": "sidebar"}
+        self.answers = [
+            {
+                "dock_app": "Finder",
+                "then": [{"label": "Documents", "clicks": 1}, {"label": "RBC", "clicks": 2}],
+            },
+            "RBC ouvert.",
+        ]
+        await self.command("Ouvre Finder, Documents, RBC.")
+        self.mouse.label_target.assert_awaited_once_with("Documents")
+        self.assertEqual(
+            self.mouse.perform.await_args_list, [call("finder", True), call("sidebar", True)]
+        )
+        self.mouse.double_click.assert_awaited_once_with("row")
+        self.assertEqual(len(self.requests), 2)
+
+    async def test_interrupted_path_cannot_announce_or_remember_success(self):
+        self.finder_frames([[], ["Images"]])
+        self.answers = [
+            {
+                "dock_app": "Finder",
+                "then": [{"label": "Documents", "clicks": 1}, {"label": "RBC", "clicks": 2}],
+            },
+            "Le dossier RBC est ouvert.",
+        ]
+        self.chat.desktop.screen.fresh_frame.side_effect = [
+            self.chat.desktop.screen.frame(),
+            TimeoutError(),
+        ]
+        await self.command("Ouvre Finder puis Documents puis RBC.")
+        self.assertIn("interrompue", self.host.cursor.caption[0])
+        self.assertIn("remaining", json.dumps(self.requests[-1][1]["input"]))
+        self.mouse.perform.assert_awaited_once_with("finder", True)
+        self.planner.views.pipeline.process_vision.side_effect = None
+        self.planner.views.pipeline.process_vision.return_value = None
+        self.answers = ["Je vérifie."]
+        await self.command("Où es-tu ?")
+        history = json.dumps(self.requests[-1][1]["input"])
+        self.assertNotIn("Le dossier RBC est ouvert.", history)
+        self.assertIn("interrompue", history)
+
+    async def test_keypad_keeps_repeated_one_character_labels_in_one_call(self):
+        labels = ["1", "+", "6", "8", "="]
+        self.finder_frames([[], *[[label] for label in labels], ["109"]])
+        self.answers = [
+            {"x": 12, "y": 14, "then": [{"label": label, "clicks": 1} for label in labels]},
+            "109",
+        ]
+        await self.command("Calcule 41 plus 68.")
+        self.assertEqual(self.mouse.perform.await_count, 6)
+        self.assertEqual(len(self.requests), 2)
+        self.assertIn("109", json.dumps(self.requests[-1][1]["input"]))
 
     async def test_named_click_stops_at_wrong_application(self):
         self.finder_frames([[], ["Documents"]])
@@ -584,6 +641,51 @@ class AstraTests(unittest.IsolatedAsyncioTestCase):
         self.mouse.double_click.assert_awaited_once()
         self.assertEqual(self.host.cursor.caption, ("RBC ouvert.", True))
         self.assertEqual(self.chat.status(False), "idle")
+
+    async def test_empty_speech_preserves_the_start_of_the_caption(self):
+        started, resume = asyncio.Event(), asyncio.Event()
+
+        async def pending():
+            self.chat.hear(None, "L’icône ", "assistant", False)
+            started.set()
+            await resume.wait()
+            return "est dans le Dock."
+
+        self.answers = [pending]
+        first = asyncio.create_task(self.command("Où est l’icône ?"))
+        await asyncio.wait_for(started.wait(), 2)
+        try:
+            await self.command("")
+        finally:
+            resume.set()
+        await first
+        self.assertEqual(self.host.cursor.caption, ("L’icône est dans le Dock.", True))
+
+    async def test_key_receipts_do_not_keep_repeating_the_tree_with_a_new_frame(self):
+        desktop = self.chat.desktop
+        desktop.proposal = AsyncMock(
+            return_value={"application": "Finder", "action": {"type": "press_key"}}
+        )
+        desktop.execute = AsyncMock(
+            return_value={
+                "sent": "press_key",
+                "tree": "large tree text",
+                "keys_sent": 4,
+                "application": "Finder",
+                "foreground": True,
+                "title": "Documents",
+            }
+        )
+        self.answers = [
+            {"tool": "computer_press_key", "key": "down", "modifiers": ["shift"], "repeat": 4},
+            "OK.",
+        ]
+        await self.command("Étends la sélection.")
+        sent = json.dumps(self.requests[-1][1]["input"])
+        self.assertNotIn("large tree text", sent)
+        self.assertIn("keys_sent", sent)
+        self.assertIn("Documents", sent)
+        self.assertIn("input_image", sent)
 
     async def test_empty_speech_preserves_the_running_task(self):
         planning = asyncio.Event()

@@ -148,6 +148,10 @@ class ClickSequence:
     def candidate(self, views: DesktopViews, receipt: dict[str, Any]) -> str | None:
         return self._native.candidate(views._native, json.dumps(receipt))
 
+    def accept_accessible(self, views: DesktopViews, label: str, application: str) -> int:
+        """Accept a unique native hit for a missing OCR label on the same display."""
+        return self._native.accept_accessible(views._native, label, application)
+
     def accept(self, views: DesktopViews, key: str, application: str) -> int:
         return self._native.accept(views._native, key, application)
 
@@ -163,10 +167,11 @@ class NativeMouse:
         pixel: tuple[int, int, int, int] | None = None,
         action: tuple[str, int] | None = None,
         label: str | None = None,
+        scroll: tuple[str, int, int] | None = None,
     ) -> dict[str, Any]:
         token = _native._Cancellation()
         try:
-            return json.loads(await self._native.call(token, pixel, action, label))
+            return json.loads(await self._native.call(token, pixel, action, label, scroll))
         finally:
             token.cancel()
 
@@ -191,6 +196,10 @@ class NativeMouse:
     async def double_click(self, target_id: str) -> dict[str, Any]:
         """Move once and send a native left double-click to a resolved target."""
         return await self._request(action=(target_id, 2))
+
+    async def scroll(self, target_id: str, delta_x: int, delta_y: int) -> dict[str, Any]:
+        """Move to a checked target and scroll in lines. Positive delta_y scrolls up."""
+        return await self._request(scroll=(target_id, delta_x, delta_y))
 
     def cursor_events(self) -> list[dict[str, Any]]:
         """Start or drain pointer telemetry in desktop points."""

@@ -142,6 +142,7 @@
   "roomkit_tools.ClickSequence": {
     "__init__": ["def", "steps", "sequence"],
     "accept": ["def", "views", "key", "application"],
+    "accept_accessible": ["def", "views", "label", "application"],
     "candidate": ["def", "views", "receipt"],
     "remaining": ["def"]
   },
@@ -672,6 +673,7 @@
     "double_click": ["async def", "target_id"],
     "label_target": ["async def", "label"],
     "perform": ["async def", "target_id", "click"],
+    "scroll": ["async def", "target_id", "delta_x", "delta_y"],
     "stop": ["def"],
     "target": ["async def", "x", "y", "width", "height"]
   },

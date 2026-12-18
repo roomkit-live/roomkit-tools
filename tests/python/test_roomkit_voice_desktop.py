@@ -562,6 +562,76 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
             # One frame at speech start, then one per action, including typing.
             self.assertEqual(self.desktop.send_image.await_count, 7)
 
+    async def test_scroll_uses_the_display_under_the_cursor_without_a_window_handle(self):
+        mouse = self.use_mouse()
+        mouse.scroll = AsyncMock(return_value={"sent": "mouse_scroll"})
+        self.say("Défile vers le haut.")
+        result = await self.call("computer_scroll", x=420, y=350, delta_y=6)
+        self.assertEqual(result.get("sent"), "mouse_scroll", result)
+        mouse.target.assert_awaited_once_with(420, 350, 1500, 950)
+        mouse.scroll.assert_awaited_once_with("button", 0, 6)
+        mouse.perform.assert_not_awaited()
+        self.driver.inspect_window.assert_not_awaited()
+        self.assertEqual(result["screen"]["display"], "main")
+        self.assertIn("error", await self.call("computer_scroll", x=420, y=350, delta_y=0))
+        self.assertIn("error", await self.call("computer_scroll", x=1650, y=350, delta_y=2))
+        self.assertEqual(mouse.scroll.await_count, 1)
+
+    async def test_shift_selection_checks_each_key_and_cannot_repeat_enter(self):
+        self.use_mouse()
+        self.show({**WINDOW, "application": "Finder"})
+        self.say("Sélectionne les cinq premiers fichiers.")
+        result = await self.call("computer_press_key", key="down", modifiers=["shift"], repeat=4)
+        self.assertEqual(result.get("keys_sent"), 4, result)
+        self.assertFalse(result["verified"])
+        self.assertEqual(self.driver.act.await_count, 4)
+        for invocation in self.driver.act.await_args_list:
+            self.assertEqual(
+                invocation.args[0]["action"],
+                {"type": "press_key", "key": "down", "modifiers": ["shift"]},
+            )
+        invalid = await self.call("computer_press_key", key="enter", repeat=3)
+        self.assertIn("error", invalid)
+        self.assertEqual(self.driver.act.await_count, 4)
+
+    async def test_selection_stops_as_soon_as_focus_changes(self):
+        self.use_mouse()
+        self.show({**WINDOW, "application": "Finder"})
+        self.say("Étends la sélection.")
+        self.driver.act.side_effect = lambda _: self.show(CHROME)
+        result = await self.call("computer_press_key", key="down", modifiers=["shift"], repeat=4)
+        self.assertEqual(result.get("keys_sent"), 1, result)
+        self.assertIn("error", result)
+        self.assertNotIn("version", result)
+        self.driver.act.assert_awaited_once()
+        self.assertIsNone(self.desktop.window)
+
+    async def test_finder_rename_rechecks_the_same_window_before_typing_once(self):
+        self.use_mouse()
+        self.show({**WINDOW, "application": "Finder"})
+        self.say("Nomme le dossier TMP.")
+        self.driver.inspect_window.side_effect = [
+            live_desktop.UnsupportedResourceError("transient editor"),
+            observation(),
+            observation(),
+            observation(),
+        ]
+        result = await self.call("computer_type_text", text="TMP")
+        self.assertEqual(result.get("sent"), "type_text", result)
+        self.driver.act.assert_awaited_once_with(
+            {
+                "window_id": "win-1",
+                "action": {"type": "type_text", "text": "TMP"},
+                "delivery_mode": "foreground",
+            }
+        )
+        self.assertTrue(
+            all(
+                c.args[0]["window_id"] == "win-1"
+                for c in self.driver.inspect_window.await_args_list
+            )
+        )
+
     async def test_full_screen_follows_tools_without_wording_or_click_limits(self):
         mouse = self.use_mouse()
         self.say("Mais oui, demande pas, fais-le.")

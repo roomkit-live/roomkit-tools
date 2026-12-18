@@ -165,6 +165,11 @@ impl Sequence {
             .candidate(&views.state(), &receipt)
             .map_err(|e| tool_error(&e))
     }
+    fn accept_accessible(&mut self, views: &Views, label: &str, application: &str) -> PyResult<u8> {
+        self.0
+            .accept_accessible(&views.state(), label, application)
+            .map_err(|e| tool_error(&e))
+    }
     fn accept(&mut self, views: &Views, key: &str, application: &str) -> PyResult<u8> {
         self.0
             .accept(&views.state(), key, application)

@@ -110,10 +110,13 @@ computer_click_mouse(
 )
 ```
 
-The host waits for the complete call. It validates up to three follow-up
+The host waits for the complete call. It validates up to eight follow-up
 clicks before starting. After each gesture it looks for the next exact,
-unique label in new frames from the local stream. It checks the pixels and
-the application under the pointer before clicking. Intermediate frames stay
+unique label in new frames from the local stream. Single characters and
+repeated keys are allowed, for example on a calculator. When OCR misses a
+label, the host can resolve a unique visible control in the focused window
+via macOS Accessibility. It checks the application and the native hit before
+each click. Intermediate frames stay
 on the Mac. The next model request carries the gesture receipts and the
 latest available observation.
 
@@ -121,7 +124,26 @@ A missing or ambiguous label, changed target, different application or new
 speech stops the sequence. If you say “ouvre le PDF de 2025” without an
 exact filename, Astra can inspect the folder before choosing the file.
 Look for `Local ·` as gestures happen and `Local sequence` for the total.
+An incomplete sequence returns the remaining steps. If the model stops
+without recovering, the bubble and room history report an interruption.
 A sent gesture still needs a visual check of its effect.
+
+### Scrolling and selecting files
+
+On the full display, `computer_scroll(x=740, y=420, delta_y=-6)` moves
+the pointer over the area and scrolls down six lines. Positive values
+scroll up. Use a point inside the intended pane. This works independently
+of window inspection. Dragging still requires an inspected window and its
+original image coordinates.
+
+To select five adjacent files in a list, click the first and call
+`computer_press_key(key="down", modifiers=["shift"], repeat=4)`.
+The host accepts up to 16 repetitions of Shift plus an arrow, rechecks
+the window before every key and stops if focus changes. `keys_sent`
+counts keyboard inputs. Check the selection on the final image.
+The Astra demo keeps the full accessibility tree local for keyboard
+receipts accompanied by a new display image. An explicit window
+inspection can still provide text.
 
 ### What runs in Rust
 
