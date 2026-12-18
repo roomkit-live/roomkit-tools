@@ -19,6 +19,7 @@ distinguishes development builds from available previews.
 | [Filesystem](filesystem.md) | Reading, discovery, revisions, writes, exact edits, structured patches, moves, copies, directories and the trash |
 | [Source outlines](code.md) | Rust, Python and TypeScript symbols, signatures, ranges and parsing limits |
 | [Processes and archives](processes.md) | Shell, persistent stdin/stdout, deadlines, logs and cleanup |
+| [Agent-composed views](ui.md) | A2UI layouts, updates and validated user replies |
 | [Checklists](checklist.md) | Shopping and packing lists with host-managed storage |
 | [Calendar and reminders](agenda.md) | Read events and open reminders from independent providers |
 | [Smart home](home.md) | Read states and control lights and switches with separate permissions |

@@ -61,11 +61,15 @@ from .telephony import (
     TelephonyHangup,
     TelephonySendDtmf,
 )
+from .ui import DismissUi, ShowUi, UpdateUi
 from .watches import ManageWatches
 from .weather import GetWeather
 from .web import WebFetch, WebSearch
 
 __all__ = [
+    "DismissUi",
+    "ShowUi",
+    "UpdateUi",
     "ActiveWindow",
     "AppList",
     "AppOpen",

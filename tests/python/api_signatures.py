@@ -65,6 +65,7 @@ _NATIVE = re.compile(r"(?:[\w.]*\.)?_native\._\w+")
 # The tool definitions a static `definition(name)` serves, by class name: the
 # names are not discoverable from the signature.
 NAMED_DEFINITIONS = {
+    "UiSession": ("show_ui", "update_ui", "dismiss_ui"),
     "ProcessSession": (
         "process_start",
         "process_status",

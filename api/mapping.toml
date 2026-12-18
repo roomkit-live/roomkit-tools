@@ -137,6 +137,7 @@ roomkit_tools_fs = ["roomkit_tools", "roomkit_tools.fs", "roomkit_tools.workspac
 # adapter, while Rust's ProcessStatus is a contract type, JSON in Python.
 roomkit_tools_process = ["roomkit_tools.process", "roomkit_tools.output"]
 roomkit_tools_checklist = ["roomkit_tools", "roomkit_tools.checklist"]
+roomkit_tools_ui = ["roomkit_tools", "roomkit_tools.ui"]
 roomkit_tools_agenda = ["roomkit_tools", "roomkit_tools.agenda"]
 roomkit_tools_clock = ["roomkit_tools", "roomkit_tools.clock"]
 roomkit_tools_recipe = ["roomkit_tools", "roomkit_tools.recipe"]

@@ -63,6 +63,7 @@ their own, without RoomKit or a model.
 | Commands | `shell` | [Processes](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/processes.md) |
 | Persistent processes | `process_start`, `process_status`, `process_read`, `process_write`, `process_stop` | [Processes](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/processes.md) |
 | Output archives | `output_read`, `output_forget` | [Processes](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/processes.md#optional-command-output-retention) |
+| Interactive views | `show_ui`, `update_ui`, `dismiss_ui` | [A2UI](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/ui.md) |
 | Checklists | `manage_checklist` | [Checklists](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/checklist.md) |
 | Calendar and reminders | `get_agenda`, `get_reminders` | [Calendar and reminders](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/agenda.md) |
 | Smart home | `get_home_status`, `control_home_device` | [Smart home](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/home.md) |
@@ -92,7 +93,7 @@ in a chosen time zone.
 
 Every tool is available in Python and in RoomKit Python. The optional RoomKit
 Rust adapter covers the file, code, command, process, web, desktop, network,
-image, PDF, OCR, plan and documentation tools, and `ask_user`; agent
+image, PDF, OCR, plan, documentation and UI tools, and `ask_user`; agent
 delegation is not available there yet.
 
 The source checkout includes `NativeDriver` for macOS. It lists windows and

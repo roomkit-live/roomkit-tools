@@ -59,6 +59,7 @@
     "DesktopViews",
     "Diff",
     "DiffTool",
+    "DismissUi",
     "DocsBackend",
     "DocsList",
     "DocsListTool",
@@ -160,6 +161,7 @@
     "SelectedTextTool",
     "Shell",
     "ShellTool",
+    "ShowUi",
     "TaskStatus",
     "TaskStatusTool",
     "TelephonyBackend",
@@ -184,7 +186,9 @@
     "ToolIOError",
     "Trash",
     "TrashTool",
+    "UiSession",
     "UnsupportedResourceError",
+    "UpdateUi",
     "ViewImage",
     "ViewImageTool",
     "WatchTool",
@@ -384,6 +388,7 @@
     "Copy",
     "DelegateTask",
     "Diff",
+    "DismissUi",
     "DocsList",
     "DocsRead",
     "DocsSearch",
@@ -428,6 +433,7 @@
     "ScreenCapture",
     "SelectedText",
     "Shell",
+    "ShowUi",
     "TaskStatus",
     "TelephonyBlindTransfer",
     "TelephonyCall",
@@ -438,6 +444,7 @@
     "TimerList",
     "TimerStart",
     "Trash",
+    "UpdateUi",
     "ViewImage",
     "WebFetch",
     "WebSearch",
@@ -570,6 +577,11 @@
     "TelephonyHangup",
     "TelephonySendDtmf"
   ],
+  "roomkit_tools.roomkit.ui": [
+    "DismissUi",
+    "ShowUi",
+    "UpdateUi"
+  ],
   "roomkit_tools.roomkit.watches": [
     "ManageWatches"
   ],
@@ -607,6 +619,9 @@
     "TelephonyHangupTool",
     "TelephonyScope",
     "TelephonySendDtmfTool"
+  ],
+  "roomkit_tools.ui": [
+    "UiSession"
   ],
   "roomkit_tools.watches": [
     "MemoryWatchStore",

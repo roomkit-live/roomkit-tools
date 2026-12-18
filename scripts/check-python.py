@@ -85,6 +85,7 @@ CORE_TESTS = [
     ("test_shell_background.py", None),
     ("test_output.py", None),
     ("test_checklist.py", None),
+    ("test_ui.py", None),
     ("test_agenda.py", None),
     ("test_clock.py", None),
     ("test_home.py", None),
