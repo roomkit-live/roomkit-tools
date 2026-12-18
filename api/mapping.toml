@@ -204,6 +204,14 @@ covers = [
 ]
 
 [[missing]]
+approved = 2026-12-18
+decision = "RoomKit Rust 0.4.0 review, 2026-12-18: defer the Python adapter port"
+reason = "Rust hosts can opt into interruptible waits for process completion. Python's ProcessStatus only inspects retained jobs."
+covers = [
+  "rust roomkit_tools_roomkit::ProcessStatus::with_exit_wait (unmatched) [roomkit_tools.ProcessStatus.__init__]",
+]
+
+[[missing]]
 approved = 2026-11-02
 decision = "luge-hitl:76e988fe Q9"
 reason = "Rust only: ShellTool::shell_owned, a shell call filing its archives under a host-given owner"
