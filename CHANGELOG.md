@@ -4,6 +4,11 @@ User-visible changes by release.
 
 ## Unreleased
 
+- [Interactive views](guide/ui.md) let RoomKit agents open, update and
+  dismiss an A2UI 1.0 surface. Rust validates layouts and user actions.
+  Python bindings and two Qt examples show how to render a view and
+  return a selection to the agent.
+
 - The [Astra desktop demo](guide/voice-desktop.md#share-the-main-display)
   accepts follow-up instructions during a task. Empty transcripts no longer
   cancel the task. When a label lookup fails or a window changes before a

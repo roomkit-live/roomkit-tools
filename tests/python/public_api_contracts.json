@@ -110,6 +110,11 @@
    "input": "DiffInput",
    "output": "DiffResult"
   },
+  "dismiss_ui": {
+   "class": "roomkit_tools.UiSession",
+   "input": "DismissUiInput",
+   "output": "UiResult"
+  },
   "docs_list": {
    "class": "roomkit_tools.DocsListTool",
    "input": "DocsListInput",
@@ -325,6 +330,11 @@
    "input": "ShellInput",
    "output": "ShellResult"
   },
+  "show_ui": {
+   "class": "roomkit_tools.UiSession",
+   "input": "ShowUiInput",
+   "output": "UiResult"
+  },
   "task_status": {
    "class": "roomkit_tools.TaskStatusTool",
    "input": "TaskStatusInput",
@@ -374,6 +384,11 @@
    "class": "roomkit_tools.TrashTool",
    "input": "TrashInput",
    "output": "TrashResult"
+  },
+  "update_ui": {
+   "class": "roomkit_tools.UiSession",
+   "input": "UpdateUiInput",
+   "output": "UiResult"
   },
   "view_image": {
    "class": "roomkit_tools.ViewImageTool",
@@ -966,6 +981,11 @@
     "hunks",
     "new_path",
     "old_path"
+   ]
+  },
+  "DismissUiInput": {
+   "fields": [
+    "revision"
    ]
   },
   "DocsListInput": {
@@ -2017,6 +2037,11 @@
     "timeout_ms"
    ]
   },
+  "ShowUiInput": {
+   "fields": [
+    "components"
+   ]
+  },
   "StepChange": {
    "fields": [
     "description",
@@ -2163,6 +2188,101 @@
    "fields": [
     "kind",
     "path"
+   ]
+  },
+  "UiComponent": {
+   "tag": "kind",
+   "variants": {
+    "column": [
+     "children",
+     "id"
+    ],
+    "row": [
+     "children",
+     "id"
+    ],
+    "card": [
+     "child",
+     "id"
+    ],
+    "image": [
+     "asset",
+     "description",
+     "id"
+    ],
+    "tabs": [
+     "id",
+     "tabs"
+    ],
+    "metrics": [
+     "id",
+     "items"
+    ],
+    "details": [
+     "id",
+     "items"
+    ],
+    "text": [
+     "id",
+     "text"
+    ],
+    "text_field": [
+     "id",
+     "label"
+    ],
+    "check_box": [
+     "id",
+     "label"
+    ],
+    "choice_picker": [
+     "id",
+     "label",
+     "multiple",
+     "options"
+    ],
+    "button": [
+     "fields",
+     "id",
+     "label"
+    ]
+   }
+  },
+  "UiFact": {
+   "fields": [
+    "icon",
+    "label",
+    "value"
+   ]
+  },
+  "UiIcon": {
+   "values": [
+    "calendar",
+    "location",
+    "person",
+    "payment",
+    "home",
+    "star",
+    "check",
+    "info"
+   ]
+  },
+  "UiResult": {
+   "fields": [
+    "messages",
+    "revision"
+   ]
+  },
+  "UiTab": {
+   "fields": [
+    "child",
+    "title"
+   ]
+  },
+  "UpdateUiInput": {
+   "fields": [
+    "components",
+    "replace",
+    "revision"
    ]
   },
   "ViewImageInput": {

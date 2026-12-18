@@ -41,6 +41,7 @@ sealwax-annots = "0.13"
 roomkit-tools-fs = { version = "0.6.0", path = "crates/roomkit-tools-fs" }
 roomkit-tools-process = { version = "0.6.0", path = "crates/roomkit-tools-process" }
 roomkit-tools-checklist = { version = "0.6.0", path = "crates/roomkit-tools-checklist" }
+roomkit-tools-ui = { version = "0.6.0", path = "crates/roomkit-tools-ui" }
 roomkit-tools-agenda = { version = "0.6.0", path = "crates/roomkit-tools-agenda" }
 roomkit-tools-clock = { version = "0.6.0", path = "crates/roomkit-tools-clock" }
 roomkit-tools-recipe = { version = "0.6.0", path = "crates/roomkit-tools-recipe" }

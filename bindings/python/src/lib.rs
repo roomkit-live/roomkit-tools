@@ -196,6 +196,7 @@ mod process;
 mod recipe;
 mod runtime;
 mod search;
+mod ui;
 mod watches;
 mod weather;
 mod web;
@@ -455,6 +456,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<home::PythonHomeContract>()?;
     module.add_class::<recipe::PythonRecipeContract>()?;
     module.add_class::<checklist::PythonChecklistTool>()?;
+    module.add_class::<ui::PythonUiSession>()?;
     module.add_class::<automations::PythonAutomationContract>()?;
     module.add_class::<watches::PythonWatchContract>()?;
     module.add_class::<watches::PythonTwelveDataWatch>()?;

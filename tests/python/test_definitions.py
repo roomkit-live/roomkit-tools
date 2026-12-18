@@ -6,7 +6,7 @@ import json
 import unittest
 from pathlib import Path
 
-from roomkit_tools import OutputStore, ProcessSession, ShellTool
+from roomkit_tools import OutputStore, ProcessSession, ShellTool, UiSession
 from roomkit_tools.agenda import AgendaTool, RemindersTool
 from roomkit_tools.agents import (
     AgentFollowupTool,
@@ -186,7 +186,8 @@ def definitions() -> list[dict]:
         for name in ("start", "status", "read", "write", "stop")
     ]
     stored = [OutputStore.definition(f"output_{name}") for name in ("read", "forget")]
-    return [tool.definition() for tool in tools] + named + stored
+    ui = [UiSession.definition(name) for name in ("show_ui", "update_ui", "dismiss_ui")]
+    return [tool.definition() for tool in tools] + named + stored + ui
 
 
 def schemas_in(schema):

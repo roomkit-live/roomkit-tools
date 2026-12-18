@@ -365,6 +365,11 @@
     "diff": ["async def", "old_path", "new_path", "*", "context_lines=3"],
     "scoped": ["def", "roots", "excluded"]
   },
+  "roomkit_tools.DismissUi": {
+    "__init__": ["def", "session"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
   "roomkit_tools.DocsBackend": {
     "list": ["async def", "*", "offset", "limit", "expected_catalog_revision"],
     "read": ["async def", "*", "document_id", "offset", "limit", "expected_revision"],
@@ -976,6 +981,11 @@
     "ends": ["def"],
     "shell": ["async def", "command", "*", "cwd=None", "timeout_ms=None", "run_in_background=False"]
   },
+  "roomkit_tools.ShowUi": {
+    "__init__": ["def", "session"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
   "roomkit_tools.TaskStatus": {
     "__init__": ["def", "tool"],
     "definition": ["property"],
@@ -1096,8 +1106,19 @@
     "definition": ["classmethod"],
     "trash": ["async def", "path"]
   },
+  "roomkit_tools.UiSession": {
+    "__init__": ["def", "surface_id"],
+    "accept_action": ["async def", "message"],
+    "call": ["async def", "name", "arguments"],
+    "definition": ["staticmethod", "name"]
+  },
   "roomkit_tools.UnsupportedResourceError": {
     "__bases__": ["bases", "roomkit_tools.ToolError"]
+  },
+  "roomkit_tools.UpdateUi": {
+    "__init__": ["def", "session"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
   },
   "roomkit_tools.ViewImage": {
     "__init__": ["def", "tool"],

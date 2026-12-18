@@ -11,6 +11,9 @@ host permissions.
 | --- | --- | --- |
 | Standalone filesystem | `python examples/discover_files.py` | List, glob, grep and read with actual Rust tools |
 | RoomKit read | `python examples/roomkit_read.py` | A full RoomKit conversation with one selected tool |
+| [Agent-composed UI](../guide/ui.md) | `python examples/roomkit_ui.py` | A scripted or live agent builds a native Qt view. Each button starts another RoomKit turn. Requires PySide6 Essentials and qasync. |
+| [Travel by voice](../guide/ui.md#plan-a-trip-by-voice) | `python examples/roomkit_travel.py --live` | A French travel agent builds photo cards and an itinerary. Reply by voice, click or keyboard. Use `--test` for an offline check. |
+| [Travel with Gemini Live Duplex](../guide/ui.md#gemini-live-duplex) | `python examples/roomkit_travel.py --gemini` | Talk while Gemini speaks or updates the photo cards. Use `--test-gemini` to try the protocol offline without a key or audio devices. |
 | Delegated read | `python examples/roomkit_delegate.py` | A principal delegates to a researcher and receives its report |
 | Native window, macOS | `python examples/roomkit_native_window.py --demo` | Swift opens a test window. A scripted RoomKit agent reads it with the Rust backend. Add `--screenshot` for a PNG or replace `--demo` with `--title 'Calculator'` for an existing window. |
 | Native actions, macOS | `python examples/roomkit_native_actions.py --agent --pointer` | Watch a local RoomKit agent copy and verify a randomized order number, then test pointer events and interruption. Omit `--agent` for the Unicode and protected-field checks. [Animated preview](../guide/assets/native-cursor.gif) · [Permissions and options](../crates/roomkit-tools-computer-use/README.md#run-from-the-repository-root) |

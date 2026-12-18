@@ -124,6 +124,7 @@ from .roomkit import (
     Copy,
     DelegateTask,
     Diff,
+    DismissUi,
     DocsList,
     DocsRead,
     DocsSearch,
@@ -168,6 +169,7 @@ from .roomkit import (
     ScreenCapture,
     SelectedText,
     Shell,
+    ShowUi,
     TaskStatus,
     TelephonyBlindTransfer,
     TelephonyCall,
@@ -178,6 +180,7 @@ from .roomkit import (
     TimerList,
     TimerStart,
     Trash,
+    UpdateUi,
     ViewImage,
     WebFetch,
     WebSearch,
@@ -198,12 +201,17 @@ from .telephony import (
     TelephonyScope,
     TelephonySendDtmfTool,
 )
+from .ui import UiSession
 from .watches import WatchTool
 from .weather import WeatherTool
 from .web import WebFetchTool
 from .workspace import Workspace
 
 __all__ = [
+    "DismissUi",
+    "ShowUi",
+    "UpdateUi",
+    "UiSession",
     "ActiveWindow",
     "ActiveWindowTool",
     "AppList",

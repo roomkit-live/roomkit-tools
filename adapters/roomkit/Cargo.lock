@@ -2522,6 +2522,7 @@ dependencies = [
  "roomkit-tools-schedule",
  "roomkit-tools-search",
  "roomkit-tools-telephony",
+ "roomkit-tools-ui",
  "roomkit-tools-watches",
  "roomkit-tools-weather",
  "roomkit-tools-web",
@@ -2568,6 +2569,19 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+ "tokio-util",
+]
+
+[[package]]
+name = "roomkit-tools-ui"
+version = "0.6.0"
+dependencies = [
+ "jiff 1.1.0",
+ "roomkit-tools-core",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
  "tokio-util",
 ]
 
