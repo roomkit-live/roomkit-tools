@@ -224,6 +224,8 @@ async def attach_agent(kit, chat, planner):
         " l’ordre, répétitions incluses. Lis le résultat affiché."
         " Pour sélectionner plusieurs fichiers contigus, clique sur le premier puis utilise"
         " Maj+flèche avec repeat pour les suivants. Vérifie le nombre sélectionné."
+        " La dernière image après un geste sert déjà de vérification. Si elle montre"
+        " le résultat, réponds directement. Redemande une image seulement si nécessaire."
         " Pour défiler, utilise computer_scroll sur la zone visible."
         " Cherche le nom localisé de l’app si nécessaire, par exemple Calculatrice pour calculette."
         " Une touche ambiguë ou absente des libellés peut être ciblée au centre en pixels."
@@ -284,9 +286,26 @@ class LocalTurns:
         self.preview = None
         self.preview_turn = None
         self.paused_reply = None
+        self.held_frame = None
         self.tasks = set()
         self.transcribing = asyncio.Lock()
         self.segments = []
+
+    def hold_first_frame(self):
+        """While Astra is thinking, a VAD onset may still turn out to be noise."""
+        chat = self.chat
+        if not (self.tasks and not chat.tool and chat.screen_task and chat.screen_task.done()):
+            return None
+        desktop = chat.desktop
+        if desktop.screen_size is None:
+            return None
+        try:
+            frame = desktop.screen.frame()
+        except (OSError, Refused):
+            return None
+        if frame[1:] == desktop.screen_size[1:]:
+            return frame
+        return None
 
     def audio(self, session, frame):
         chat = self.chat
@@ -313,11 +332,15 @@ class LocalTurns:
             return
         if event.type == VADEventType.SPEECH_START:
             self.planner.segment = self.planner.gate.begin()
-            self.planner.views.clear()
+            # Pause dispatch immediately, but don't invalidate the model's
+            # target IDs until we know there really is another instruction.
+            self.held_frame = self.hold_first_frame()
+            if self.held_frame is None:
+                self.planner.views.clear()
             print("TEN-VAD · speech start", flush=True)
             if self.tasks and self.paused_reply is None:
                 self.paused_reply = (chat.reply, chat.input_failed, chat.recovery)
-            chat.speech_start(session)
+            chat.speech_start(session, capture=self.held_frame is None)
         elif event.type == VADEventType.SPEECH_END and chat.hearing:
             print("TEN-VAD · speech end", flush=True)
             chat.speech_end(session)
@@ -371,6 +394,16 @@ class LocalTurns:
                 self.segments.append(text)
             if turn != chat.browser.turn or chat.stopped.is_set():
                 return
+            held, self.held_frame = self.held_frame, None
+            if held is not None:
+                if self.segments:
+                    chat.screen_task = asyncio.create_task(
+                        chat.desktop.share_screen(turn, "speech", frame=held)
+                    )
+                else:
+                    # Same display dimensions. The original IDs still go through
+                    # live Dock/pixel checks and a native hit test before input.
+                    chat.desktop.screen_size = (turn, *held[1:])
             await asyncio.shield(chat.screen_task)
             if turn != chat.browser.turn or chat.stopped.is_set():
                 return
@@ -423,11 +456,13 @@ class LocalTurns:
                 self.planner.gate.resume(self.planner.segment)
             self.tasks.discard(asyncio.current_task())
             if not self.tasks and not chat.hearing:
+                self.held_frame = None
                 chat.pending.clear()
                 chat.response_end(None)
                 self.planner.views.clear()
 
     async def close(self):
+        self.held_frame = None
         self.chat.stop()
         await self.planner.early.discard()
         if self.preview:

@@ -314,6 +314,10 @@ still redirect a click.
   `×`, `÷`, `%`, `=` and `AC` against the corresponding button identifiers,
   so the caller doesn't need the localized spoken names. The keyboard
   equivalents `-`, `*` and `/` work as labels too.
+  In Finder icon view, file and folder images must expose a matching
+  filename and file URL. A PDF can also be addressed by its full stem
+  if the stem has no dots. A folder and a PDF matching the same label
+  make that label ambiguous. Use the complete filename to select the PDF.
   It returns the application, a target handle and the control center in global
   desktop points. The center must hit the control or a child of it on the
   main display. Missing, duplicate or obscured matches and incomplete

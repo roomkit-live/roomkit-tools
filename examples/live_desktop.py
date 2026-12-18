@@ -531,7 +531,7 @@ class Desktop:
         self.version = hashlib.sha256(f"{self.serial}:{text}".encode()).hexdigest()[:12]
         return {**report, "version": self.version}
 
-    async def share_screen(self, turn, reason):
+    async def share_screen(self, turn, reason, *, frame=None):
         """Send the latest locally captured frame only for speech or a tool call."""
         self.host.check_turn(turn)
         self.screen_size = None
@@ -550,7 +550,7 @@ class Desktop:
                     jpeg, width, height = await self.screen.fresh_frame(self.action_frame)
                     self.host.check_turn(turn)
                 else:
-                    jpeg, width, height = self.screen.frame()
+                    jpeg, width, height = frame if frame is not None else self.screen.frame()
                 if self.views:
                     # The stream may advance while this frame is being analysed.
                     self.sampled_frame = self.screen.sequence
@@ -608,20 +608,26 @@ class Desktop:
             return await self.windows(args, turn)
         changed = not self.window or self.window["window_id"] != args["window_id"]
         self.select(args["window_id"])
-        if changed:
-            # AppKit can populate title-bar groups lazily on the first AX query.
-            # Let it do so before issuing row numbers, keeping strict stale checks.
-            await self.snapshot(turn, False)
-            await asyncio.sleep(0.1)
-            self.host.check_turn(turn)
         # Only an explicit window inspection needs a crop for window-local gestures.
         display = self.full_screen and image and name != "computer_inspect_window"
-        result = await self.inspect(
-            turn,
-            offset_of(args),
-            require_front=name == "computer_current_window",
-            image=image and not display,
-        )
+        current = name == "computer_current_window"
+        try:
+            if changed:
+                # AppKit can populate title-bar groups lazily on the first AX query.
+                await self.snapshot(turn, False)
+                await asyncio.sleep(0.1)
+                self.host.check_turn(turn)
+            result = await self.inspect(
+                turn, offset_of(args), require_front=current, image=image and not display
+            )
+        except UnsupportedResourceError:
+            if not (self.full_screen and current and not image):
+                raise
+            # A newly focused app or an inline editor can still be settling.
+            # Retry only this bound window's pre-input read, never the keystroke.
+            await asyncio.sleep(0.12)
+            self.host.check_turn(turn)
+            result = await self.inspect(turn, require_front=True, image=False)
         if display:
             result["screen"] = await self.share_screen(turn, name)
         return result
@@ -764,16 +770,7 @@ class Desktop:
             and "version" not in args
         ):
             turn = self.host.turn
-            try:
-                window = await self.read(turn, "computer_current_window", {}, image=False)
-            except UnsupportedResourceError:
-                # Finder can create a transient surface when inline renaming starts.
-                # Re-read the same bound window once. Never retry the input.
-                if not self.window or self.window["application"] != "Finder":
-                    raise
-                await asyncio.sleep(0.12)
-                self.host.check_turn(turn)
-                window = await self.inspect(turn, require_front=True, image=False)
+            window = await self.read(turn, "computer_current_window", {}, image=False)
             args = {**args, "version": window["version"]}
         if name == "computer_focus_window":
             window_id = args["window_id"]

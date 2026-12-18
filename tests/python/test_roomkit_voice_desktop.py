@@ -606,6 +606,42 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
         self.driver.act.assert_awaited_once()
         self.assertIsNone(self.desktop.window)
 
+    async def test_chrome_rechecks_the_bound_window_before_sending_one_shortcut(self):
+        self.use_mouse()
+        self.show(CHROME)
+        self.say("Ouvre un onglet.")
+        self.driver.inspect_window.side_effect = [
+            live_desktop.UnsupportedResourceError("Window unavailable or changed."),
+            observation(PAGE),
+            observation(PAGE),
+            observation(),
+        ]
+        result = await self.call("computer_press_key", key="t", modifiers=["cmd"])
+        self.assertEqual(result.get("sent"), "press_key", result)
+        self.driver.act.assert_awaited_once_with(
+            {
+                "window_id": "chrome-1",
+                "action": {"type": "press_key", "key": "t", "modifiers": ["cmd"]},
+                "delivery_mode": "foreground",
+            }
+        )
+        for c in self.driver.inspect_window.await_args_list:
+            self.assertEqual(c.args[0]["window_id"], "chrome-1")
+
+    async def test_failed_shortcut_refreshes_screen_without_redelivery_or_private_errors(self):
+        self.use_mouse()
+        self.show(CHROME)
+        self.say("Ouvre un onglet.")
+        self.driver.act.side_effect = live_desktop.UnsupportedResourceError(
+            "Inspect the bound window again before sending input. Private window title"
+        )
+        result = await self.call("computer_press_key", key="t", modifiers=["cmd"])
+        self.assertIn("Window changed since inspection", result["error"])
+        self.assertEqual(result["screen"]["display"], "main")
+        self.assertNotIn("Private window", str(result))
+        self.assertNotIn("sent", result)
+        self.driver.act.assert_awaited_once()
+
     async def test_finder_rename_rechecks_the_same_window_before_typing_once(self):
         self.use_mouse()
         self.show({**WINDOW, "application": "Finder"})

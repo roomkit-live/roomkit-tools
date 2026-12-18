@@ -79,6 +79,29 @@ class NativeObservation(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(UnsupportedResourceError):
             await mouse.label_target("42+42=")
 
+    @unittest.skipUnless(
+        sys.platform == "darwin" and os.getenv("ROOMKIT_TEST_FINDER_ICONS"),
+        "requires a test folder visible in Finder icon view",
+    )
+    async def test_finder_icons_without_opening_any_file(self):
+        driver = NativeDriver()
+        windows = (await driver.list_windows({}))["data"]["windows"]
+        if (
+            not windows
+            or windows[0]["application"] != "Finder"
+            or windows[0]["title"] != os.environ["ROOMKIT_TEST_FINDER_ICONS"]
+        ):
+            self.fail("Bring the Finder fixture to the front.")
+        mouse = NativeMouse()
+        self.addCleanup(mouse.stop)
+        folder = await mouse.label_target("RBC")
+        pdf = await mouse.label_target("2025FR.pdf")
+        self.assertEqual(folder["application"], "Finder")
+        self.assertNotEqual(folder["point"], pdf["point"])
+        self.assertEqual(await mouse.label_target("2025FR"), pdf)
+        with self.assertRaises(UnsupportedResourceError):
+            await mouse.label_target("2025")
+
     async def test_read_only_and_no_implicit_discovery(self):
         driver = NativeDriver()
         self.assertEqual(driver.is_available(), sys.platform == "darwin")

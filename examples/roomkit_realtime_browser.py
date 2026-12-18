@@ -308,7 +308,7 @@ class Conversation:
                 self.desktop.share_screen(self.browser.turn, "speech")
             )
 
-    def speech_start(self, session):
+    def speech_start(self, session, *, capture=True):
         if self.stopped.is_set():
             return
         self.confirmed = None
@@ -328,7 +328,8 @@ class Conversation:
         self.final.clear()
         self.transcript = ""
         self.remaining = 0
-        self.start_screen()
+        if capture:
+            self.start_screen()
 
     def caption(self, text, final=True):
         if self.browser.cursor and text:
@@ -764,14 +765,34 @@ class Conversation:
                         "screen": await self.desktop.share_screen(turn, "label unavailable"),
                     }
                 except UnsupportedResourceError as exc:
-                    if not self.full_screen or "Mouse target unavailable" not in str(exc):
+                    if not self.full_screen:
                         raise
-                    result = {
-                        "error": "Mouse target changed or unavailable. No click sent.",
-                        "executed": False,
-                        "next": "Locate the target again on the refreshed screen.",
-                        "screen": await self.desktop.share_screen(turn, "target changed"),
-                    }
+                    if "Mouse target unavailable" in str(exc):
+                        result = {
+                            "error": "Mouse target changed or unavailable. No click sent.",
+                            "executed": False,
+                            "next": "Locate the target again on the refreshed screen.",
+                            "screen": await self.desktop.share_screen(turn, "target changed"),
+                        }
+                    elif name in {"computer_press_key", "computer_type_text"}:
+                        if "No focused accessibility element" in str(exc):
+                            raise
+                        if "Inspect the bound window" in str(exc):
+                            issue = "Window changed since inspection."
+                        elif "Window unavailable" in str(exc):
+                            issue = "Window unavailable or changed."
+                        elif "did not answer" in str(exc):
+                            issue = "Application did not answer Accessibility."
+                        else:
+                            issue = "Keyboard target unavailable."
+                        result = {
+                            "error": f"{issue} Input unverified.",
+                            "next": "Check the current screen and focus before any further input. "
+                            "Do not repeat a shortcut or text already delivered.",
+                            "screen": await self.desktop.share_screen(turn, "keyboard target"),
+                        }
+                    else:
+                        raise
                 finally:
                     self.tool = None
                 self.browser.check_turn(turn)
@@ -866,6 +887,8 @@ class Conversation:
                         if "version" in result
                         else "Cible introuvable, aucun clic."
                     )
+                elif status == "refreshed" and name in {"computer_press_key", "computer_type_text"}:
+                    self.recovery = failed
                 elif result.get("interrupted"):
                     self.caption("Interrompu par le clavier ou la souris.")
                 elif name == "computer_double_click_mouse" and result.get("sent") == "mouse_click":

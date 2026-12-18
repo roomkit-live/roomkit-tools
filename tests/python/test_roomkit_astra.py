@@ -710,6 +710,62 @@ class AstraTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Documents", sent)
         self.assertIn("input_image", sent)
 
+    async def test_empty_speech_during_planning_keeps_the_checked_dock_reference(self):
+        self.finder_frames([[], ["Documents"]])
+        planning, release = asyncio.Event(), asyncio.Event()
+
+        async def pending():
+            key = f"{self.planner.views.sequence}.1"
+            await release.wait()
+            return {"target": key}
+
+        same_request = self.planner.same_request
+
+        def compare(preview, final):
+            matched = same_request(preview, final)
+            if matched:
+                planning.set()
+            return matched
+
+        self.enterContext(patch.object(self.planner, "same_request", side_effect=compare))
+        self.answers = [pending, "Finder ouvert."]
+        await self.start_preview("Ouvre Finder.")
+        first = asyncio.create_task(self.finish_preview("Ouvre Finder."))
+        await asyncio.wait_for(planning.wait(), 2)
+        try:
+            sequence = self.planner.views.sequence
+            await self.command("")
+            self.assertEqual(self.planner.views.sequence, sequence)
+        finally:
+            release.set()
+        await first
+        self.mouse.perform.assert_awaited_once_with("finder", True)
+        self.assertEqual(len(self.requests), 2)
+        self.assertIn("Documents", json.dumps(self.requests[-1][1]["input"]))
+        self.assertIsNone(self.turns.held_frame)
+
+    async def test_empty_speech_never_restores_a_changed_dock_target(self):
+        self.finder_frames([[], ["Changed"]])
+        planning, release = asyncio.Event(), asyncio.Event()
+
+        async def pending():
+            key = f"{self.planner.views.sequence}.1"
+            planning.set()
+            await release.wait()
+            return {"target": key}
+
+        self.answers = [pending, "Oups."]
+        first = asyncio.create_task(self.command("Ouvre Finder."))
+        await asyncio.wait_for(planning.wait(), 2)
+        try:
+            self.mouse.dock_items.return_value["items"][0]["target_id"] = "different"
+            await self.command("")
+        finally:
+            release.set()
+        await first
+        self.mouse.perform.assert_not_awaited()
+        self.assertIn("No click sent", json.dumps(self.requests[-1][1]["input"]))
+
     async def test_empty_speech_preserves_the_running_task(self):
         planning = asyncio.Event()
         ready = asyncio.Event()
@@ -746,7 +802,11 @@ class AstraTests(unittest.IsolatedAsyncioTestCase):
         ready.set()
         await first
         self.mouse.label_target.assert_awaited_once_with("Images")
-        self.assertIn("Non, clique sur Images.", json.dumps(self.requests[1][1]["input"]))
+        corrected = json.dumps(self.requests[1][1]["input"])
+        self.assertIn("Non, clique sur Images.", corrected)
+        self.assertIn("data:image/jpeg;base64,AQ==", corrected)
+        self.assertNotIn("data:image/jpeg;base64,AA==", corrected)
+        self.assertIsNone(self.turns.held_frame)
         self.assertEqual(self.host.cursor.caption, ("Images ouvert.", True))
 
     async def test_speech_during_local_stt_preserves_both_phrases(self):

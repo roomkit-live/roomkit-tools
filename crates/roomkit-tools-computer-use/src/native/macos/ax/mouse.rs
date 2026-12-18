@@ -8,7 +8,7 @@ use crate::native::{
     tree::{self, Element as _},
 };
 use objc2_app_kit::{NSEvent, NSRunningApplication};
-use objc2_core_foundation::{CFRetained, CFType, CGPoint};
+use objc2_core_foundation::{CFRetained, CFType, CFURL, CGPoint};
 use objc2_core_graphics::{
     CGDisplayBounds, CGEvent as Event, CGEventField, CGEventFlags, CGEventSource,
     CGEventSourceStateID, CGEventTapLocation, CGEventType as Kind, CGMainDisplayID, CGMouseButton,
@@ -230,8 +230,31 @@ fn calculator_key(label: &str) -> Option<&'static str> {
     })
 }
 
-fn matches_control(node: &Element, finder: bool, exact: bool, key: Option<&str>) -> Result<bool> {
+// Finder's icon view exposes the name on AXImage. Require both the
+// filename and file URL to avoid matching decorative or toolbar images.
+fn finder_name(filename: &str, name: &str) -> bool {
+    filename == name || (!name.contains('.') && filename.strip_suffix(".pdf") == Some(name))
+}
+
+fn matches_control(
+    node: &Element,
+    finder: bool,
+    exact: bool,
+    key: Option<&str>,
+    name: &str,
+) -> Result<bool> {
     let role = node.public_role()?;
+    if finder && role.as_deref() == Some("AXImage") {
+        return Ok(node
+            .text("AXFilename")?
+            .is_some_and(|f| finder_name(&normalized(&f), name))
+            && node
+                .attribute("AXURL")?
+                .as_ref()
+                .and_then(|v| v.downcast_ref::<CFURL>())
+                .and_then(CFURL::scheme)
+                .is_some_and(|v| v.to_string() == "file"));
+    }
     if !exact {
         return Ok(role.as_deref() == Some("AXButton")
             && key.is_some()
@@ -269,6 +292,7 @@ fn labeled(salt: &RandomState, label: &str, cancel: &CancellationToken) -> Resul
             .and_then(|p| p.bundleIdentifier())
             .is_some_and(|id| id.to_string() == "com.apple.calculator")
     });
+    let finder = super::is_finder(app.pid);
     let mut matches = Vec::new();
     let chromium = super::request_page(&app, front);
     for attempt in 0..=1 {
@@ -283,8 +307,9 @@ fn labeled(salt: &RandomState, label: &str, cancel: &CancellationToken) -> Resul
             }
         }
         let (_, truncated) = tree::visit(window.clone(), cancel, |_, node, first| {
-            let exact = first.is_some_and(|v| normalized(v) == name);
-            if exact || key.is_some() {
+            let label = first.map(normalized);
+            let exact = label.as_deref() == Some(name.as_str());
+            if exact || key.is_some() || (finder && label.is_some_and(|f| finder_name(&f, &name))) {
                 matches.push((node.clone(), exact));
             }
         })?;
@@ -297,11 +322,10 @@ fn labeled(salt: &RandomState, label: &str, cancel: &CancellationToken) -> Resul
             break;
         }
     }
-    let finder = super::is_finder(app.pid);
     let mut found = None;
     for (node, exact) in matches {
         check(cancel)?;
-        if !matches_control(&node, finder, exact, key)? {
+        if !matches_control(&node, finder, exact, key, &name)? {
             continue;
         }
         let (Some([x, y]), Some([w, h])) = (node.pair("AXPosition", 1)?, node.pair("AXSize", 2)?)
@@ -550,7 +574,24 @@ pub(in crate::native) fn dispatch_mouse(
 
 #[cfg(test)]
 mod tests {
-    use super::{calculator_key, normalized};
+    use super::{calculator_key, finder_name, normalized};
+
+    #[test]
+    fn finder_icons_require_the_complete_name_or_a_pdf_stem() {
+        assert!(finder_name("rbc", "rbc"));
+        assert!(finder_name("2025fr.pdf", "2025fr.pdf"));
+        assert!(finder_name("2025fr.pdf", "2025fr"));
+        for file in [
+            "rbc 2025fr.pdf",
+            "2025fr.zip",
+            "2025fr.app",
+            "2025fr.pdf.app",
+            "2025fr-2.pdf",
+        ] {
+            assert!(!finder_name(file, "2025fr"));
+        }
+        assert!(!finder_name("2025fr.pdf.pdf", "2025fr.pdf"));
+    }
 
     #[test]
     fn calculator_symbols_match_only_whole_key_labels() {

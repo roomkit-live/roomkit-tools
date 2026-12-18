@@ -110,6 +110,12 @@ computer_click_mouse(
 )
 ```
 
+In Finder icon view, a named double-click can target a folder or file
+even when OCR misses the text below the icon. For a PDF such as
+`2025FR.pdf`, the name `2025FR` also works if unambiguous. A partial
+name such as `2025` does not match that file. The driver checks the
+visible icon against Finder's filename and file URL on every lookup.
+
 The host waits for the complete call. It validates up to eight follow-up
 clicks before starting. After each gesture it looks for the next exact,
 unique label in new frames from the local stream. Single characters and
@@ -166,7 +172,9 @@ the window before every key and stops if focus changes. `keys_sent`
 counts keyboard inputs. Check the selection on the final image.
 The Astra demo keeps the full accessibility tree local for keyboard
 receipts accompanied by a new display image. An explicit window
-inspection can still provide text.
+inspection can still provide text. When a new foreground window is still
+loading, the host can retry the pre-input read once on the same window.
+A failed keyboard dispatch is never automatically replayed.
 
 ### What runs in Rust
 
@@ -212,10 +220,13 @@ along with the earlier request and tool results. A correction such as
 “Non, va dans Images” changes what the agent should do next. The agent
 checks the latest screen before continuing.
 
-Speech pauses the next gesture and interrupts pointer motion. If Cohere
-returns an empty transcript, the running task can continue. If it hears
-a new instruction, the demo discards any pending gesture based on the old
-request. A gesture that already reached the Mac can have taken effect.
+Speech pauses the next gesture and interrupts pointer motion. During
+planning the demo holds the new first-word frame locally until Cohere
+returns text. If the transcript is empty and the display size is unchanged,
+the running request can still use its original visual IDs. The host checks
+the current Dock or pixels and the native target before clicking. A real
+correction replaces the observation and cancels any pending gesture based
+on the old request. A gesture that already reached the Mac can have taken effect.
 
 Check for `Listening · Mac desktop · FULL SCREEN`. The
 [ScreenCaptureKit helper](../crates/roomkit-tools-computer-use/src/screen.swift) starts local
