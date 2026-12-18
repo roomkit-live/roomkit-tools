@@ -7,6 +7,7 @@ import importlib.util
 import inspect
 import json
 import os
+import re
 import signal
 import sys
 import time
@@ -26,6 +27,7 @@ from live_desktop import (
     SCREEN_PROMPT,
     WINDOW_PROMPT,
     Desktop,
+    KeyboardInspectionError,
     LabelUnavailable,
     needs_confirmation,
     offset_of,
@@ -170,6 +172,31 @@ WRITES = {
     "browser_follow",
     "browser_scroll",
 }
+
+
+def native_issue(exc):
+    """Report only fixed driver diagnostics, never private OS error text."""
+    message = str(exc)
+    status = re.search(r"\(AX status (-?\d{1,6})\)", message)
+    if status:
+        return f"macOS Accessibility failed (AX status {status[1]})."
+    if "Inspect the bound window" in message:
+        return "Window changed since inspection."
+    for reason in (
+        "No Accessibility window matches the desktop frame.",
+        "Multiple windows share this frame.",
+        "Accessibility and desktop window titles differ.",
+        "Accessibility window moved during inspection.",
+        "Desktop window changed during inspection.",
+        "Cannot associate keyboard focus with the bound window.",
+        "Keyboard focus changed during text delivery.",
+        "Window unavailable or changed.",
+        "Application did not answer Accessibility.",
+        "The target does not support this accessibility operation.",
+    ):
+        if reason in message:
+            return reason
+    return None
 
 
 def validate(tools, name, args):
@@ -764,6 +791,15 @@ class Conversation:
                         "use its center x,y alone. Do not repeat the failed label lookup.",
                         "screen": await self.desktop.share_screen(turn, "label unavailable"),
                     }
+                except KeyboardInspectionError as exc:
+                    issue = native_issue(exc.__cause__) or "Window unavailable."
+                    result = {
+                        "error": f"{exc} {issue} No input sent.",
+                        "executed": False,
+                        "next": "Check the new image. Locate the intended field or control "
+                        "visually before retrying. Do not repeat the same failing call.",
+                        "screen": await self.desktop.share_screen(turn, "keyboard inspection"),
+                    }
                 except UnsupportedResourceError as exc:
                     if not self.full_screen:
                         raise
@@ -777,14 +813,7 @@ class Conversation:
                     elif name in {"computer_press_key", "computer_type_text"}:
                         if "No focused accessibility element" in str(exc):
                             raise
-                        if "Inspect the bound window" in str(exc):
-                            issue = "Window changed since inspection."
-                        elif "Window unavailable" in str(exc):
-                            issue = "Window unavailable or changed."
-                        elif "did not answer" in str(exc):
-                            issue = "Application did not answer Accessibility."
-                        else:
-                            issue = "Keyboard target unavailable."
+                        issue = native_issue(exc) or "Keyboard target unavailable."
                         result = {
                             "error": f"{issue} Input unverified.",
                             "next": "Check the current screen and focus before any further input. "
@@ -847,6 +876,8 @@ class Conversation:
                     "executed": False,
                     "next": "Locate the intended field on screen and click it to focus it.",
                 }
+            elif isinstance(exc, UnsupportedResourceError) and (issue := native_issue(exc)):
+                result = {"error": issue}
             else:
                 result = {
                     "error": f"{type(exc).__name__}: target unavailable or changed. "
@@ -885,6 +916,8 @@ class Conversation:
                     self.recovery = (
                         "Fenêtre modifiée, aucune saisie."
                         if "version" in result
+                        else "Fenêtre illisible, aucune saisie."
+                        if name in {"computer_press_key", "computer_type_text"}
                         else "Cible introuvable, aucun clic."
                     )
                 elif status == "refreshed" and name in {"computer_press_key", "computer_type_text"}:
@@ -894,7 +927,7 @@ class Conversation:
                 elif name == "computer_double_click_mouse" and result.get("sent") == "mouse_click":
                     self.caption("Un seul clic envoyé.")
                 elif result.get("text_observed") is False:
-                    self.caption("Texte saisi introuvable à l’écran.")
+                    self.caption("Saisie envoyée, résultat incertain.")
                 elif result.get("executed") is False:
                     if "screen" in result:
                         self.caption("Cible et écran indisponibles.")

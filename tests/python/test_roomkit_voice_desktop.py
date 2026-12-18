@@ -295,7 +295,7 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("screen", result)
         self.assertIn("before submitting", result["next"])
         self.chat.hear(None, "Voilà, le texte est bien écrit.", "assistant", True)
-        self.assertEqual(self.host.cursor.caption, ("Texte saisi introuvable à l’écran.", True))
+        self.assertEqual(self.host.cursor.caption, ("Saisie envoyée, résultat incertain.", True))
         self.driver.act.assert_awaited_once()
         self.driver.act.return_value = {"data": {"effect": "text_observed"}}
         result = await self.call("computer_type_text", text="Roomkit Live")
@@ -628,6 +628,40 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
         for c in self.driver.inspect_window.await_args_list:
             self.assertEqual(c.args[0]["window_id"], "chrome-1")
 
+    async def test_unreadable_window_reports_no_dispatch_and_keeps_private_text_local(self):
+        self.use_mouse()
+        self.show(CHROME)
+        self.say("Écris dans la barre.")
+        self.driver.inspect_window.side_effect = live_desktop.UnsupportedResourceError(
+            "macOS Accessibility failed (AX status -25200). Private window title"
+        )
+        result = await self.call("computer_type_text", text="test")
+        self.driver.act.assert_not_awaited()
+        self.assertIs(result["executed"], False)
+        self.assertIn("AX status -25200", result["error"])
+        self.assertIn("No input sent", result["error"])
+        self.assertNotIn("Private window", str(result))
+        self.assertEqual(result["screen"]["display"], "main")
+        self.assertEqual(self.chat.recovery, "Fenêtre illisible, aucune saisie.")
+
+    async def test_late_preparation_failure_does_not_claim_a_key_was_sent(self):
+        self.use_mouse()
+        self.show(WINDOW)
+        self.say("Appuie sur Entrée.")
+        self.driver.inspect_window.side_effect = [
+            observation(),
+            observation(),
+            live_desktop.UnsupportedResourceError(
+                "Accessibility and desktop window titles differ. Private title"
+            ),
+        ]
+        result = await self.call("computer_press_key", key="enter")
+        self.driver.act.assert_not_awaited()
+        self.assertIs(result["executed"], False)
+        self.assertIn("recheck", result["error"])
+        self.assertIn("titles differ", result["error"])
+        self.assertNotIn("Private", str(result))
+
     async def test_failed_shortcut_refreshes_screen_without_redelivery_or_private_errors(self):
         self.use_mouse()
         self.show(CHROME)
@@ -637,6 +671,8 @@ class VoiceDesktopTests(unittest.IsolatedAsyncioTestCase):
         )
         result = await self.call("computer_press_key", key="t", modifiers=["cmd"])
         self.assertIn("Window changed since inspection", result["error"])
+        self.assertIn("Input unverified", result["error"])
+        self.assertNotIn("executed", result)
         self.assertEqual(result["screen"]["display"], "main")
         self.assertNotIn("Private window", str(result))
         self.assertNotIn("sent", result)

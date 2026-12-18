@@ -197,7 +197,9 @@ class NativeChromeInput(unittest.IsolatedAsyncioTestCase):
                 document.title = 'Double ' + clicks.join(',') + '/' + e.detail;
               const field = document.querySelector('input');
               let submitted = 0;
-              field.onbeforeinput = e => {{ if (e.data === 'x') e.preventDefault() }};
+              field.onbeforeinput = e => {{
+                if (e.data === 'x' || e.data === 'Live') e.preventDefault()
+              }};
               field.form.onsubmit = e => {{
                 e.preventDefault();
                 document.title = field.value === '{text}' ? 'Submitted ' + ++submitted : 'Wrong';
@@ -212,6 +214,7 @@ class NativeChromeInput(unittest.IsolatedAsyncioTestCase):
             "--disable-extensions",
             "--disable-sync",
             "--disable-background-networking",
+            "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost",
             "--new-window",
             page.as_uri(),
             env={k: os.environ[k] for k in ("HOME", "PATH", "TMPDIR") if k in os.environ},
@@ -256,6 +259,8 @@ class NativeChromeInput(unittest.IsolatedAsyncioTestCase):
 
             self.assertEqual(await send("type_text", text="x"), "text_unconfirmed")
             self.assertEqual(await send("type_text", text=text), "text_observed")
+            # A rejected insert must not be confirmed by a pre-existing substring.
+            self.assertEqual(await send("type_text", text="Live"), "text_unconfirmed")
             await send("press_key", key="enter")
             await asyncio.sleep(0.5)
             self.assertEqual((await front())["title"], "Submitted 1")
@@ -270,6 +275,42 @@ class NativeChromeInput(unittest.IsolatedAsyncioTestCase):
                 while (current := await front()).get("title") != "Double 1,2/2":
                     self.assertEqual(current.get("window_id"), target["window_id"])
                     await asyncio.sleep(0.05)
+
+            # Exercise the omnibox after switching and closing tabs. The
+            # destination is our own file, even when Chrome shows suggestions.
+            async def wait_for_title(expected):
+                async with asyncio.timeout(5):
+                    while True:
+                        current = await front()
+                        self.assertEqual(current.get("window_id"), target["window_id"])
+                        if current["title"] == expected:
+                            return
+                        await asyncio.sleep(0.05)
+
+            async def new_tab():
+                previous = (await front())["title"]
+                await send("press_key", key="t", modifiers=["cmd"])
+                async with asyncio.timeout(5):
+                    while (current := await front()).get("title") == previous:
+                        self.assertEqual(current["window_id"], target["window_id"])
+                        await asyncio.sleep(0.05)
+                await asyncio.sleep(0.4)
+                # Type into the newly focused address bar before any refocus.
+                # Replace the selection with a local file before submitting.
+                self.assertEqual(await send("type_text", text="sample.test"), "text_observed")
+                await send("press_key", key="l", modifiers=["cmd"])
+                self.assertEqual(await send("type_text", text=page.as_uri()), "text_observed")
+                await send("press_key", key="enter")
+                await wait_for_title(title)
+
+            await new_tab()
+            await send("press_key", key="1", modifiers=["cmd"])
+            await wait_for_title("Double 1,2/2")
+            await send("press_key", key="9", modifiers=["cmd"])
+            await wait_for_title(title)
+            await send("press_key", key="w", modifiers=["cmd"])
+            await wait_for_title("Double 1,2/2")
+            await new_tab()
         finally:
             driver.stop()
             if process.returncode is None:

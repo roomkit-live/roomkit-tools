@@ -1,6 +1,6 @@
 //! Resolve each target again through Accessibility before committing input.
 use super::super::{Mac, Platform, events};
-use super::{Element, Result, check, locate, present, stale, tree};
+use super::{Element, Result, check, locate, present, tree};
 use crate::native::{Delivery, Snapshot, Window, control::inspect_again};
 use crate::{ComputerActInput, ComputerAction, ComputerDeliveryMode};
 use objc2_core_foundation::{CFBoolean, CFRetained, CFString, CFType};
@@ -190,7 +190,9 @@ impl Destination<'_> {
             }
             node = node.child("AXParent")?;
         }
-        Err(stale())
+        Err(ToolError::UnsupportedResource(
+            "Cannot associate keyboard focus with the bound window.".into(),
+        ))
     }
 
     fn element(&self, snapshot: &Snapshot, row: u32, name: &str) -> Result<&'static str> {
@@ -253,11 +255,26 @@ impl Destination<'_> {
     }
 }
 
-// An AX write or a posted event is only a dispatch receipt. Check the
-// original, still public field without exposing its value or replaying input.
-fn observe_text(field: &Element, text: &str, cancel: &CancellationToken) -> Delivery {
+// AX reports offsets in UTF-16 units. Predict the edit locally, without
+// storing field contents in the snapshot, result or diagnostics.
+fn expected_edit(before: &str, selection: Option<(usize, usize)>, text: &str) -> Option<String> {
+    let (start, length) = selection.or_else(|| before.is_empty().then_some((0, 0)))?;
+    let end = start.checked_add(length)?;
+    let mut units: Vec<_> = before.encode_utf16().collect();
+    if end > units.len() {
+        return None;
+    }
+    units.splice(start..end, text.encode_utf16());
+    let expected = String::from_utf16(&units).ok()?;
+    (expected != before).then_some(expected)
+}
+
+// Posted events are only a dispatch receipt. Check the original public field
+// without replaying input, including after partial or unobservable writes.
+fn observe_text(field: &Element, expected: Option<&str>, cancel: &CancellationToken) -> Delivery {
     use tree::Element as _;
     for _ in 0..5 {
+        let Some(expected) = expected else { break };
         if cancel.is_cancelled() {
             break;
         }
@@ -266,16 +283,16 @@ fn observe_text(field: &Element, text: &str, cancel: &CancellationToken) -> Deli
             break;
         }
         if let Ok(Some(value)) = field.text("AXValue")
-            && value.contains(text)
+            && value == expected
         {
             return Delivery {
-                message: "The focused field contains the requested text.",
+                message: "Observed the expected edit in the focused field.",
                 effect: "text_observed",
             };
         }
     }
     Delivery {
-        message: "Text sent but not observed in the field. Inspect before continuing.",
+        message: "Text sent but the edit could not be verified. Inspect before continuing.",
         effect: "text_unconfirmed",
     }
 }
@@ -319,14 +336,21 @@ pub(in crate::native::macos) fn perform(
             // Web views may acknowledge AXSelectedText without changing the page.
             // Never turn literal control characters into shortcuts or a submission.
             if dest.foreground && !text.chars().any(char::is_control) {
+                let expected = field
+                    .text("AXValue")
+                    .ok()
+                    .flatten()
+                    .and_then(|before| expected_edit(&before, field.selection(), text));
                 events::text(window, text, cancel, || {
                     dest.verify()?;
                     if dest.app.child(FOCUSED_ELEMENT)?.object != field.object {
-                        return Err(stale());
+                        return Err(ToolError::UnsupportedResource(
+                            "Keyboard focus changed during text delivery.".into(),
+                        ));
                     }
                     Ok(())
                 })?;
-                return Ok(observe_text(&field, text, cancel));
+                return Ok(observe_text(&field, expected.as_deref(), cancel));
             }
             dest.verify()?;
             field.set("AXSelectedText", &CFString::from_str(text))?;
@@ -355,4 +379,31 @@ pub(in crate::native::macos) fn perform(
         }
     }?;
     Ok(Delivery::sent(message))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn selection_uses_utf16_and_rejects_split_or_out_of_range_edits() {
+        assert_eq!(
+            expected_edit("a🎵bc", Some((3, 1)), "é").as_deref(),
+            Some("a🎵éc")
+        );
+        assert_eq!(expected_edit("🎵", Some((1, 0)), "a"), None);
+        assert_eq!(expected_edit("x", Some((2, 0)), "a"), None);
+        assert_eq!(expected_edit("x", Some((usize::MAX, 1)), "a"), None);
+        assert_eq!(expected_edit("x", None, "a"), None);
+        assert_eq!(expected_edit("", None, "a").as_deref(), Some("a"));
+    }
+
+    #[test]
+    fn text_that_was_already_present_is_not_evidence_of_an_edit() {
+        assert_eq!(expected_edit("old", Some((0, 3)), "old"), None);
+        assert_eq!(
+            expected_edit("old", Some((0, 0)), "old").as_deref(),
+            Some("oldold")
+        );
+    }
 }

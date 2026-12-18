@@ -148,10 +148,12 @@ selected window and have no protected ancestor. Only the focus read is retried.
 
 Foreground `type_text` sends printable text as Unicode keyboard events to
 the bound process. The driver checks that the same field has focus before
-each chunk. It then reads the field locally. An effect of `text_observed`
-means the field contains the requested text. The value may already have
-been there. An effect of `text_unconfirmed` means the read could not
-confirm the text. Inspect the screen before proceeding in that case.
+each chunk. It checks the field locally against the edit expected from
+the previous value and the UTF-16 selection. An effect of `text_observed`
+means the value changed and matched that edit exactly. An unchanged value,
+an unknown selection in a nonempty field or extra completion text can yield
+`text_unconfirmed`. Inspect the screen before proceeding. The comparison
+does not log field values or retry input.
 Background input and literal text containing control characters still use
 Accessibility so a newline in text cannot act as the Return key.
 

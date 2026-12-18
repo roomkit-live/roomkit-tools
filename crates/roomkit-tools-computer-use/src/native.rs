@@ -308,7 +308,9 @@ fn observe(
     let recheck = || {
         check(cancel)?;
         if os.current(target)? != window {
-            return Err(stale());
+            return Err(ToolError::UnsupportedResource(
+                "Desktop window changed during inspection.".into(),
+            ));
         }
         Ok(())
     };

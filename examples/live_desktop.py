@@ -302,6 +302,10 @@ def needs_confirmation(proposal):
     return False
 
 
+class KeyboardInspectionError(Refused):
+    """The read failed before the host called the native input driver."""
+
+
 class LabelUnavailable(Refused):
     """A label lookup failed before any gesture was attempted."""
 
@@ -770,7 +774,10 @@ class Desktop:
             and "version" not in args
         ):
             turn = self.host.turn
-            window = await self.read(turn, "computer_current_window", {}, image=False)
+            try:
+                window = await self.read(turn, "computer_current_window", {}, image=False)
+            except UnsupportedResourceError as exc:
+                raise KeyboardInspectionError("Cannot inspect the active window.") from exc
             args = {**args, "version": window["version"]}
         if name == "computer_focus_window":
             window_id = args["window_id"]
@@ -873,7 +880,12 @@ class Desktop:
         action = proposal["action"].copy()
         kind = action["type"]
         capture = kind in {"click", "drag", "scroll"}
-        text, size, _ = await self.snapshot(turn, capture)
+        try:
+            text, size, _ = await self.snapshot(turn, capture)
+        except UnsupportedResourceError as exc:
+            if self.full_screen and not selecting and kind in {"press_key", "type_text"}:
+                raise KeyboardInspectionError("Cannot recheck the selected window.") from exc
+            raise
         if text != self.text:
             # Do not replay a stale action. A new version also invalidates any
             # confirmation tied to the earlier observation.

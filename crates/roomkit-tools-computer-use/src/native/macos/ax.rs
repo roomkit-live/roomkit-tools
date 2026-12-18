@@ -4,7 +4,8 @@ pub(super) mod mouse;
 use super::super::{Result, Window, check, stale, tree};
 pub(super) use input::perform;
 use objc2_core_foundation::{
-    CFArray, CFBoolean, CFGetTypeID, CFNumber, CFRetained, CFString, CFType, CFTypeID, CFURL,
+    CFArray, CFBoolean, CFGetTypeID, CFNumber, CFRange, CFRetained, CFString, CFType, CFTypeID,
+    CFURL,
 };
 use roomkit_tools_core::ToolError;
 use std::ptr::NonNull;
@@ -27,7 +28,7 @@ unsafe extern "C" {
         out: &mut *mut CFType,
     ) -> i32;
     fn AXValueGetTypeID() -> CFTypeID;
-    fn AXValueGetValue(value: &CFType, kind: u32, out: &mut [f64; 2]) -> bool;
+    fn AXValueGetValue(value: &CFType, kind: u32, out: *mut std::ffi::c_void) -> bool;
 }
 
 fn denied() -> ToolError {
@@ -45,7 +46,10 @@ fn present(status: i32) -> Result<bool> {
         -25204 => Err(ToolError::UnsupportedResource(
             "Application did not answer Accessibility.".into(),
         )),
-        _ => Err(stale()),
+        // Keep the numeric OS status. No attribute values, titles or URLs.
+        _ => Err(ToolError::UnsupportedResource(format!(
+            "macOS Accessibility failed (AX status {status})."
+        ))),
     }
 }
 
@@ -176,6 +180,24 @@ impl Element {
         Ok((children, more))
     }
 
+    fn selection(&self) -> Option<(usize, usize)> {
+        let value = self.attribute("AXSelectedTextRange").ok()??;
+        let mut range = CFRange::new(0, 0);
+        // SAFETY: kAXValueTypeCFRange (4) writes one CFRange to the live output.
+        // An unsupported selection is a missing observation, never a caret at 0.
+        unsafe {
+            if CFGetTypeID(Some(&value)) != AXValueGetTypeID()
+                || !AXValueGetValue(&value, 4, std::ptr::from_mut(&mut range).cast())
+            {
+                return None;
+            }
+        }
+        Some((
+            range.location.try_into().ok()?,
+            range.length.try_into().ok()?,
+        ))
+    }
+
     fn pair(&self, key: &str, kind: u32) -> Result<Option<[f64; 2]>> {
         let Some(value) = self.attribute(key)? else {
             return Ok(None);
@@ -186,7 +208,7 @@ impl Element {
         unsafe {
             if CFGetTypeID(Some(&value)) != AXValueGetTypeID()
                 || !matches!(kind, 1 | 2)
-                || !AXValueGetValue(&value, kind, &mut pair)
+                || !AXValueGetValue(&value, kind, std::ptr::from_mut(&mut pair).cast())
             {
                 return Ok(None);
             }
@@ -364,11 +386,15 @@ fn locate(window: &Window, cancel: &CancellationToken) -> Result<(Element, Eleme
             matched = Some(item);
         }
     }
-    let root = matched.ok_or_else(stale)?;
+    let root = matched.ok_or_else(|| {
+        ToolError::UnsupportedResource("No Accessibility window matches the desktop frame.".into())
+    })?;
     if let Some(ax_title) = root.text("AXTitle")?
         && !title_matches(window, &ax_title)
     {
-        return Err(stale());
+        return Err(ToolError::UnsupportedResource(
+            "Accessibility and desktop window titles differ.".into(),
+        ));
     }
     Ok((app, root))
 }
@@ -400,7 +426,9 @@ pub(super) fn read(window: &Window, cancel: &CancellationToken) -> Result<(Strin
     request_page(&app, window);
     let observed = tree::read(root.clone(), cancel)?;
     if !root.matches(window)? {
-        return Err(stale());
+        return Err(ToolError::UnsupportedResource(
+            "Accessibility window moved during inspection.".into(),
+        ));
     }
     Ok(observed)
 }
@@ -409,6 +437,17 @@ pub(super) fn read(window: &Window, cancel: &CancellationToken) -> Result<(Strin
 mod tests {
     use super::*;
     use crate::native::Target;
+
+    #[test]
+    fn ax_diagnostics_distinguish_os_errors_from_stale_handles() {
+        assert!(
+            matches!(present(-25200), Err(ToolError::UnsupportedResource(message))
+            if message.contains("AX status -25200"))
+        );
+        assert!(matches!(present(-25211), Err(ToolError::AccessRefused(_))));
+        assert!(matches!(present(-25212), Ok(false)));
+        assert!(matches!(present(-25205), Ok(false)));
+    }
 
     #[test]
     fn finder_exceptions_only_cover_display_metadata() {
