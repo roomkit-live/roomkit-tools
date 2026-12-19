@@ -220,6 +220,14 @@ class NativeDriver(ComputerBackend):
         """Bind input to one listed window for the lifetime of this driver."""
         self._native.enable_control(window_id)
 
+    async def keyboard_target(self) -> dict[str, Any]:
+        """Resolve the bound foreground keyboard target for immediate host use only."""
+        token = _native._Cancellation()
+        try:
+            return json.loads(await self._native.keyboard_target(token))
+        finally:
+            token.cancel()
+
     def cursor_events(self) -> list[dict[str, Any]]:
         """Start or drain the host's bounded cursor feed. Coordinates use desktop points."""
         return json.loads(self._native.cursor_events())

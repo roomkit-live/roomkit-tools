@@ -5,6 +5,7 @@
 )]
 
 mod ax;
+pub(super) use ax::keyboard_target;
 pub(super) use ax::mouse::dispatch_mouse;
 mod capture;
 mod events;

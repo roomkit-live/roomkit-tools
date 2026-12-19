@@ -668,6 +668,7 @@
     "enable_control": ["def", "window_id"],
     "inspect_window": ["async def", "arguments"],
     "is_available": ["def"],
+    "keyboard_target": ["async def"],
     "list_windows": ["async def", "arguments"],
     "stop": ["def"]
   },

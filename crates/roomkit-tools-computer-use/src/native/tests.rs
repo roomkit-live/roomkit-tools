@@ -119,6 +119,28 @@ async fn handles_survive_refresh_but_never_cross_sessions_or_process_lifetimes()
 }
 
 #[tokio::test]
+async fn keyboard_handoff_needs_a_live_binding_and_never_sends_input() {
+    let fake = Arc::new(Fake::default());
+    let driver = fake.driver();
+    let cancel = CancellationToken::new();
+    let input = select(&driver).await;
+    assert!(driver.keyboard_target(&cancel).await.is_err());
+    driver.enable_control(&input.window_id).unwrap();
+    fake.generations.fetch_add(1, Ordering::SeqCst);
+    assert!(matches!(
+        driver.keyboard_target(&cancel).await,
+        Err(ToolError::UnsupportedResource(_))
+    ));
+    driver.stop();
+    assert!(matches!(
+        driver.keyboard_target(&cancel).await,
+        Err(ToolError::Cancelled)
+    ));
+    assert_eq!(fake.actions.load(Ordering::SeqCst), 0);
+    assert_eq!(fake.captures.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
 async fn pixels_are_opt_in_and_never_a_fallback_after_denial() {
     let fake = Arc::new(Fake::default());
     let driver = fake.driver();

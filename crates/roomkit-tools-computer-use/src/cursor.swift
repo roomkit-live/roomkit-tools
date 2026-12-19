@@ -22,7 +22,9 @@ final class Companion: NSView {
     private static let ink = NSColor(srgbRed: 0.09, green: 0.11, blue: 0.18, alpha: 1)
     private var status: (String, NSColor)?
     private var tip = CGPoint(x: 36, y: 44)
-    private var trail: [CGPoint] = []
+    private static let trailDuration: TimeInterval = 0.15
+    private static let pulseDuration: TimeInterval = 0.48
+    private var trail: [(point: CGPoint, time: TimeInterval)] = []
     private var label = "Ready"
     private var tint = NSColor.systemIndigo
     private var pulse: TimeInterval = 0
@@ -31,7 +33,8 @@ final class Companion: NSView {
     private var revealTimer: Timer?
     private var dismissTimer: Timer?
     private var complete = false
-    private var timer: Timer?
+    private var flightTimer: Timer?
+    private var effectsTimer: Timer?
     private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
     private var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
@@ -71,8 +74,9 @@ final class Companion: NSView {
 
     private func move(to point: CGPoint) {
         if !reduceMotion && tip != point {
-            trail.append(tip)
+            trail.append((tip, now))
             if trail.count > 9 { trail.removeFirst() }
+            animateEffects()
         }
         tip = point
         needsDisplay = true
@@ -84,8 +88,8 @@ final class Companion: NSView {
         let start = tip
         let began = now
         let duration = reduceMotion ? 0.0 : 0.48
-        timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 1 / 60, repeats: true) { [weak self] tick in
+        flightTimer?.invalidate()
+        flightTimer = Timer.scheduledTimer(withTimeInterval: 1 / 60, repeats: true) { [weak self] tick in
             guard let self else {
                 tick.invalidate()
                 return
@@ -112,15 +116,25 @@ final class Companion: NSView {
         tint = color
         pulse = now
         needsDisplay = true
-        timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 1 / 60, repeats: true) { [weak self] tick in
+        flightTimer?.invalidate()
+        animateEffects()
+    }
+
+    // A move or interrupted drag may never receive a click or release cue.
+    private func animateEffects() {
+        guard effectsTimer == nil else { return }
+        effectsTimer = Timer.scheduledTimer(withTimeInterval: 1 / 60, repeats: true) { [weak self] tick in
             guard let self else {
                 tick.invalidate()
                 return
             }
-            if !trail.isEmpty { trail.removeFirst() }
+            let time = now
+            trail.removeAll { time - $0.time >= Self.trailDuration }
             needsDisplay = true
-            if now - pulse >= 0.48 { tick.invalidate() }
+            if trail.isEmpty && time - pulse >= Self.pulseDuration {
+                tick.invalidate()
+                effectsTimer = nil
+            }
         }
     }
 
@@ -232,12 +246,13 @@ final class Companion: NSView {
         func circle(_ p: CGPoint, _ r: CGFloat) -> NSBezierPath {
             NSBezierPath(ovalIn: NSRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r))
         }
-        for (index, point) in trail.enumerated() {
-            let alpha = CGFloat(index + 1) / 10
+        let time = now
+        for sample in trail {
+            let alpha = CGFloat(max(0, 1 - (time - sample.time) / Self.trailDuration))
             tint.withAlphaComponent(alpha * 0.58).setFill()
-            circle(point, 1.8 + alpha * 2.5).fill()
+            circle(sample.point, 1.8 + alpha * 2.5).fill()
         }
-        let t = (now - pulse) / 0.48
+        let t = (time - pulse) / Self.pulseDuration
         if !reduceMotion && t < 1 {
             let ripple = circle(tip, 5 + 25 * t)
             tint.withAlphaComponent(1 - t).setStroke()
@@ -294,7 +309,7 @@ final class Companion: NSView {
             at = CGPoint(x: p[0] - event.frame[0], y: event.frame[3] - p[1] + event.frame[1])
         }
         if event.action == "mouse" {
-            timer?.invalidate()
+            flightTimer?.invalidate()
             move(to: at)
             if event.phase == "scroll" { flash("Défilement", color: .systemTeal) }
             if event.phase == "click" { flash("Clic", color: .systemTeal) }
@@ -302,7 +317,7 @@ final class Companion: NSView {
             return
         }
         if event.action == "drag" {
-            timer?.invalidate()
+            flightTimer?.invalidate()
             track(at)
             if event.phase == "release" { flash("Released", color: .systemTeal) }
             return

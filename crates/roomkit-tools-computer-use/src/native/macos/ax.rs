@@ -2,6 +2,7 @@
 mod input;
 pub(super) mod mouse;
 use super::super::{Result, Window, check, stale, tree};
+pub(in crate::native) use input::keyboard_target;
 pub(super) use input::perform;
 use objc2_core_foundation::{
     CFArray, CFBoolean, CFGetTypeID, CFNumber, CFRange, CFRetained, CFString, CFType, CFTypeID,
@@ -368,7 +369,7 @@ pub(super) fn prefer_focused_window(windows: &mut [Window]) {
     }
 }
 
-fn locate(window: &Window, cancel: &CancellationToken) -> Result<(Element, Element)> {
+fn locate_frame(window: &Window, cancel: &CancellationToken) -> Result<(Element, Element)> {
     let app = application(window.target.pid)?;
     let (windows, more) = app.elements("AXWindows", crate::MAX_WINDOWS)?;
     if more {
@@ -389,6 +390,11 @@ fn locate(window: &Window, cancel: &CancellationToken) -> Result<(Element, Eleme
     let root = matched.ok_or_else(|| {
         ToolError::UnsupportedResource("No Accessibility window matches the desktop frame.".into())
     })?;
+    Ok((app, root))
+}
+
+fn locate(window: &Window, cancel: &CancellationToken) -> Result<(Element, Element)> {
+    let (app, root) = locate_frame(window, cancel)?;
     if let Some(ax_title) = root.text("AXTitle")?
         && !title_matches(window, &ax_title)
     {

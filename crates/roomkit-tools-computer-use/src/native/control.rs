@@ -120,6 +120,43 @@ impl NativeDriver {
             })
     }
 
+    /// Resolve the host-bound foreground window for an external input engine.
+    /// The OS PID, numeric `window_id` and `text_entry` flag are for immediate
+    /// host use only. No input is sent and no field value is returned.
+    ///
+    /// # Errors
+    /// Refuses unbound, stopped, ambiguous, protected or unfocused targets.
+    pub async fn keyboard_target(&self, cancel: &CancellationToken) -> Result<serde_json::Value> {
+        let bound = self.session.control.get().ok_or_else(inspect_again)?;
+        let mut permit = self
+            .permit(&bound.id, cancel)
+            .await?
+            .ok_or_else(inspect_again)?;
+        let target = bound.target;
+        let stop = self.session.stop.clone();
+        self.run(cancel, move |os, token| {
+            check(&stop)?;
+            // A handoff invalidates any unused authorization for native input.
+            *permit = None;
+            let window = os.current(target)?;
+            if window.target != target {
+                return Err(stale());
+            }
+            #[cfg(target_os = "macos")]
+            {
+                let result = super::macos::keyboard_target(&window, token)?;
+                check(&stop)?;
+                Ok(result)
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                let _ = (window, token);
+                Err(stale())
+            }
+        })
+        .await
+    }
+
     /// Permanently stop this driver's input, including queued calls and clones.
     /// An already delivered input cannot be undone. Reads remain available.
     pub fn stop(&self) {

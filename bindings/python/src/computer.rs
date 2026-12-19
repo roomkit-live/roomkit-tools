@@ -42,6 +42,25 @@ impl PythonComputerDriver {
             .map_err(|e| tool_error(&e))
     }
 
+    fn keyboard_target<'py>(
+        &self,
+        py: Python<'py>,
+        cancellation: &Cancellation,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let driver = self
+            .local
+            .clone()
+            .ok_or_else(|| InvalidInputError::new_err("Expected the native driver"))?;
+        let token = cancellation.token.clone();
+        crate::runtime::future_into_py(py, async move {
+            driver
+                .keyboard_target(&token)
+                .await
+                .map(|value| value.to_string())
+                .map_err(|e| tool_error(&e))
+        })
+    }
+
     fn cursor_events(&self) -> PyResult<String> {
         let driver = self
             .local

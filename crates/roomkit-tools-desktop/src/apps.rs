@@ -76,6 +76,57 @@ pub(crate) fn macos_apps(home: Option<&Path>) -> Vec<App> {
             launch: Launch::Bundle(finder),
         });
     }
+    #[cfg(target_os = "macos")]
+    if objc2::available!(macos = 15.4) {
+        // The host interpreter may use English even when Finder uses another language.
+        // Request the user's languages explicitly. Reading InfoPlist loads no app code.
+        use objc2_foundation::{NSBundle, NSLocale, NSString};
+        let languages = NSLocale::preferredLanguages();
+        let table = NSString::from_str("InfoPlist");
+        let keys = ["CFBundleDisplayName", "CFBundleName"].map(NSString::from_str);
+        return with_display_names(apps, |path| {
+            let bundle = NSBundle::bundleWithPath(&NSString::from_str(path.to_str()?))?;
+            keys.iter().find_map(|key| {
+                let name = bundle.localizedStringForKey_value_table_localizations(
+                    key,
+                    None,
+                    Some(&table),
+                    &languages,
+                );
+                (name != *key).then(|| name.to_string())
+            })
+        });
+    }
+    unique(apps)
+}
+
+/// Keep bundle names addressable. An alias must identify exactly one bundle
+/// and must never take precedence over an existing application name.
+#[cfg(any(target_os = "macos", test))]
+fn with_display_names(mut apps: Vec<App>, display: impl Fn(&Path) -> Option<String>) -> Vec<App> {
+    let mut aliases = std::collections::HashMap::new();
+    for app in &apps {
+        let Launch::Bundle(path) = &app.launch else {
+            continue;
+        };
+        let Some(name) = display(path) else { continue };
+        if name.trim().is_empty() || name.len() > 256 || name.chars().any(char::is_control) {
+            continue;
+        }
+        aliases
+            .entry(normalize(&name))
+            .and_modify(|v| *v = None)
+            .or_insert_with(|| {
+                Some(App {
+                    name,
+                    launch: app.launch.clone(),
+                })
+            });
+    }
+    for app in &apps {
+        aliases.remove(&normalize(&app.name));
+    }
+    apps.extend(aliases.into_values().flatten());
     unique(apps)
 }
 
@@ -237,9 +288,14 @@ pub(crate) fn resolve<'a>(apps: &'a [App], requested: &str) -> Result<&'a App, T
     if let Some(app) = apps.iter().find(|app| normalize(&app.name) == wanted) {
         return Ok(app);
     }
+    let mut bundles = HashSet::new();
     let partial: Vec<&App> = apps
         .iter()
         .filter(|app| normalize(&app.name).contains(&wanted))
+        .filter(|app| match &app.launch {
+            Launch::Bundle(path) => bundles.insert(path),
+            Launch::Desktop { .. } | Launch::StartApp(_) => true,
+        })
         .collect();
     match partial.as_slice() {
         [app] => Ok(app),
@@ -277,6 +333,26 @@ mod tests {
             name: name.into(),
             launch: Launch::Bundle(PathBuf::from(format!("/Applications/{name}.app"))),
         }
+    }
+
+    #[test]
+    fn localized_aliases_keep_exact_names_and_do_not_create_ambiguity() {
+        let apps = with_display_names(vec![app("Reader"), app("Mail")], |path| {
+            Some(
+                if path.ends_with("Reader.app") {
+                    "Reader FR"
+                } else {
+                    "Reader"
+                }
+                .into(),
+            )
+        });
+        let original = resolve(&apps, "Reader").unwrap();
+        assert_eq!(original.launch, app("Reader").launch);
+        assert_eq!(resolve(&apps, "Reader FR").unwrap().launch, original.launch);
+        assert_eq!(resolve(&apps, "Read").unwrap().launch, original.launch);
+        let duplicates = with_display_names(vec![app("One"), app("Two")], |_| Some("Both".into()));
+        assert!(resolve(&duplicates, "Both").is_err());
     }
 
     #[test]

@@ -297,6 +297,35 @@ fn observe_text(field: &Element, expected: Option<&str>, cancel: &CancellationTo
     }
 }
 
+// A host integrating a second input engine needs the current OS destination,
+// never an AX value or the text of a tab. Require the bound window, a unique
+// frame and actual keyboard focus even while the tab title is changing.
+pub(in crate::native) fn keyboard_target(
+    window: &Window,
+    cancel: &CancellationToken,
+) -> Result<serde_json::Value> {
+    use tree::Element as _;
+    let (app, root) = super::locate_frame(window, cancel)?;
+    let dest = Destination {
+        app,
+        root,
+        window,
+        foreground: true,
+        cancel,
+    };
+    dest.verify()?;
+    let (field, _restore) = dest.field()?;
+    let text_entry = matches!(
+        field.public_role()?.as_deref(),
+        Some("AXTextField" | "AXTextArea" | "AXComboBox")
+    );
+    dest.verify()?;
+    events::ready()?;
+    Ok(serde_json::json!({
+        "pid": window.target.pid, "window_id": window.target.number, "text_entry": text_entry
+    }))
+}
+
 pub(in crate::native::macos) fn perform(
     snapshot: &Snapshot,
     input: &ComputerActInput,

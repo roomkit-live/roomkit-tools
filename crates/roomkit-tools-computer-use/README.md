@@ -146,6 +146,14 @@ accessibility is off, the driver requests it temporarily and polls for focus.
 It restores the previous setting on exit. The control must belong to the
 selected window and have no protected ancestor. Only the focus read is retried.
 
+A host using an external input engine can call `NativeDriver.keyboard_target()`
+after binding a window. In Rust pass a cancellation token. The check requires a
+unique frame, a foreground window and a focused control with no protected
+ancestor. It returns the local PID, numeric window ID and a text-entry flag.
+Use them immediately inside the host. Never expose them to the model. This
+check sends no input, invalidates any pending native action snapshot and
+cannot prevent a subsequent focus change in another engine.
+
 Foreground `type_text` sends printable text as Unicode keyboard events to
 the bound process. The driver checks that the same field has focus before
 each chunk. It checks the field locally against the edit expected from
