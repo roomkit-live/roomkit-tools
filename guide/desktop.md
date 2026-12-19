@@ -12,8 +12,7 @@ and a fresh inspection. The [actions demo](../examples/roomkit_native_actions.py
 creates a temporary form, fills it, checks the visible result and closes it.
 The [voice example](../crates/roomkit-tools-computer-use/README.md#ask-for-roomkit-live-in-french)
 uses a separate Chrome profile and the same Rust cursor events to show
-which link the agent selects. For a conversation with a realtime model,
-see [Talk to a browser with RoomKit](realtime-browser.md).
+which link the agent selects.
 
 | Tool | What it does |
 | --- | --- |

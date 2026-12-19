@@ -314,8 +314,6 @@ def install_and_test(
         str(python),
         f"{package}[roomkit]",
         f"roomkit[vllm] @ git+https://github.com/roomkit-live/roomkit.git@{ROOMKIT_REVISION}",
-        "pillow",
-        "numpy",  # RoomKit computes PCM levels in the realtime audio tests.
         cwd=work,
     )
     run_tests(python, root, work, "test_roomkit*.py", ocr_env)

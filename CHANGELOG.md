@@ -9,88 +9,24 @@ User-visible changes by release.
   Python bindings and two Qt examples show how to render a view and
   return a selection to the agent.
 
-- The [Astra desktop demo](guide/voice-desktop.md#share-the-main-display)
-  accepts follow-up instructions during a task. Empty transcripts no longer
-  cancel the task. When a label lookup fails or a window changes before a
-  keystroke, the agent gets a fresh view before the bubble reports a failure.
-
-- The [full-screen Mac demo](guide/voice-desktop.md#point-and-click-with-the-real-mouse)
-  can double-click Finder files and folders with one tool call. Rust and
-  Python expose `NativeMouse.double_click`. Finder sidebar items can be
-  targeted by name. The Astra demo logs speech start and end from TEN-VAD.
-
-- The [full-screen Mac demo](guide/voice-desktop.md#share-the-main-display)
-  now uses GPT-6.3 Astra and local Cohere transcription on Apple silicon.
-  Run `./examples/roomkit_astra.sh` with `OPENAI_API_KEY` set. To keep
-  using Gemini Live for the full screen, select `--provider gemini`.
-
-- The [Mac voice demo](guide/voice-desktop.md#point-and-click-with-the-real-mouse)
-  can point and click by visible control label. Rust and Python expose
-  `NativeMouse.label_target` for that lookup. When a Dock icon is duplicated,
-  the demo can open the single running copy. Browser reads and current-window
-  reads keep the whole screen in view in full-screen sessions.
-
-- Fix macOS foreground typing in web views that acknowledge an edit
+- The interactive macOS voice assistant, its launcher, tests and guides
+  moved to OSKV. The native desktop APIs remain in RoomKit Tools.
+- Add `NativeScreen` for main display snapshots and `DesktopViews` to
+  resolve Dock and text targets against the latest frame. `ClickSequence`
+  checks each step of a path against a new observation.
+- Add `NativeMouse` in Rust and Python to move the physical pointer,
+  click, double-click and scroll on the main display. Use `label_target`
+  for visible controls and Finder sidebar items. The native cursor can
+  show gesture feedback and scrolling captions.
+- Add `NativeDriver.keyboard_target` to validate the focused window and
+  check protected fields before handing keyboard input to an external driver.
+- Rust code matching every `ComputerAction` variant must now handle the
+  native-only `FocusWindow {}` variant.
+- Fix foreground typing in macOS web views that acknowledge an edit
   without inserting text. The driver sends Unicode key events, checks the
   field and keeps keyboard focus on the browser under autocomplete popups.
-  The [voice demo](guide/voice-desktop.md#point-and-click-with-the-real-mouse)
-  recognizes Chrome by its short name, scales Gemini mouse coordinates
-  to the shared screen and logs the resulting pixel.
-
-- Fix foreground keyboard input on macOS when apps such as Spotify expose
-  their focused search field only with enhanced accessibility. The
-  [voice demo](guide/voice-desktop.md#play-music) identifies Return in the
-  log and shows keyboard failures in the cursor bubble.
-
-- The [full-screen voice demo](guide/voice-desktop.md#share-the-main-display)
-  starts local capture at launch and sends images on speech, after input
-  and on request. The model drives the visible desktop directly without
-  spoken confirmations, command patterns or click quotas. The pointer
-  shows brief replies in the rounded macOS system font.
-
-- [Realtime voice demos](guide/voice-desktop.md#follow-the-pointer) take
-  spoken requests and show replies in a scrolling caption bubble beside
-  the cursor. Add `--speak` to play response audio as well.
-
-- [Full-screen voice control](guide/voice-desktop.md#share-the-main-display)
-  opens a visible Dock app with a real mouse click. For a missing icon,
-  it looks up the exact app. The `app_open` tool stays in window-only mode.
-
-- Default to Gemini Live 1 in the [voice demo](guide/voice-desktop.md).
-  Window-only sessions keep spoken confirmation for inferred actions.
-
-- Add [physical mouse gestures](guide/voice-desktop.md#point-and-click-with-the-real-mouse)
-  in `--desktop --full-screen` voice sessions. The new Rust and Python
-  `NativeMouse` can point at screen pixels or visible Dock apps and
-  left-click. The cursor follows the gesture and Ctrl+C closes the voice
-  session and cursor together.
-
-- Add [main display sharing](guide/voice-desktop.md#share-the-main-display)
-  to the Mac voice demo with `--desktop --full-screen`. The voice provider
-  receives snapshots at speech start, on request and after actions. These
-  include the Dock, other windows and notifications when visible.
-
-- Center the agent pointer on the active display when a realtime voice
-  session starts.
-
-- [Desktop voice sessions](guide/voice-desktop.md#open-an-app-and-verify-the-result)
-  find running apps by name or runtime window title, check foreground
-  focus and inspect the result. The terminal shows both sides of the
-  conversation unless you pass `--no-transcript`. Rust exhaustive matches
-  on `ComputerAction` need the native-only `FocusWindow {}` variant.
-
-- Fix [existing browser access in desktop voice sessions](guide/voice-desktop.md#describe-a-browser-you-already-have-open).
-  The assistant can select a visible browser, describe its current tab and
-  refresh the same window on follow-up questions. The macOS driver requests
-  page accessibility data from already-running Chromium browsers.
-- Add [voice control of Mac applications](guide/voice-desktop.md) with
-  `--desktop` and a persistent cursor showing speech and tool activity
-  across windows in the realtime demo.
-- Add a [realtime voice browser example](guide/realtime-browser.md) for macOS
-  with OpenAI Realtime or Gemini Live, local WebRTC echo cancellation,
-  optional Jev checks and opt-in observations of a temporary Chrome window.
-  Discover and launch installed browsers, confirm public homepages by voice
-  and see transcripts and tool refusal reasons in the terminal.
+  It requests page accessibility data from already-running Chromium browsers
+  and finds focused fields in apps such as Spotify using enhanced accessibility.
 - Add [`NativeDriver`](crates/roomkit-tools-computer-use/README.md)
   in Rust and Python for macOS window discovery, accessibility text and
   optional single-window screenshots. Input defaults to off. Hosts can bind

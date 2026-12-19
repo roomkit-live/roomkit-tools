@@ -18,8 +18,6 @@ host permissions.
 | Native window, macOS | `python examples/roomkit_native_window.py --demo` | Swift opens a test window. A scripted RoomKit agent reads it with the Rust backend. Add `--screenshot` for a PNG or replace `--demo` with `--title 'Calculator'` for an existing window. |
 | Native actions, macOS | `python examples/roomkit_native_actions.py --agent --pointer` | Watch a local RoomKit agent copy and verify a randomized order number, then test pointer events and interruption. Omit `--agent` for the Unicode and protected-field checks. [Animated preview](../guide/assets/native-cursor.gif) · [Permissions and options](../crates/roomkit-tools-computer-use/README.md#run-from-the-repository-root) |
 | Voice and browser, macOS | `python examples/roomkit_voice_browser.py --mic` | Ask in French for RoomKit Live. A local agent checks the Google link and the destination before announcing arrival and reading the site. [Setup, test audio and direct mode](../crates/roomkit-tools-computer-use/README.md#ask-for-roomkit-live-in-french) |
-| Voice and Mac applications | `python examples/roomkit_realtime_browser.py --desktop --vision --full-duplex` | Describe your existing browser tab, launch apps and control windows with a persistent status cursor and [animated replies](../guide/assets/voice-caption.gif). Use `--speak` for audio. Add [`--full-screen`](../guide/voice-desktop.md#share-the-main-display) to share the main display, including notifications, and enable the physical mouse. [Setup and data sharing](../guide/voice-desktop.md) |
-| Realtime voice and browser, macOS | `python examples/roomkit_realtime_browser.py --live` | Navigate by voice and ask follow-up questions. [OpenAI or Gemini setup, Jev and optional vision](../guide/realtime-browser.md) |
 | Native window, Rust | `cargo run --locked -p roomkit-tools-computer-use --example native_window -- 'Calculator'` | Inspect an exact window title. Add `--grid` for a labelled capture. See [permissions](../crates/roomkit-tools-computer-use/README.md). |
 | Image viewing | `python examples/roomkit_image.py` | Actual image parts reach the model context |
 
@@ -28,6 +26,10 @@ Standalone examples need only `roomkit-tools`. RoomKit examples need the
 for real, but model decisions are predetermined. Default runs need no external
 service or credentials. The image example's scripted mode checks transport,
 not visual recognition.
+
+The interactive voice assistant for macOS has moved to OSKV. From the
+OSKV directory, run `./oskv doctor` to check the installation and
+`./oskv --help` to list desktop and browser modes.
 
 ## Standalone Python
 

@@ -260,7 +260,7 @@ async def show_status():
 ```
 
 To show pointer telemetry, pass the events from a driver to `cursor.draw`.
-The [voice example](../../examples/native_cursor.py) connects its session
+The [cursor helper](../../examples/native_cursor.py) connects session
 events to this API and can follow several drivers.
 
 A Rust or Python host can draw its own overlay. The first call to
@@ -353,20 +353,6 @@ still redirect a click.
   emits `click` then `double_click`. `stop()` cancels this mouse session
   permanently. In Rust pass a cancellation token as the
   last argument to each async method.
-
-See [the supervised voice example](../../guide/voice-desktop.md#point-and-click-with-the-real-mouse).
-
-### Control Mac applications by voice
-
-[Run the desktop demo](../../guide/voice-desktop.md) to switch applications,
-inspect personal windows and control them by voice. A persistent cursor
-follows the conversation and native targets across windows.
-
-### Talk to a realtime browser assistant
-
-[Run the conversational demo](../../guide/realtime-browser.md) with OpenAI Realtime
-or Gemini Live. The same session handles follow-up requests. Optional Jev checks
-assess each proposed action. Window image sharing is opt-in.
 
 ### Ask for RoomKit Live in French
 
