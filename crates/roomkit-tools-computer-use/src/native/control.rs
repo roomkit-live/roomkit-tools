@@ -150,7 +150,7 @@ impl NativeDriver {
             }
             #[cfg(not(target_os = "macos"))]
             {
-                let _ = (window, token);
+                let _ = token;
                 Err(stale())
             }
         })
