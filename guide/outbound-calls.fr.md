@@ -82,7 +82,7 @@ dans un environnement isolé. La commande recompile les outils du dépôt.
 ```sh
 uv run --no-project --python 3.12 --refresh-package roomkit-tools --with . \
   --with 'roomkit[sip]==0.123.0' --with 'aiortp==0.8.0' --with numpy \
-  python examples/roomkit_sip_loopback.py
+  python ../roomkit-examples/python/telephony/tools/roomkit_sip_loopback.py
 ```
 
 Deux serveurs SIP sur `127.0.0.1` échangent des paquets réels. Le destinataire
@@ -110,7 +110,7 @@ la demande autorisée n’a produit qu’une tentative.
 
 ### Touches DTMF et transfert aveugle
 
-Le [second scénario](../examples/telephony_controls.py) relie trois points
+Le [second scénario](https://github.com/roomkit-live/roomkit-examples/blob/main/python/telephony/tools/telephony_controls.py) relie trois points
 SIP sur `127.0.0.1`. La ligne est déjà décrochée. Le correspondant reçoit
 les quatre touches de `00*#` dans l’ordre. Avec `aiosipua` 0.7.1 et
 `aiortp` 0.8.0, nous avons dû fournir à chaque touche un horodatage RTP

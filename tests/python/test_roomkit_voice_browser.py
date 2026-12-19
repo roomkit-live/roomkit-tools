@@ -3,12 +3,12 @@
 import argparse
 import sys
 import unittest
-from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
+from example_paths import PYTHON_EXAMPLES
 from roomkit_tools import ComputerBackend
 
-EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
+EXAMPLES = PYTHON_EXAMPLES / "desktop/native"
 with patch.object(sys, "path", [str(EXAMPLES), *sys.path]):
     import roomkit_voice_browser as demo
 

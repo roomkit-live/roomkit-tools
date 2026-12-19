@@ -1,11 +1,11 @@
 [package]
-name = "roomkit-tools-examples"
-description = "Standalone agent tool examples that check their results"
+name = "roomkit-tools-contracts"
+description = "Contract tests for the RoomKit tools workspace"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-# Runnable examples and the workspace's cross-crate tests, not a library.
+# Cross-crate tests and the API defaults report.
 publish = false
 
 [dependencies]
@@ -48,68 +48,3 @@ tokio = { workspace = true, features = ["net", "io-util"] }
 
 [lints]
 workspace = true
-
-[[example]]
-name = "read_file"
-path = "read_file.rs"
-
-[[example]]
-name = "discover_files"
-path = "discover_files.rs"
-
-[[example]]
-name = "edit_orders"
-path = "edit_orders.rs"
-
-[[example]]
-name = "shell_command"
-path = "shell_command.rs"
-
-[[example]]
-name = "patch_hours"
-path = "patch_hours.rs"
-
-
-[[example]]
-name = "process_session"
-path = "process_session.rs"
-
-[[example]]
-name = "job_ends"
-path = "job_ends.rs"
-
-[[example]]
-name = "shell_background"
-path = "shell_background.rs"
-
-[[example]]
-name = "read_output"
-path = "read_output.rs"
-
-[[example]]
-name = "fetch_page"
-path = "fetch_page.rs"
-
-[[example]]
-name = "search_web"
-path = "search_web.rs"
-
-[[example]]
-name = "outline_code"
-path = "outline_code.rs"
-
-[[example]]
-name = "view_image"
-path = "view_image.rs"
-
-[[example]]
-name = "read_pdf"
-path = "read_pdf.rs"
-
-[[example]]
-name = "plan_progress"
-path = "plan_progress.rs"
-
-[[example]]
-name = "documentation"
-path = "documentation.rs"

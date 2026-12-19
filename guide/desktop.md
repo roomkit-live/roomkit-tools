@@ -8,7 +8,7 @@ media key, start a timer, open an application or a web page. They differ from th
 tools, which keep a window handle across several calls. For those tools,
 choose `NativeDriver` for macOS or `CuaDriver` for a local or remote desktop.
 Native input requires a window selected by the host with `enable_control`
-and a fresh inspection. The [actions demo](../examples/roomkit_native_actions.py)
+and a fresh inspection. The [actions demo](https://github.com/roomkit-live/roomkit-examples/blob/main/python/desktop/native/roomkit_native_actions.py)
 creates a temporary form, fills it, checks the visible result and closes it.
 The [voice example](../crates/roomkit-tools-computer-use/README.md#ask-for-roomkit-live-in-french)
 uses a separate Chrome profile and the same Rust cursor events to show

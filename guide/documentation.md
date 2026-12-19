@@ -162,10 +162,10 @@ policy. Tool selection alone does not make arbitrary backend I/O safe.
 ## Checked examples
 
 ```sh
-cargo run --example documentation
-python examples/roomkit_docs.py
-python examples/roomkit_docs.py --live
-python examples/roomkit_docs.py --chat
+cargo run --manifest-path ../roomkit-examples/rust/tools/Cargo.toml --locked --example documentation
+python ../roomkit-examples/python/tools/files/roomkit_docs.py
+python ../roomkit-examples/python/tools/files/roomkit_docs.py --live
+python ../roomkit-examples/python/tools/files/roomkit_docs.py --chat
 ```
 
 The scripted RoomKit example needs no server. Live modes use `OPENAI_BASE_URL`,

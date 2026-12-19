@@ -2,12 +2,12 @@
 
 import sys
 import unittest
-from pathlib import Path
 from unittest.mock import patch
 
+from example_paths import PYTHON_EXAMPLES
 from roomkit_tools import CursorStatus, NativeScreen, UnsupportedResourceError
 
-EXAMPLES = Path(__file__).resolve().parents[2] / "examples"
+EXAMPLES = PYTHON_EXAMPLES / "desktop/native"
 with patch.object(sys, "path", [str(EXAMPLES), *sys.path]):
     from native_cursor import NativeCursor
 

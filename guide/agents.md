@@ -79,15 +79,15 @@ async with RoomKitAgentBackend(
     # Exit this context before closing kit.
 ```
 
-For a complete small example, run [roomkit_delegate.py](../examples/roomkit_delegate.py).
+For a complete small example, run [roomkit_delegate.py](https://github.com/roomkit-live/roomkit-examples/blob/main/python/orchestration/tools/roomkit_delegate.py).
 It registers only `DelegateTask` on the principal and `Read` on the researcher,
 then waits for the report before closing the owned backend. The default run
 uses scripted providers, a real RoomKit conversation and an actual Rust file read:
 
 ```sh
-python examples/roomkit_delegate.py
+python ../roomkit-examples/python/orchestration/tools/roomkit_delegate.py
 # With roomkit[vllm], OPENAI_BASE_URL and OPENAI_MODEL configured:
-python examples/roomkit_delegate.py --live
+python ../roomkit-examples/python/orchestration/tools/roomkit_delegate.py --live
 ```
 
 ## Profiles and agent instances
@@ -221,7 +221,7 @@ async def show(event, context):
 
 ## Validation examples
 
-Start with [roomkit_delegate.py](../examples/roomkit_delegate.py) for a complete,
+Start with [roomkit_delegate.py](https://github.com/roomkit-live/roomkit-examples/blob/main/python/orchestration/tools/roomkit_delegate.py) for a complete,
 small integration. The [agent lifecycle example](../examples/README.md#agent-lifecycle)
 adds static/dynamic profiles, parallel tasks, messages, cancellation and follow-ups.
 

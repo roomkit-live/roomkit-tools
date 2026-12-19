@@ -12,9 +12,10 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
+from example_paths import PYTHON_EXAMPLES
 from roomkit.providers.ai import AIResponse, AIToolCall, MockAIProvider
 
-example_path = Path(__file__).resolve().parents[2] / "examples" / "roomkit_code.py"
+example_path = PYTHON_EXAMPLES / "tools/files/roomkit_code.py"
 spec = importlib.util.spec_from_file_location("roomkit_code_example", example_path)
 assert spec is not None and spec.loader is not None
 example = importlib.util.module_from_spec(spec)

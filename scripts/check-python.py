@@ -16,6 +16,9 @@ from pathlib import Path
 
 import artifact_files
 
+CATALOGUE = Path(
+    os.environ.get("ROOMKIT_EXAMPLES_DIR", Path(__file__).resolve().parents[2] / "roomkit-examples")
+).resolve()
 NOTICES = "roomkit_tools/licenses/native_dependencies.txt"
 MATURIN = ("uv", "tool", "run", "--from", "maturin>=1.15,<2", "maturin")
 
@@ -35,27 +38,27 @@ REFERENCES = [
     (
         "ROOMKIT_CONTRACT_RESULTS",
         "rust-contracts.json",
-        ("-p", "roomkit-tools-examples", "--test", "contracts"),
+        ("-p", "roomkit-tools-contracts", "--test", "contracts"),
     ),
     (
         "ROOMKIT_WEB_RESULTS",
         "rust-web.json",
-        ("-p", "roomkit-tools-examples", "--test", "web_contracts"),
+        ("-p", "roomkit-tools-contracts", "--test", "web_contracts"),
     ),
     (
         "ROOMKIT_SEARCH_RESULTS",
         "rust-search.json",
-        ("-p", "roomkit-tools-examples", "--test", "search_contracts"),
+        ("-p", "roomkit-tools-contracts", "--test", "search_contracts"),
     ),
     (
         "ROOMKIT_OUTLINE_RESULTS",
         "rust-outline.json",
-        ("-p", "roomkit-tools-examples", "--test", "outline_contracts"),
+        ("-p", "roomkit-tools-contracts", "--test", "outline_contracts"),
     ),
     (
         "ROOMKIT_IMAGE_RESULTS",
         "rust-image.json",
-        ("-p", "roomkit-tools-examples", "--test", "image_contracts"),
+        ("-p", "roomkit-tools-contracts", "--test", "image_contracts"),
     ),
 ]
 
@@ -104,34 +107,34 @@ CORE_TESTS = [
     ("test_definitions.py", None),
 ]
 CORE_EXAMPLES = [
-    ("desktop_context.py", "--help"),
-    ("network_events.py", "--help"),
-    ("discover_files.py",),
-    ("edit_file.py",),
-    ("patch_files.py",),
-    ("run_shell.py",),
-    ("run_process.py",),
+    ("desktop/inspection/desktop_context.py", "--help"),
+    ("desktop/inspection/network_events.py", "--help"),
+    ("tools/files/discover_files.py",),
+    ("tools/files/edit_file.py",),
+    ("tools/files/patch_files.py",),
+    ("tools/processes/run_shell.py",),
+    ("tools/processes/run_process.py",),
 ]
 ROOMKIT_EXAMPLES = [
-    ("roomkit_docs.py",),
-    ("roomkit_plans.py",),
-    ("roomkit_automations.py",),
-    ("roomkit_read.py",),
-    ("roomkit_code.py",),
-    ("roomkit_outline.py",),
-    ("roomkit_image.py",),
-    ("roomkit_background.py",),
-    ("roomkit_delegate.py",),
-    ("roomkit_agents.py",),
-    ("roomkit_agents.py", "--dynamic"),
-    ("roomkit_agents.py", "--dynamic", "--parallel"),
-    ("roomkit_output.py",),
-    ("roomkit_event_sources.py",),
-    ("roomkit_job_ends.py",),
-    ("roomkit_shell_background.py",),
-    ("roomkit_web.py",),
-    ("roomkit_search.py",),
-    ("roomkit_search.py", "--service", "fixture-openai"),
+    ("tools/files/roomkit_docs.py",),
+    ("orchestration/tools/roomkit_plans.py",),
+    ("orchestration/tools/roomkit_automations.py",),
+    ("tools/files/roomkit_read.py",),
+    ("tools/files/roomkit_code.py",),
+    ("tools/files/roomkit_outline.py",),
+    ("tools/vision/roomkit_image.py",),
+    ("orchestration/tools/roomkit_background.py",),
+    ("orchestration/tools/roomkit_delegate.py",),
+    ("orchestration/tools/roomkit_agents.py",),
+    ("orchestration/tools/roomkit_agents.py", "--dynamic"),
+    ("orchestration/tools/roomkit_agents.py", "--dynamic", "--parallel"),
+    ("tools/processes/roomkit_output.py",),
+    ("orchestration/tools/roomkit_event_sources.py",),
+    ("tools/processes/roomkit_job_ends.py",),
+    ("tools/processes/roomkit_shell_background.py",),
+    ("tools/web/roomkit_web.py",),
+    ("tools/web/roomkit_search.py",),
+    ("tools/web/roomkit_search.py", "--service", "fixture-openai"),
 ]
 # vLLM uses a mock HTTP transport in the adapter tests.
 ROOMKIT_REVISION = "679720ecafb4b360baa7dd553cff4cb857722f2a"
@@ -177,10 +180,12 @@ def generate_references(root: Path, work: Path) -> dict[str, Path]:
                 "--release",
                 "--quiet",
                 "--locked",
-                "-p",
-                "roomkit-tools-ocr-rusto",
+                "--manifest-path",
+                str(CATALOGUE / "rust/tools/Cargo.toml"),
+                "--features",
+                "ocr-rusto",
                 "--example",
-                "recognize",
+                "ocr_rusto",
                 "--",
                 str(Path(models).resolve()),
                 str(root / "tests/fixtures/ocr"),
@@ -285,9 +290,9 @@ def run_tests(
     )
 
 
-def run_examples(python: Path, root: Path, work: Path, examples: list[tuple[str, ...]]) -> None:
+def run_examples(python: Path, work: Path, examples: list[tuple[str, ...]]) -> None:
     for script, *arguments in examples:
-        run(str(python), "-I", str(root / "examples" / script), *arguments, cwd=work)
+        run(str(python), "-I", str(CATALOGUE / "python" / script), *arguments, cwd=work)
 
 
 def install_and_test(
@@ -301,7 +306,7 @@ def install_and_test(
     for pattern, variable in CORE_TESTS:
         reference = {variable: str(references[variable])} if variable else {}
         run_tests(python, root, work, pattern, reference)
-    run_examples(python, root, work, CORE_EXAMPLES)
+    run_examples(python, work, CORE_EXAMPLES)
     ocr_env = {}
     if "ROOMKIT_OCR_REFERENCE" in references:
         ocr_env["ROOMKIT_OCR_MODELS"] = str(Path(os.environ["ROOMKIT_OCR_MODELS"]).resolve())
@@ -317,15 +322,14 @@ def install_and_test(
         cwd=work,
     )
     run_tests(python, root, work, "test_roomkit*.py", ocr_env)
-    run_examples(python, root, work, ROOMKIT_EXAMPLES)
+    run_examples(python, work, ROOMKIT_EXAMPLES)
     if models := ocr_env.get("ROOMKIT_OCR_MODELS"):
         run_examples(
             python,
-            root,
             work,
             [
                 (
-                    "roomkit_ocr.py",
+                    "tools/vision/roomkit_ocr.py",
                     "--models",
                     models,
                     "--image",

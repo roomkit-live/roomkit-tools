@@ -22,8 +22,8 @@ for symbol in result["data"]["symbols"]:
 
 Rust hosts use `CodeOutlineTool::new(root).await?` and
 `outline(CodeOutlineInput::new(path), &cancel).await?`; the optional Rust adapter
-is `CodeOutline`. See `examples/outline_code.rs` for outline-to-read and
-`python examples/roomkit_outline.py` for a real scripted repair. Add `--live`
+is `CodeOutline`. See [`outline_code.rs`](https://github.com/roomkit-live/roomkit-examples/blob/main/rust/tools/files/outline_code.rs) for outline-to-read and
+`python ../roomkit-examples/python/tools/files/roomkit_outline.py` for a real scripted repair. Add `--live`
 with the [example provider configuration](../examples/README.md#use-a-live-model)
 for a model-driven run.
 

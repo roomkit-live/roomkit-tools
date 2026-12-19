@@ -8,6 +8,7 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
+from example_paths import PYTHON_EXAMPLES
 from roomkit.core.exceptions import ToolRefusedError, UnservedToolCallError
 from roomkit.tools.compose import extract_tools
 from roomkit_helpers import in_call, served
@@ -19,7 +20,7 @@ from roomkit_tools import (
     ShellTool,
 )
 
-EXAMPLE_PATH = Path(__file__).resolve().parents[2] / "examples/roomkit_output.py"
+EXAMPLE_PATH = PYTHON_EXAMPLES / "tools/processes/roomkit_output.py"
 
 
 class RoomKitOutputTests(unittest.IsolatedAsyncioTestCase):

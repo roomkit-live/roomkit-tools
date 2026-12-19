@@ -8,6 +8,7 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
+from example_paths import PYTHON_EXAMPLES
 from roomkit import (
     AIChannel,
     ChannelCategory,
@@ -18,7 +19,7 @@ from roomkit import (
 )
 from roomkit.providers.ai import AIResponse, MockAIProvider
 
-EXAMPLE = Path(__file__).resolve().parents[2] / "examples/roomkit_agents.py"
+EXAMPLE = PYTHON_EXAMPLES / "orchestration/tools/roomkit_agents.py"
 
 
 def load_example():

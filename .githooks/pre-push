@@ -18,7 +18,7 @@ zero=0000000000000000000000000000000000000000
 # builds them: the workspace manifest and lock, the toolchain and the
 # Makefile.
 set -- crates adapters python api scripts \
-    examples/tests/api_defaults.rs tests/python/public_api_names.json \
+    contracts/tests/api_defaults.rs tests/python/public_api_names.json \
     tests/python/public_api_signatures.json tests/python/public_api_contracts.json \
     Cargo.toml Cargo.lock rust-toolchain.toml Makefile
 # What the RoomKit adapter's committed surface and hidden items come from: its

@@ -65,7 +65,7 @@ RustO/RTen.
 For an executable RoomKit conversation with real OCR and a scripted provider:
 
 ```sh
-python examples/roomkit_ocr.py --models ./models --image tests/fixtures/ocr/page.png
+python ../roomkit-examples/python/tools/vision/roomkit_ocr.py --models ./models --image tests/fixtures/ocr/page.png
 ```
 
 Add `--live` and configure `OPENAI_BASE_URL`, `OPENAI_MODEL` and, when required,
@@ -123,7 +123,7 @@ not supported: llama.cpp does not load it without a patch, and its output
 format differs. A RoomKit conversation with this backend:
 
 ```sh
-python examples/roomkit_ocr.py --endpoint http://127.0.0.1:8080 --image tests/fixtures/ocr/page.png
+python ../roomkit-examples/python/tools/vision/roomkit_ocr.py --endpoint http://127.0.0.1:8080 --image tests/fixtures/ocr/page.png
 ```
 
 ## Your own backend
@@ -194,7 +194,7 @@ let ocr = ToolEntry::Tool(Arc::new(Ocr::new(tool)));
 A complete standalone Rust example is available:
 
 ```sh
-cargo run -p roomkit-tools-ocr-rusto --example recognize -- ./models ./documents page.png
+cargo run --manifest-path ../roomkit-examples/rust/tools/Cargo.toml --locked --features ocr-rusto --example ocr_rusto -- ./models ./documents page.png
 ```
 
 With `llama-server`, the backend is

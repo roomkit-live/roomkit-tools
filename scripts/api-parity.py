@@ -57,7 +57,7 @@ applies with no setting is declared all the same:
   parameter is a positional Rust one. A struct a caller builds keeps no
   `#[non_exhaustive]` (roomkit-rs convention 9): that refuses struct update
   outside its crate;
-- default values: rustdoc shows none, so `examples/tests/api_defaults.rs`
+- default values: rustdoc shows none, so `contracts/tests/api_defaults.rs`
   dumps each struct's (`--defaults`, `make api-parity`), and a parameter both
   sides default has the same JSON value on both, a Python tuple being a
   list. Python's `None` for a Rust field that is no `Option` is the Rust
@@ -206,7 +206,7 @@ def main(argv: list[str] | None = None, out: TextIO = sys.stdout, log: TextIO = 
         "--defaults",
         type=Path,
         required=True,
-        help="the Rust defaults examples/tests/api_defaults.rs wrote (ROOMKIT_API_DEFAULTS)",
+        help="the Rust defaults contracts/tests/api_defaults.rs wrote (ROOMKIT_API_DEFAULTS)",
     )
     parser.add_argument(
         "--hidden",

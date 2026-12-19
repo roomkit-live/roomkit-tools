@@ -8,6 +8,7 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
+from example_paths import PYTHON_EXAMPLES
 from roomkit.core.exceptions import ToolFailedError, ToolRefusedError, UnservedToolCallError
 from roomkit.tools.compose import extract_tools
 from roomkit_helpers import served
@@ -16,7 +17,7 @@ from roomkit_tools import (
     CodeOutlineTool,
 )
 
-EXAMPLE = Path(__file__).resolve().parents[2] / "examples/roomkit_outline.py"
+EXAMPLE = PYTHON_EXAMPLES / "tools/files/roomkit_outline.py"
 
 
 class RoomKitOutlineTests(unittest.IsolatedAsyncioTestCase):

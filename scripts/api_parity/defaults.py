@@ -1,7 +1,7 @@
 """Python's default values against the Rust structs' own.
 
 rustdoc shows no default value, so a test writes the Rust side
-(`examples/tests/api_defaults.rs`, `make api-parity`): each struct a
+(`contracts/tests/api_defaults.rs`, `make api-parity`): each struct a
 call's keywords stand for, built as a caller builds it (`Default`, or `new`
 with its required fields), each field as JSON. A parameter both sides
 default is compared with the field or the builder it stands for:
@@ -29,7 +29,7 @@ from api_parity.sides import PythonParam
 if TYPE_CHECKING:
     from api_parity.compare import Comparison
 
-DUMP = "examples/tests/api_defaults.rs"
+DUMP = "contracts/tests/api_defaults.rs"
 # A Python default no literal reads (`<class 'list'>`).
 _UNREAD = values.UNREAD
 

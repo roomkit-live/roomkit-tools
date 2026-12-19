@@ -1,6 +1,7 @@
+ROOMKIT_EXAMPLES_DIR ?= ../roomkit-examples
+export ROOMKIT_EXAMPLES_DIR := $(abspath $(ROOMKIT_EXAMPLES_DIR))
 CARGO ?= cargo
 MSRV := $(shell sed -n 's/^rust-version = "\(.*\)"$$/\1/p' Cargo.toml).0
-EXAMPLES := $(sort $(basename $(notdir $(wildcard examples/*.rs))))
 DENY_FLAGS ?=
 ROOMKIT_MANIFEST := adapters/roomkit/Cargo.toml
 PYTHON_MANIFEST := bindings/python/Cargo.toml
@@ -46,10 +47,7 @@ check-core-deps:
 	CARGO="$(CARGO)" bash scripts/check-core-deps.sh
 
 examples:
-	$(CARGO) build --examples --locked --package roomkit-tools-examples
-	@for example in $(EXAMPLES); do \
-		$(CARGO) run --quiet --locked --package roomkit-tools-examples --example "$$example" || exit 1; \
-	done
+	CARGO="$(CARGO)" python3 "$(ROOMKIT_EXAMPLES_DIR)/scripts/check_integrations.py" tools --sdk "$(CURDIR)"
 
 msrv:
 	$(CARGO) +$(MSRV) check --workspace --all-targets --all-features --locked
@@ -103,7 +101,7 @@ api-parity: doc api-hidden
 	@mkdir -p $(API_REPORT)
 	@rm -f $(API_REPORT)/rs-defaults.json
 	ROOMKIT_API_DEFAULTS=$(abspath $(API_REPORT))/rs-defaults.json $(CARGO) test --quiet --locked --all-features \
-		--package roomkit-tools-examples --test api_defaults
+		--package roomkit-tools-contracts --test api_defaults
 	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) scripts/rs-surface.py --doc $(TARGET_DIR)/doc > $(API_REPORT)/rs-surface.json
 	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) scripts/rs-surface.py --hidden --doc $(HIDDEN_TARGET_DIR)/doc > $(API_REPORT)/rs-hidden.json
 	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) scripts/api-parity.py $(API_REPORT)/rs-surface.json $(ADAPTER_SURFACE) \
@@ -144,8 +142,8 @@ python-check:
 	$(CARGO) clippy --manifest-path $(PYTHON_MANIFEST) --all-targets --locked -- -D warnings
 	RUSTDOCFLAGS="-D warnings" $(CARGO) doc --manifest-path $(PYTHON_MANIFEST) --no-deps --locked
 	$(CARGO) deny --manifest-path $(PYTHON_MANIFEST) --config deny.toml check
-	uv tool run --from 'ruff>=0.14,<1' ruff check python tests/python examples scripts/check-python.py scripts/native-notices.py scripts/artifact_files.py scripts/api-parity.py scripts/api-snapshot.py scripts/api_parity scripts/tests/test_api_parity.py scripts/tests/test_pre_push.py scripts/tests/test_manifest.py
-	uv tool run --from 'ruff>=0.14,<1' ruff format --check python tests/python examples scripts/check-python.py scripts/native-notices.py scripts/artifact_files.py scripts/api-parity.py scripts/api-snapshot.py scripts/api_parity scripts/tests/test_api_parity.py scripts/tests/test_pre_push.py scripts/tests/test_manifest.py
+	uv tool run --from 'ruff>=0.14,<1' ruff check python tests/python scripts/check-python.py scripts/native-notices.py scripts/artifact_files.py scripts/api-parity.py scripts/api-snapshot.py scripts/api_parity scripts/tests/test_api_parity.py scripts/tests/test_pre_push.py scripts/tests/test_manifest.py
+	uv tool run --from 'ruff>=0.14,<1' ruff format --check python tests/python scripts/check-python.py scripts/native-notices.py scripts/artifact_files.py scripts/api-parity.py scripts/api-snapshot.py scripts/api_parity scripts/tests/test_api_parity.py scripts/tests/test_pre_push.py scripts/tests/test_manifest.py
 	$(PYTHON) scripts/check-python.py
 
 python-msrv:

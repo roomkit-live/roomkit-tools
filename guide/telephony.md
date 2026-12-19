@@ -75,7 +75,7 @@ Enable the `telephony` feature of `roomkit-tools-roomkit` for adapters such as
 
 Import `RoomKitTelephonyBackend` from `roomkit_tools.roomkit_telephony`.
 Pass it to the same five tools. The host provides four callbacks.
-See the [running example](../examples/telephony_controls.py).
+See the [running example](https://github.com/roomkit-live/roomkit-examples/blob/main/python/telephony/tools/telephony_controls.py).
 
 ```python
 from roomkit_tools.roomkit_telephony import RoomKitTelephonyBackend

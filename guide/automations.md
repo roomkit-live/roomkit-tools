@@ -7,10 +7,10 @@ The tool starts no timers, reads no skill files and has no model credentials.
 
 ## Try it locally
 
-In a checkout, run this [guided example](../examples/roomkit_automations.py).
+In a checkout, run this [guided example](https://github.com/roomkit-live/roomkit-examples/blob/main/python/orchestration/tools/roomkit_automations.py).
 
 ```sh
-uv run --no-project --with '.[roomkit]' python examples/roomkit_automations.py --review
+uv run --no-project --with '.[roomkit]' python ../roomkit-examples/python/orchestration/tools/roomkit_automations.py --review
 ```
 
 Review the schedule, change the time, request a test run, then inspect the

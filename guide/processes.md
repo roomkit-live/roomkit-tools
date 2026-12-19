@@ -98,8 +98,8 @@ cleanup in the owned Rust worker; cleanup can finish after that exception is
 delivered. Keep the host process/native runtime alive for cleanup;
 already-performed effects are not rolled back. Linux is validated. The existing
 Rust implementation returns an unsupported error on non-Unix platforms.
-See [the standalone shell example](../examples/run_shell.py):
-`.venv/bin/python examples/run_shell.py`.
+See [the standalone shell example](https://github.com/roomkit-live/roomkit-examples/blob/main/python/tools/processes/run_shell.py):
+`.venv/bin/python ../roomkit-examples/python/tools/processes/run_shell.py`.
 
 ## Persistent processes
 
@@ -229,9 +229,9 @@ Cancelling `read`, `status` or `write` does not terminate the job. A cancelled
 start may have already spawned; recover its record with `status()` before retrying.
 A cancelled write may have delivered bytes; do not blindly replay it. Once
 issued, stop and close continue even if their Python awaiter is cancelled.
-See [the standalone process example](../examples/run_process.py), which verifies
+See [the standalone process example](https://github.com/roomkit-live/roomkit-examples/blob/main/python/tools/processes/run_process.py), which verifies
 exact newline bytes, paged reads with open stdin, explicit EOF and normal exit:
-`.venv/bin/python examples/run_process.py`.
+`.venv/bin/python ../roomkit-examples/python/tools/processes/run_process.py`.
 
 ## Shell commands in the background
 
@@ -273,8 +273,8 @@ they run on.
 `run_in_background` without a session, and
 `background_on_timeout` without one, raise `InvalidInputError`. The shell
 keeps its session alive; closing the shell leaves these processes to it. See
-[the RoomKit example](../examples/roomkit_shell_background.py):
-`.venv/bin/python examples/roomkit_shell_background.py`.
+[the RoomKit example](https://github.com/roomkit-live/roomkit-examples/blob/main/python/tools/processes/roomkit_shell_background.py):
+`.venv/bin/python ../roomkit-examples/python/tools/processes/roomkit_shell_background.py`.
 
 ## Told when a background job ends
 
@@ -308,8 +308,8 @@ Background process p1 (`sleep 0.5`) exited with code 0 after 504ms. Read its out
 ```
 
 A stop is not told: whoever stopped the job knows. See
-[the RoomKit example](../examples/roomkit_job_ends.py):
-`.venv/bin/python examples/roomkit_job_ends.py`.
+[the RoomKit example](https://github.com/roomkit-live/roomkit-examples/blob/main/python/tools/processes/roomkit_job_ends.py):
+`.venv/bin/python ../roomkit-examples/python/tools/processes/roomkit_job_ends.py`.
 
 ## Optional command output retention
 
@@ -432,12 +432,12 @@ files on Unix.
 It is ephemeral: no fsync durability, restart recovery or export API is promised.
 Linux is validated; this does not add a sandbox or PTY.
 
-Run [the RoomKit log example](../examples/roomkit_output.py) with the installed package:
+Run [the RoomKit log example](https://github.com/roomkit-live/roomkit-examples/blob/main/python/tools/processes/roomkit_output.py) with the installed package:
 
 ```sh
-python examples/roomkit_output.py
+python ../roomkit-examples/python/tools/processes/roomkit_output.py
 # With OPENAI_BASE_URL and OPENAI_MODEL already configured:
-python examples/roomkit_output.py --live
+python ../roomkit-examples/python/tools/processes/roomkit_output.py --live
 ```
 
 It verifies one real shell execution, a truncated preview and exact recovery of

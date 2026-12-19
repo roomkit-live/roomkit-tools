@@ -4,8 +4,8 @@ import importlib.util
 import io
 import unittest
 from contextlib import redirect_stdout
-from pathlib import Path
 
+from example_paths import PYTHON_EXAMPLES
 from roomkit.core.exceptions import ToolFailedError, ToolRefusedError, UnservedToolCallError
 from roomkit.tools.compose import extract_tools
 from roomkit_helpers import served
@@ -15,7 +15,7 @@ from roomkit_tools import (
 )
 from web_helpers import WebServer
 
-EXAMPLE = Path(__file__).resolve().parents[2] / "examples/roomkit_web.py"
+EXAMPLE = PYTHON_EXAMPLES / "tools/web/roomkit_web.py"
 
 
 class RoomKitWebTests(unittest.IsolatedAsyncioTestCase):

@@ -163,7 +163,7 @@ Where the system will not share the groups' ports, the source sweeps once per
 grace period instead. In Rust,
 `roomkit_tools_network::events::NetworkEventSource::new(known, grace_period_ms, limits)`.
 `reported_events` delivers either to a conversation, one report per change.
-To watch your own network, run `python examples/network_events.py` and switch
+To watch your own network, run `python ../roomkit-examples/python/desktop/inspection/network_events.py` and switch
 a device off or on; Control-C closes it.
 
 An event's device is the one `network_devices` lists, its labels cleaned and

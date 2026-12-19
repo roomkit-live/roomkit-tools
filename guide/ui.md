@@ -12,7 +12,7 @@ From a checkout with Python 3.12 or later, install the example in its own enviro
 ```sh
 uv venv --python 3.12 target/ui-demo
 uv pip install --python target/ui-demo/bin/python '.[roomkit]' PySide6-Essentials qasync
-target/ui-demo/bin/python examples/roomkit_ui.py
+target/ui-demo/bin/python ../roomkit-examples/python/desktop/ui/roomkit_ui.py
 ```
 
 The offline example uses a scripted RoomKit agent. Pick a walk, optionally set
@@ -27,7 +27,7 @@ Set `OPENAI_BASE_URL` (ending in `/v1`), `OPENAI_MODEL` and, if needed,
 
 ```sh
 uv pip install --python target/ui-demo/bin/python 'roomkit[vllm]>=0.124'
-target/ui-demo/bin/python examples/roomkit_ui.py --live \
+target/ui-demo/bin/python ../roomkit-examples/python/desktop/ui/roomkit_ui.py --live \
   --prompt 'Build an interactive packing list for a rainy weekend. Show what is missing after I choose.'
 ```
 
@@ -41,7 +41,7 @@ layout. The demo keeps your previous selection and sends no duplicate click.
 
 ## Plan a trip by voice
 
-[Voyages](../examples/roomkit_travel.py) is a French-language conversation.
+[Voyages](https://github.com/roomkit-live/roomkit-examples/blob/main/python/desktop/ui/roomkit_travel.py) is a French-language conversation.
 Use the Qt setup and model endpoint above. The photo cards and keyboard work
 without a microphone. To enable local speech input, install the audio dependencies
 and download the French recognizer once.
@@ -49,7 +49,7 @@ and download the French recognizer once.
 ```sh
 uv pip install --python target/ui-demo/bin/python 'roomkit[local-audio,vllm]>=0.124' sherpa-onnx
 target/ui-demo/bin/python -m roomkit.local_models download zipformer-fr-kroko-2025-08-06
-target/ui-demo/bin/python examples/roomkit_travel.py --live
+target/ui-demo/bin/python ../roomkit-examples/python/desktop/ui/roomkit_travel.py --live
 ```
 
 Choose a picture, type a reply or press the microphone and speak. After a pause
@@ -70,7 +70,7 @@ The example has no travel search or booking capability.
 
 The host opens an immediate welcome view with `show_ui`. After that the agent
 picks the next question, advice, photos, choices, summary and itinerary.
-[TravelTool](../examples/travel/pages.py) gives the model a small schema for
+[TravelTool](https://github.com/roomkit-live/roomkit-examples/blob/main/python/desktop/ui/travel/pages.py) gives the model a small schema for
 these decisions and translates its answer to one full `update_ui` per reply.
 The Rust session validates the component tree and button actions. The Qt
 theme places captions over the images and keeps the current reply field visible.
@@ -78,7 +78,7 @@ RoomKit supplies the agent, microphone capture, voice activity detection and
 Kroko transcription. No voice model is needed for the scripted offscreen check.
 
 ```sh
-target/ui-demo/bin/python examples/roomkit_travel.py --test
+target/ui-demo/bin/python ../roomkit-examples/python/desktop/ui/roomkit_travel.py --test
 ```
 
 ### Gemini Live Duplex
@@ -89,7 +89,7 @@ This mode needs no local language model, recognizer or system voice.
 
 ```sh
 uv pip install --python target/ui-demo/bin/python 'roomkit[local-audio,webrtc-aec]>=0.124' 'roomkit-providers>=0.1.0'
-target/ui-demo/bin/python examples/roomkit_travel.py --gemini
+target/ui-demo/bin/python ../roomkit-examples/python/desktop/ui/roomkit_travel.py --gemini
 ```
 
 Set `GEMINI_API_KEY` or `GOOGLE_API_KEY`, or enter a key in the masked field
@@ -113,7 +113,7 @@ The prompt controls speaking style and asks Gemini to stay silent during
 tool calls and pauses. The app plays Gemini's audio directly. Captions
 are displayed as text and never sent to the local speech synthesizer.
 
-[The example](../examples/travel/duplex.py) connects a RoomKit
+[The example](https://github.com/roomkit-live/roomkit-examples/blob/main/python/desktop/ui/travel/duplex.py) connects a RoomKit
 `RealtimeVoiceChannel` to `gemini-live-duplex-1`, with WebRTC echo cancellation.
 The agent calls `show_ui` to listen for a welcome selection and `update_ui` to
 replace the card. Each call can return a click or typed reply while audio keeps
@@ -129,7 +129,7 @@ Add `--wire` to print the A2UI messages and submitted replies.
 
 ```sh
 uv pip install --python target/ui-demo/bin/python 'websockets>=14.2'
-target/ui-demo/bin/python examples/roomkit_travel.py --test-gemini
+target/ui-demo/bin/python ../roomkit-examples/python/desktop/ui/roomkit_travel.py --test-gemini
 ```
 
 ## Give an agent a view
@@ -151,7 +151,7 @@ Rust hosts can register `roomkit_tools_roomkit::ShowUi::new(ui.clone())`,
 `UpdateUi::new(ui.clone())` and `DismissUi::new(ui.clone())` over the same
 `roomkit_tools_ui::UiSession`. In either language the model gets a short status
 and revision. Forward the successful call's `structured_content["data"]["messages"]`
-to the intended renderer in revision order. The [Qt example](../examples/roomkit_ui.py)
+to the intended renderer in revision order. The [Qt example](https://github.com/roomkit-live/roomkit-examples/blob/main/python/desktop/ui/roomkit_ui.py)
 does this locally with an `ON_TOOL_CALL` hook. RoomKit may retain structured tool
 results in conversation history. Do not use these views to collect secrets.
 
@@ -194,9 +194,9 @@ produces an A2UI `Image` with `url` set to `asset://roomkit/rome` and `fit` set 
 `cover`. Keys use 1–64 ASCII letters, digits, underscores or hyphens.
 The Rust layer rejects URLs and paths. The host resolves these identifiers
 against its own allowlist, with the description as fallback.
-The travel example limits the model to [20 local photos](../examples/travel/photos/README.md).
+The travel example limits the model to [20 local photos](https://github.com/roomkit-live/roomkit-examples/blob/main/python/desktop/ui/travel/photos/README.md).
 For other destinations it can use general travel imagery. Add a matching JPEG
-and a description in [catalog.json](../examples/travel/photos/catalog.json)
+and a description in [catalog.json](https://github.com/roomkit-live/roomkit-examples/blob/main/python/desktop/ui/travel/photos/catalog.json)
 to offer a new photo.
 
 ## Compose an interactive result

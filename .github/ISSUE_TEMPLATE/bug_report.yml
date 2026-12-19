@@ -18,7 +18,7 @@ body:
     id: reproduce
     attributes:
       label: How to reproduce
-      description: The tool and its arguments, or the smallest program or example (for instance `python examples/roomkit_read.py`) that shows the problem.
+      description: The tool and its arguments, or the smallest program or example (for instance `python -m tools.files.roomkit_read` from `roomkit-examples/python`) that shows the problem.
     validations:
       required: true
   - type: input

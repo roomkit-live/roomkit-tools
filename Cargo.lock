@@ -2348,6 +2348,44 @@ dependencies = [
 ]
 
 [[package]]
+name = "roomkit-tools-contracts"
+version = "0.6.0"
+dependencies = [
+ "base64",
+ "futures-core",
+ "roomkit-tools-agenda",
+ "roomkit-tools-agents",
+ "roomkit-tools-automations",
+ "roomkit-tools-checklist",
+ "roomkit-tools-clock",
+ "roomkit-tools-code",
+ "roomkit-tools-core",
+ "roomkit-tools-desktop",
+ "roomkit-tools-docs",
+ "roomkit-tools-fs",
+ "roomkit-tools-home",
+ "roomkit-tools-image",
+ "roomkit-tools-maps",
+ "roomkit-tools-network",
+ "roomkit-tools-ocr",
+ "roomkit-tools-ocr-llama",
+ "roomkit-tools-ocr-rusto",
+ "roomkit-tools-pdf",
+ "roomkit-tools-plans",
+ "roomkit-tools-process",
+ "roomkit-tools-recipe",
+ "roomkit-tools-search",
+ "roomkit-tools-watches",
+ "roomkit-tools-weather",
+ "roomkit-tools-web",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
 name = "roomkit-tools-core"
 version = "0.6.0"
 dependencies = [
@@ -2394,44 +2432,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "tempfile",
- "tokio",
- "tokio-util",
-]
-
-[[package]]
-name = "roomkit-tools-examples"
-version = "0.6.0"
-dependencies = [
- "base64",
- "futures-core",
- "roomkit-tools-agenda",
- "roomkit-tools-agents",
- "roomkit-tools-automations",
- "roomkit-tools-checklist",
- "roomkit-tools-clock",
- "roomkit-tools-code",
- "roomkit-tools-core",
- "roomkit-tools-desktop",
- "roomkit-tools-docs",
- "roomkit-tools-fs",
- "roomkit-tools-home",
- "roomkit-tools-image",
- "roomkit-tools-maps",
- "roomkit-tools-network",
- "roomkit-tools-ocr",
- "roomkit-tools-ocr-llama",
- "roomkit-tools-ocr-rusto",
- "roomkit-tools-pdf",
- "roomkit-tools-plans",
- "roomkit-tools-process",
- "roomkit-tools-recipe",
- "roomkit-tools-search",
- "roomkit-tools-watches",
- "roomkit-tools-weather",
- "roomkit-tools-web",
- "serde",
- "serde_json",
  "tempfile",
  "tokio",
  "tokio-util",

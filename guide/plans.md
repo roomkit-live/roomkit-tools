@@ -137,7 +137,7 @@ Use the `roomkit-tools-plans` crate and an `Arc<dyn PlanBackend>`. Each
 one store; independent instances do not. The crate has no RoomKit, Python or
 filesystem dependency and does not require a particular async runtime.
 
-`cargo run --example plan_progress` checks standalone CRUD. For RoomKit Rust,
+`cargo run --manifest-path ../roomkit-examples/rust/tools/Cargo.toml --locked --example plan_progress` checks standalone CRUD. For RoomKit Rust,
 enable the optional adapter's `plans` feature and select `PlanCreate`,
 `PlanRead`, `PlanList`, `PlanUpdate` or `PlanDelete`.
 Each wraps its corresponding configured native tool and derives the scope from
@@ -166,9 +166,9 @@ fields and invalid step IDs/statuses are rejected before storage is called.
 After installing the current source with the RoomKit extra:
 
 ```sh
-python examples/roomkit_plans.py
+python ../roomkit-examples/python/orchestration/tools/roomkit_plans.py
 # Optional interactive model session with your configured OPENAI_* variables:
-python examples/roomkit_plans.py --live
+python ../roomkit-examples/python/orchestration/tools/roomkit_plans.py --live
 ```
 
 The deterministic example checks actual create/read/update/list/delete calls

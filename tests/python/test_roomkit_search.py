@@ -4,10 +4,10 @@ import importlib.util
 import io
 import unittest
 from contextlib import asynccontextmanager, redirect_stderr, redirect_stdout
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
+from example_paths import PYTHON_EXAMPLES
 from roomkit.core.exceptions import ToolFailedError, ToolRefusedError, UnservedToolCallError
 from roomkit.providers.ai import AIResponse, AIToolCall, MockAIProvider
 from roomkit.tools.compose import extract_tools
@@ -18,7 +18,7 @@ from roomkit_tools import (
 from roomkit_tools.search import ExaSearch
 from search_helpers import SearchServer
 
-EXAMPLE = Path(__file__).resolve().parents[2] / "examples/roomkit_search.py"
+EXAMPLE = PYTHON_EXAMPLES / "tools/web/roomkit_search.py"
 
 
 def load_example():

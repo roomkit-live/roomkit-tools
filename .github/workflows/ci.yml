@@ -9,6 +9,8 @@ permissions:
   contents: read
 
 env:
+  ROOMKIT_EXAMPLES_DIR: ${{ github.workspace }}/.ci-examples
+  ROOMKIT_EXAMPLES_REV: 40253d368a01f0c5c66f93c78539c12e05061d29
   CARGO_TERM_COLOR: always
 
 jobs:
@@ -22,6 +24,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: roomkit-live/roomkit-examples
+          ref: ${{ env.ROOMKIT_EXAMPLES_REV }}
+          path: .ci-examples
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -40,6 +48,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: roomkit-live/roomkit-examples
+          ref: ${{ env.ROOMKIT_EXAMPLES_REV }}
+          path: .ci-examples
           persist-credentials: false
       - uses: actions-rust-lang/setup-rust-toolchain@ecabd13d1c56bd1345c230e542e9144811ad706f # v2.0.0
       - run: make fmt-check clippy test examples doc check-core-deps

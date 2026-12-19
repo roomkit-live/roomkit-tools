@@ -87,7 +87,7 @@ network work, stop parsing at the next chunk and stop rendering within a few
 hundred nodes; issued DNS may finish later. Fetched content remains untrusted
 reference data.
 
-Run `python examples/roomkit_web.py` for a self-checking local demonstration,
+Run `python ../roomkit-examples/python/tools/web/roomkit_web.py` for a self-checking local demonstration,
 or add `--live` with `OPENAI_BASE_URL` and `OPENAI_MODEL` for vLLM. The local
 server supplies sample HTML only; HTTP fetching and conversion execute in Rust.
 

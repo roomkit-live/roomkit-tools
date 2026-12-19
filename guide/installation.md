@@ -17,6 +17,13 @@ Wheels and source distributions are attached to
 
 ## From source
 
+For the example commands, clone [roomkit-examples](https://github.com/roomkit-live/roomkit-examples)
+next to this checkout. Run the following once from the `roomkit-tools` root.
+
+```sh
+git clone https://github.com/roomkit-live/roomkit-examples ../roomkit-examples
+```
+
 Use CPython 3.12 or newer, a Rust toolchain satisfying the workspace MSRV (1.94),
 and a native linker/build environment. The pinned toolchain in
 [`rust-toolchain.toml`](../rust-toolchain.toml) is used when building in a checkout.
@@ -39,7 +46,7 @@ An alternative with [uv](https://docs.astral.sh/uv/):
 ```sh
 uv venv --python 3.12
 uv pip install '.[roomkit]'
-.venv/bin/python examples/roomkit_read.py
+.venv/bin/python ../roomkit-examples/python/tools/files/roomkit_read.py
 ```
 
 Maturin builds the native extension. The standalone package has no Python
@@ -68,8 +75,7 @@ gh release download v0.6.0 --repo roomkit-live/roomkit-tools \
 ```
 
 A source distribution is also attached to the release; installing it compiles
-Rust and needs the build environment described above. Runnable examples live in
-the repository, not the installed import package.
+Rust and needs the build environment described above. See the [example index](../examples/README.md) for Python and Rust programs.
 
 ## Supported configurations
 
@@ -94,8 +100,8 @@ python -c 'from importlib.metadata import version; print(version("roomkit-tools"
 python -c 'from roomkit_tools import ReadTool; print(ReadTool.definition()["name"])'
 ```
 
-From a checkout, `python examples/discover_files.py` exercises native filesystem
-operations. With the RoomKit extra, `python examples/roomkit_read.py` also checks
+From a checkout, `python ../roomkit-examples/python/tools/files/discover_files.py` exercises native filesystem
+operations. With the RoomKit extra, `python ../roomkit-examples/python/tools/files/roomkit_read.py` also checks
 an actual RoomKit tool call using a scripted provider. Neither needs an API key.
 
 [Documentation index](README.md) · [Project overview](../README.md)

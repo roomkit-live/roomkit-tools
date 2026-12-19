@@ -180,7 +180,7 @@ class PrePush(unittest.TestCase):
             "python/roomkit_tools_ocr_rusto/__init__.py",
             "api/mapping.toml",
             "scripts/api-parity.py",
-            "examples/tests/api_defaults.rs",
+            "contracts/tests/api_defaults.rs",
             "tests/python/public_api_signatures.json",
             "Cargo.toml",
             "Cargo.lock",

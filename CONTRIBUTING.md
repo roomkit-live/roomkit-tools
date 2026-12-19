@@ -4,6 +4,15 @@ Start with the [project overview](README.md), [public guides](guide/README.md)
 and [Rust API boundaries](guide/rust.md). Keep public behavior, examples and
 resource limits consistent with the implementation.
 
+## Running examples from a checkout
+
+Clone [roomkit-examples](https://github.com/roomkit-live/roomkit-examples) alongside this repository.
+For a different location, set `ROOMKIT_EXAMPLES_DIR` to the absolute path of
+that checkout. The Python installation tests run the examples against each
+built artifact. With Python 3.11+ and Rust 1.94+, `make examples` builds the
+scripted Rust examples against the local crates in a temporary package.
+The [example index](examples/README.md) lists the available programs.
+
 ## Development environment
 
 Rustup selects the toolchain pinned in `rust-toolchain.toml`; the MSRV is 1.94.
@@ -80,10 +89,9 @@ temporary paths and maps typed error categories. The broader suites cover
 concurrency, in-flight cancellation, cleanup and actual RoomKit tool delivery.
 Process tests wait for explicit state or byte counts rather than arbitrary delays.
 
-Each `examples/*.rs` file must be declared in `examples/Cargo.toml`, check what it
-shows, and exit unsuccessfully if those observations change. The
-[example index](examples/README.md) distinguishes simple integration examples
-from larger validation scenarios.
+Declare Rust examples in [the Tools manifest](https://github.com/roomkit-live/roomkit-examples/blob/main/rust/tools/Cargo.toml).
+Check observable results and return a failure when they change. Keep the
+cross-crate contract tests in `contracts/tests` in this repository.
 
 When changing search dependencies, run
 `cargo test -p roomkit-tools-search --no-default-features` and check each affected
@@ -122,7 +130,7 @@ Python is the reference.
 - `make api-parity` enforces this: it reads the crates' public surface from
   rustdoc and fails on any difference no entry of `api/mapping.toml` covers,
   and on an entry that no longer covers anything. Defaults are compared by
-  value: rustdoc shows none, so `examples/tests/api_defaults.rs` dumps the
+  value: rustdoc shows none, so `contracts/tests/api_defaults.rs` dumps the
   defaults of each struct a call's keywords stand for, and a parameter both
   sides default has the same value on both. Python's `None` for a Rust field
   that is no `Option` is the Rust default (`[rules] deferred_default`); any

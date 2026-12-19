@@ -164,8 +164,8 @@ it:
 
 A file over `max_file_bytes` is skipped and counted. Output pagination is
 reported explicitly. Run the standalone
-[discovery example](../examples/discover_files.py) with
-`.venv/bin/python examples/discover_files.py`; it needs no RoomKit or model.
+[discovery example](https://github.com/roomkit-live/roomkit-examples/blob/main/python/tools/files/discover_files.py) with
+`.venv/bin/python ../roomkit-examples/python/tools/files/discover_files.py`; it needs no RoomKit or model.
 
 ## Creating and editing files
 
@@ -258,8 +258,8 @@ not expose these tools on such files.
 Cancellation requests stopping before commit. A commit that has already started
 may finish even if Python receives `CancelledError` or RoomKit times out; the
 Rust worker keeps the shared lock until completion. Read the file before retrying
-an interrupted mutation. See the standalone [mutation example](../examples/edit_file.py),
-run with `.venv/bin/python examples/edit_file.py`, for a complete flow including
+an interrupted mutation. See the standalone [mutation example](https://github.com/roomkit-live/roomkit-examples/blob/main/python/tools/files/edit_file.py),
+run with `.venv/bin/python ../roomkit-examples/python/tools/files/edit_file.py`, for a complete flow including
 stale-revision refusal.
 
 ## Moving, copying, making directories and the trash
@@ -423,7 +423,7 @@ Inspect `completed`, `applied` and `failure`: batches do not promise multi-file
 rollback. A move records destination creation and source removal separately.
 Cancellation may leave committed effects; reread affected files before retrying.
 The shared Workspace serializes patch with write/edit, including preparation
-and preview. See [the runnable comparison/patch example](../examples/patch_files.py):
-`.venv/bin/python examples/patch_files.py`.
+and preview. See [the runnable comparison/patch example](https://github.com/roomkit-live/roomkit-examples/blob/main/python/tools/files/patch_files.py):
+`.venv/bin/python ../roomkit-examples/python/tools/files/patch_files.py`.
 
 [Documentation index](README.md) · [Project overview](../README.md)

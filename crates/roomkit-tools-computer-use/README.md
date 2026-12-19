@@ -187,8 +187,8 @@ Omit `--screenshot` for text only. The second command uses a window you
 opened and accepts `--grid` for a labelled capture.
 
 ```sh
-uv run --no-project --isolated --with '.[roomkit]' python examples/roomkit_native_window.py --demo --screenshot
-cargo run --locked -p roomkit-tools-computer-use --example native_window -- 'Calculator'
+uv run --no-project --isolated --with '.[roomkit]' python ../roomkit-examples/python/desktop/native/roomkit_native_window.py --demo --screenshot
+cargo run --manifest-path ../roomkit-examples/rust/tools/Cargo.toml --locked --features native --example native_window -- 'Calculator'
 ```
 
 ### Check text entry in Chrome
@@ -209,7 +209,7 @@ titles. The host creates and selects a temporary form. It closes the form
 on exit. No network model or credentials are needed.
 
 ```sh
-uv run --no-project --isolated --with '.[roomkit]' python examples/roomkit_native_actions.py --agent --pointer
+uv run --no-project --isolated --with '.[roomkit]' python ../roomkit-examples/python/desktop/native/roomkit_native_actions.py --agent --pointer
 ```
 
 - **`--agent`** runs a RoomKit `Agent` with a local rule-based provider.
@@ -260,7 +260,7 @@ async def show_status():
 ```
 
 To show pointer telemetry, pass the events from a driver to `cursor.draw`.
-The [cursor helper](../../examples/native_cursor.py) connects session
+The [cursor helper](https://github.com/roomkit-live/roomkit-examples/blob/main/python/desktop/native/native_cursor.py) connects session
 events to this API and can follow several drivers.
 
 A Rust or Python host can draw its own overlay. The first call to
@@ -363,7 +363,7 @@ Allow microphone access only for `--mic`. This example uses the system's
 French voice Amélie. Choose another installed voice with `--voice`.
 
 ```sh
-uv run --no-project --isolated --with '.[roomkit]' python examples/roomkit_voice_browser.py --mic
+uv run --no-project --isolated --with '.[roomkit]' python ../roomkit-examples/python/desktop/native/roomkit_voice_browser.py --mic
 ```
 
 After the prompt, say “Va sur Google, cherche RoomKit Live, clique sur le
@@ -392,7 +392,7 @@ generate a sample command, or pass your own audio file.
 
 ```sh
 say -v Amélie -o /tmp/roomkit-command.aiff "Cherche RoomKit Live sur Google et lis le site."
-uv run --no-project --isolated --with '.[roomkit]' python examples/roomkit_voice_browser.py --audio /tmp/roomkit-command.aiff
+uv run --no-project --isolated --with '.[roomkit]' python ../roomkit-examples/python/desktop/native/roomkit_voice_browser.py --audio /tmp/roomkit-command.aiff
 ```
 
 For a test independent of Google and speech recognition, request direct
@@ -400,7 +400,7 @@ navigation explicitly. The agent still clicks an accessibility link in
 Chrome and reads the live website. There is no automatic switch to this mode.
 
 ```sh
-uv run --no-project --isolated --with '.[roomkit]' python examples/roomkit_voice_browser.py --text "Ouvre RoomKit Live" --direct
+uv run --no-project --isolated --with '.[roomkit]' python ../roomkit-examples/python/desktop/native/roomkit_voice_browser.py --text "Ouvre RoomKit Live" --direct
 ```
 
 Use `--save-audio DIR` to save each response as an AIFF file in an existing

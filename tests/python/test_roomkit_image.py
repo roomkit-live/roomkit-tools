@@ -10,6 +10,8 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
+from example_paths import PYTHON_EXAMPLES
+
 try:  # the openai SDK runs on httpx2 from its version 3
     import httpx2 as httpx
 except ImportError:
@@ -40,7 +42,7 @@ from roomkit_tools import (
 )
 from test_image import FIXTURE
 
-EXAMPLE = Path(__file__).resolve().parents[2] / "examples/roomkit_image.py"
+EXAMPLE = PYTHON_EXAMPLES / "tools/vision/roomkit_image.py"
 # The file and the exact results the RoomKit Rust adapter's tests read too.
 SHARED = json.loads(
     (Path(__file__).resolve().parents[1] / "fixtures/roomkit_view_image.json").read_text()

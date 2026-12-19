@@ -22,6 +22,11 @@ their own, without RoomKit or a model.
 > Release artifacts are available from [GitHub releases](https://github.com/roomkit-live/roomkit-tools/releases).
 > The APIs may still change before 1.0.
 
+**[Python and Rust examples](https://github.com/roomkit-live/roomkit-examples)** · [Browse Tools examples](examples/README.md)
+
+For commands below, clone `roomkit-examples` alongside this checkout and run
+them from the root of `roomkit-tools`. The catalogue also works on its own.
+
 ## Features
 
 - **Select exactly what an agent gets.** Each tool is chosen individually.
@@ -121,11 +126,12 @@ a checkout; this needs [Rust](https://rustup.rs) to compile the extension:
 
 ```sh
 git clone https://github.com/roomkit-live/roomkit-tools
+git clone https://github.com/roomkit-live/roomkit-examples
 cd roomkit-tools
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install '.[roomkit]'
-python examples/roomkit_read.py
+python ../roomkit-examples/python/tools/files/roomkit_read.py
 ```
 
 `roomkit_read.py` runs a real RoomKit conversation in which a scripted model
@@ -221,7 +227,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-`cargo run --example read_file` runs the self-checking version from a checkout.
+`cargo run --manifest-path ../roomkit-examples/rust/tools/Cargo.toml --locked --example read_file` runs the self-checking version from a checkout.
 The [Rust guide](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/rust.md)
 describes each crate and the optional RoomKit Rust adapter. The adapter is not
 on crates.io: take it through Git, pinned to a commit, with the tool crates it
@@ -288,7 +294,7 @@ permissions:
 | [`python/roomkit_tools`](https://github.com/roomkit-live/roomkit-tools/tree/main/python/roomkit_tools) | The Python package and its RoomKit integration |
 | [`bindings/python`](https://github.com/roomkit-live/roomkit-tools/tree/main/bindings/python) | The PyO3 native extension |
 | [`adapters/roomkit`](https://github.com/roomkit-live/roomkit-tools/tree/main/adapters/roomkit) | Optional adapter for the RoomKit Rust engine |
-| [`examples/`](https://github.com/roomkit-live/roomkit-tools/tree/main/examples) | Rust and Python examples that check their own results |
+| [`examples/`](https://github.com/roomkit-live/roomkit-tools/tree/main/examples) | Links and setup instructions for the Python and Rust examples |
 | [`guide/`](https://github.com/roomkit-live/roomkit-tools/tree/main/guide) | User documentation |
 
 ## Platform support

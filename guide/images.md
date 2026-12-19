@@ -100,10 +100,10 @@ refused whether or not it exists there (see [filesystem tools](filesystem.md)
 for a dangling link's own target). Root containment assumes a host-controlled
 workspace, not hostile concurrent path replacement or an OS sandbox.
 
-`cargo run --example view_image` checks native image preparation.
+`cargo run --manifest-path ../roomkit-examples/rust/tools/Cargo.toml --locked --example view_image` checks native image preparation.
 `make roomkit-check` runs `adapters/roomkit/tests/image.rs`, which drives the Rust
 adapter through a kit, with a mock model that sees and one that does not.
-`python examples/roomkit_image.py` checks actual multimodal delivery with a
+`python ../roomkit-examples/python/tools/vision/roomkit_image.py` checks actual multimodal delivery with a
 scripted provider; it makes no visual-recognition claim. With the vLLM extra
 installed, `OPENAI_BASE_URL`, `OPENAI_MODEL` and optionally `OPENAI_API_KEY` set,
 add `--live` to ask a vision model to describe a synthetic image. Its contents

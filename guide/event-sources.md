@@ -103,7 +103,7 @@ selected apps. It prints the filtered events to your terminal. Press Control-C
 to close it. The example runs without a model or a RoomKit session.
 
 ```sh
-python examples/desktop_context.py com.apple.Terminal com.google.Chrome \
+python ../roomkit-examples/python/desktop/inspection/desktop_context.py com.apple.Terminal com.google.Chrome \
     --domain google.com --domain www.google.com --keyboard-activity --browser-keyboard-activity
 ```
 
@@ -198,7 +198,7 @@ A delivered report becomes part of the room history. A host that only needs
 the current situation can consume the underlying stream directly and discard
 the last observation when the session ends.
 
-The [runnable RoomKit example](../examples/roomkit_event_sources.py) creates a
+The [runnable RoomKit example](https://github.com/roomkit-live/roomkit-examples/blob/main/python/orchestration/tools/roomkit_event_sources.py) creates a
 file in a temporary directory and checks the report received by a mock agent.
 
 ### Rust delivery
@@ -233,13 +233,13 @@ for these reports and `SpeakMode::Speak` for the question. The separate
 `SourceDelivery.silent` option publishes a report to the room's transports
 alone.
 
-The [desktop conversation example](../adapters/roomkit/examples/desktop_reports.rs)
+The [desktop conversation example](https://github.com/roomkit-live/roomkit-examples/blob/main/rust/tools/desktop/desktop_reports.rs)
 replays switching from iTerm2 to Chrome, typing on Google and returning to
 iTerm2. Its local test model derives the answer from the reports in RoomKit's
 actual model request. Run it from the repository root:
 
 ```sh
-cargo run --manifest-path adapters/roomkit/Cargo.toml --features desktop --example desktop_reports
+cargo run --manifest-path ../roomkit-examples/rust/tools/Cargo.toml --locked --features desktop --example desktop_reports
 ```
 
 On macOS, append `-- --live` to try your own session. The example observes

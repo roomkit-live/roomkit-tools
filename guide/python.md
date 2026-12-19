@@ -62,7 +62,7 @@ agent = AIChannel(
 ```
 
 This is a fragment for an existing host. For room creation, channel attachment,
-input delivery and cleanup, run the complete [read example](../examples/roomkit_read.py).
+input delivery and cleanup, run the complete [read example](https://github.com/roomkit-live/roomkit-examples/blob/main/python/tools/files/roomkit_read.py).
 
 `create` resolves the root and validates bounds asynchronously in Rust; the
 directory must exist by then. A `Workspace` captures an absolute root and
