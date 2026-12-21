@@ -1,0 +1,25 @@
+[package]
+name = "roomkit-tools-cua"
+description = "In-process Cua Driver for supervised RoomKit desktop gestures"
+version = "0.6.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT"
+repository = "https://github.com/roomkit-live/roomkit-tools"
+publish = false
+
+# Keep the unpublished Cua crates out of the registry workspace.
+[workspace]
+resolver = "3"
+
+[dependencies]
+roomkit-tools-core = { version = "0.6.0", path = "../../crates/roomkit-tools-core" }
+schemars = "1.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+roomkit-tools-computer-use = { version = "0.6.0", path = "../../crates/roomkit-tools-computer-use" }
+# cua-driver-rs-v0.82.0
+platform-macos = { git = "https://github.com/trycua/cua", rev = "e0fc37eb884a8f5ed1ff3ca57db334976dbdd453", version = "=0.82.0" }
+cua-driver-core = { git = "https://github.com/trycua/cua", rev = "e0fc37eb884a8f5ed1ff3ca57db334976dbdd453", version = "=0.82.0", default-features = false }

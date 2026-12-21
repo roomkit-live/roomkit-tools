@@ -615,15 +615,36 @@ pub(in crate::native::macos) fn right_click(
     Ok(())
 }
 
+/// Check local input before a host adapter emits a foreground event.
+pub(in crate::native::macos) fn check_input(at: Option<(u32, u32)>) -> Result<()> {
+    events::ready()?;
+    if other_button_down() {
+        return Err(changed());
+    }
+    if let Some((x, y)) = at
+        && !near(pointer()?, CGPoint::new(f64::from(x), f64::from(y)))
+    {
+        return Err(changed());
+    }
+    Ok(())
+}
+
 /// One primary press owned by a supervised desktop writer. Dropping the
 /// guard sends the matching release even when the target has disappeared.
-#[derive(Debug)]
 #[must_use]
 pub struct PointerHold {
-    up: Option<CFRetained<Event>>,
-    post: fn(&Event),
+    release: Option<Box<dyn FnOnce() -> Result<()>>>,
+    point: CGPoint,
     pid: i32,
     started: Instant,
+}
+
+impl std::fmt::Debug for PointerHold {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PointerHold")
+            .field("pid", &self.pid)
+            .finish_non_exhaustive()
+    }
 }
 
 impl PointerHold {
@@ -633,12 +654,28 @@ impl PointerHold {
         verify: impl Fn() -> Result<()>,
     ) -> Result<Self> {
         let up = press(point, (Kind::LeftMouseDown, Kind::LeftMouseUp), verify)?;
-        Ok(Self {
-            up: Some(up),
-            post: |event| Event::post(CGEventTapLocation::HIDEventTap, Some(event)),
+        Ok(Self::from_release(point, pid, move || {
+            if let Some(clock) = Event::new(None) {
+                Event::set_timestamp(Some(&up), Event::timestamp(Some(&clock)));
+            }
+            Event::post(CGEventTapLocation::HIDEventTap, Some(&up));
+            Ok(())
+        }))
+    }
+
+    /// Supervise a primary press sent by another desktop driver. The release
+    /// callback must send only the matching up event, even after cancellation.
+    pub fn from_release(
+        point: (u32, u32),
+        pid: i32,
+        release: impl FnOnce() -> Result<()> + 'static,
+    ) -> Self {
+        Self {
+            release: Some(Box::new(release)),
+            point: CGPoint::new(f64::from(point.0), f64::from(point.1)),
             pid,
             started: Instant::now(),
-        })
+        }
     }
 
     /// Call each frame. Releases after 650 ms and returns true once released.
@@ -647,12 +684,14 @@ impl PointerHold {
     /// Releases early and stops on Escape, modifiers, pointer movement,
     /// another button press or a change of foreground application.
     pub fn poll(&mut self) -> Result<bool> {
-        let Some(up) = &self.up else { return Ok(true) };
+        if self.release.is_none() {
+            return Ok(true);
+        }
         // Opening a menu can change the hit at the original point. Only
         // release there, never resolve or activate a new menu item here.
         let active = events::modifiers_idle().is_ok()
             && !other_button_down()
-            && pointer().is_ok_and(|p| near(p, Event::location(Some(up))))
+            && pointer().is_ok_and(|p| near(p, self.point))
             && crate::ForegroundInput::foreground_pid() == Some(self.pid);
         self.advance(active, self.started.elapsed())
     }
@@ -661,17 +700,12 @@ impl PointerHold {
         if active && elapsed < Duration::from_millis(650) {
             return Ok(false);
         }
-        self.release();
+        self.release()?;
         if active { Ok(true) } else { Err(changed()) }
     }
 
-    fn release(&mut self) {
-        if let Some(up) = self.up.take() {
-            if let Some(clock) = Event::new(None) {
-                Event::set_timestamp(Some(&up), Event::timestamp(Some(&clock)));
-            }
-            (self.post)(&up);
-        }
+    fn release(&mut self) -> Result<()> {
+        self.release.take().map_or(Ok(()), |release| release())
     }
 }
 
@@ -688,43 +722,103 @@ pub(in crate::native::macos) fn drag(
     if from == to || end.x >= size.width || end.y >= size.height {
         return Err(changed());
     }
-    let mut hold = PointerHold::begin(from, pid, &verify)?;
-    hold.drag_to(end, |previous| {
-        std::thread::sleep(Duration::from_millis(8));
-        events::modifiers_idle()?;
-        if other_button_down() || !near(pointer()?, previous) {
-            return Err(changed());
-        }
-        verify()
-    })
+    let up = press(from, (Kind::LeftMouseDown, Kind::LeftMouseUp), &verify)?;
+    PointerHold::finish_drag(
+        from,
+        to,
+        pid,
+        verify,
+        |(x, y)| {
+            let event = mouse_event(Kind::LeftMouseDragged, CGPoint::new(x.into(), y.into()), 1)?;
+            Event::post(CGEventTapLocation::HIDEventTap, Some(&event));
+            Ok(())
+        },
+        |(x, y)| {
+            Event::set_location(Some(&up), CGPoint::new(x.into(), y.into()));
+            Event::post(CGEventTapLocation::HIDEventTap, Some(&up));
+            Ok(())
+        },
+    )
 }
 
+type Point = (u32, u32);
+
 impl PointerHold {
-    fn drag_to(&mut self, end: CGPoint, verify: impl Fn(CGPoint) -> Result<()>) -> Result<()> {
-        let up = self.up.as_ref().ok_or_else(changed)?;
-        let start = Event::location(Some(up));
-        let mut previous = start;
-        for step in 1..=12 {
-            let t = f64::from(step) / 12.;
-            let next = CGPoint::new(
-                start.x + (end.x - start.x) * t,
-                start.y + (end.y - start.y) * t,
-            );
-            verify(previous)?;
-            let event = mouse_event(Kind::LeftMouseDragged, next, 1)?;
-            (self.post)(&event);
-            previous = next;
-        }
-        verify(end)?;
-        Event::set_location(Some(up), end);
-        self.release();
-        Ok(())
+    /// Complete a supervised drag after the driver has sent the primary down.
+    /// Use the same driver for movement and the one matching release.
+    ///
+    /// # Errors
+    /// On interruption release at the origin, never at an unverified drop target.
+    pub fn finish_drag(
+        from: Point,
+        to: Point,
+        pid: i32,
+        verify: impl Fn() -> Result<()>,
+        motion: impl FnMut(Point) -> Result<()>,
+        release: impl FnOnce(Point) -> Result<()>,
+    ) -> Result<()> {
+        drag_path(
+            from,
+            to,
+            |(x, y)| {
+                std::thread::sleep(Duration::from_millis(8));
+                events::modifiers_idle()?;
+                if other_button_down()
+                    || !near(pointer()?, CGPoint::new(x.into(), y.into()))
+                    || crate::ForegroundInput::foreground_pid() != Some(pid)
+                {
+                    return Err(changed());
+                }
+                verify()
+            },
+            motion,
+            release,
+        )
     }
+}
+
+struct DragRelease<F: FnOnce(Point) -> Result<()>> {
+    point: Point,
+    send: Option<F>,
+}
+
+impl<F: FnOnce(Point) -> Result<()>> Drop for DragRelease<F> {
+    fn drop(&mut self) {
+        if let Some(release) = self.send.take() {
+            drop(release(self.point));
+        }
+    }
+}
+
+fn drag_path(
+    from: Point,
+    to: Point,
+    verify: impl Fn(Point) -> Result<()>,
+    mut motion: impl FnMut(Point) -> Result<()>,
+    release: impl FnOnce(Point) -> Result<()>,
+) -> Result<()> {
+    let mut guard = DragRelease {
+        point: from,
+        send: Some(release),
+    };
+    let mut previous = from;
+    for step in 1..=12 {
+        let axis = |start: u32, end: u32| {
+            let (a, b) = (u64::from(start), u64::from(end));
+            u32::try_from((a * (12 - step) + b * step + 6) / 12).map_err(|_| changed())
+        };
+        let next = (axis(from.0, to.0)?, axis(from.1, to.1)?);
+        verify(previous)?;
+        motion(next)?;
+        previous = next;
+    }
+    verify(to)?;
+    guard.send.take().ok_or_else(changed)?(to)
 }
 
 impl Drop for PointerHold {
     fn drop(&mut self) {
-        self.release();
+        drop(self.release());
     }
 }
 
@@ -824,7 +918,7 @@ pub(in crate::native) fn dispatch_mouse(
 
 #[cfg(test)]
 mod tests {
-    use super::{CGEventField, CGPoint, Duration, Event, Instant, Kind, PointerHold, mouse_event};
+    use super::{CGEventField, CGPoint, Duration, Event, Kind, PointerHold, mouse_event};
     use super::{calculator_key, finder_name, normalized};
 
     #[test]
@@ -858,44 +952,59 @@ mod tests {
 
     #[test]
     fn drag_releases_once_at_destination_or_at_origin_on_interruption() {
-        use std::sync::Mutex;
-        static EVENTS: Mutex<Vec<(Kind, CGPoint)>> = Mutex::new(Vec::new());
-        let start = CGPoint::new(20., 40.);
-        let end = CGPoint::new(140., 100.);
+        let start = (20, 40);
+        let end = (140, 100);
         for interrupted in [true, false] {
-            let mut hold = PointerHold {
-                up: Some(mouse_event(Kind::LeftMouseUp, start, 1).unwrap()),
-                post: |event| {
-                    EVENTS
-                        .lock()
-                        .unwrap()
-                        .push((Event::r#type(Some(event)), Event::location(Some(event))));
+            let mut moves = Vec::new();
+            let mut releases = Vec::new();
+            let result = super::drag_path(
+                start,
+                end,
+                |at| {
+                    if interrupted && at != start {
+                        Err(super::changed())
+                    } else {
+                        Ok(())
+                    }
                 },
-                pid: 42,
-                started: Instant::now(),
-            };
-            let result = hold.drag_to(end, |at| {
-                if interrupted && at != start {
-                    Err(super::changed())
-                } else {
+                |at| {
+                    moves.push(at);
                     Ok(())
-                }
-            });
+                },
+                |at| {
+                    releases.push(at);
+                    Ok(())
+                },
+            );
             assert_eq!(result.is_err(), interrupted);
-            drop(hold);
-            let mut events = EVENTS.lock().unwrap();
-            assert_eq!(
-                events.pop(),
-                Some((Kind::LeftMouseUp, if interrupted { start } else { end }))
+            assert_eq!(releases, [if interrupted { start } else { end }]);
+            assert_eq!(moves.len(), if interrupted { 1 } else { 12 });
+            assert_eq!(moves.last() == Some(&end), !interrupted);
+        }
+    }
+
+    #[test]
+    fn a_failed_drag_step_releases_once_and_a_failed_release_is_never_retried() {
+        for failed_step in [true, false] {
+            let mut releases = Vec::new();
+            let result = super::drag_path(
+                (7, 30),
+                (3, 0),
+                |_| Ok(()),
+                |_| {
+                    if failed_step {
+                        Err(super::changed())
+                    } else {
+                        Ok(())
+                    }
+                },
+                |at| {
+                    releases.push(at);
+                    Err(super::changed())
+                },
             );
-            assert!(
-                events
-                    .iter()
-                    .all(|(kind, _)| *kind == Kind::LeftMouseDragged)
-            );
-            assert_eq!(events.len(), if interrupted { 1 } else { 12 });
-            assert_eq!(events.last().unwrap().1 == end, !interrupted);
-            events.clear();
+            assert!(result.is_err());
+            assert_eq!(releases, [if failed_step { (7, 30) } else { (3, 0) }]);
         }
     }
 
@@ -919,15 +1028,11 @@ mod tests {
     fn hold_releases_once_on_completion_interruption_or_drop() {
         use std::sync::atomic::{AtomicUsize, Ordering};
         static RELEASES: AtomicUsize = AtomicUsize::new(0);
-        let hold = || PointerHold {
-            up: Some(mouse_event(Kind::LeftMouseUp, CGPoint::new(80., 64.), 1).unwrap()),
-            post: |event| {
-                assert_eq!(Event::r#type(Some(event)), Kind::LeftMouseUp);
-                assert_eq!(Event::location(Some(event)), CGPoint::new(80., 64.));
+        let hold = || {
+            PointerHold::from_release((80, 64), 42, || {
                 RELEASES.fetch_add(1, Ordering::Relaxed);
-            },
-            pid: 42,
-            started: Instant::now(),
+                Ok(())
+            })
         };
         let mut normal = hold();
         assert!(!normal.advance(true, Duration::from_millis(649)).unwrap());
