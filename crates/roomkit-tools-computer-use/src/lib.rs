@@ -14,6 +14,7 @@ pub use native::desktop;
 #[cfg(target_os = "macos")]
 pub use native::{ForegroundInput, PointerTravel};
 
+#[cfg(all(target_os = "macos", feature = "macos-desktop"))]
 /// A visible window in logical points, clipped to the main display.
 /// The right and bottom edges are exclusive. No title is collected.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
