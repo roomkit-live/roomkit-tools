@@ -9,6 +9,15 @@ The separate workspace keeps the Cua Git checkout out of the base tools.
 For a remote Space or a window identified through MCP, use
 [`CuaDriver`](../../crates/roomkit-tools-computer-use/README.md#cua-driver).
 
+## Linking the host
+
+Use the same macOS deployment target for Cargo and the app bundle.
+For a macOS 14 host, set `MACOSX_DEPLOYMENT_TARGET = "14.0"` under `[env]`
+in the host workspace's `.cargo/config.toml`. When targeting earlier systems
+that use an `@rpath` reference to Swift concurrency, include `/usr/lib/swift`
+in the executable's runtime search paths. Cargo link arguments apply only
+to the package that declares them.
+
 ## Host responsibilities
 
 1. Offer selected `gestures::catalog()` definitions. Decode a complete call with
