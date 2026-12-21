@@ -13,16 +13,24 @@ use super::{Cancellation, InvalidInputError, ToolError, tool_error};
 pub(super) struct PythonComputerDriver {
     backend: Arc<dyn ComputerBackend>,
     local: Option<NativeDriver>,
+    cua: Option<CuaDriver>,
+}
+
+impl PythonComputerDriver {
+    fn cua(driver: CuaDriver) -> Self {
+        Self {
+            local: None,
+            backend: Arc::new(driver.clone()),
+            cua: Some(driver),
+        }
+    }
 }
 
 #[pymethods]
 impl PythonComputerDriver {
     #[new]
     fn new(program: String, args: Vec<String>) -> Self {
-        Self {
-            local: None,
-            backend: Arc::new(CuaDriver::new(program, args)),
-        }
+        Self::cua(CuaDriver::new(program, args))
     }
 
     #[staticmethod]
@@ -31,6 +39,7 @@ impl PythonComputerDriver {
         Self {
             backend: Arc::new(driver.clone()),
             local: Some(driver),
+            cua: None,
         }
     }
 
@@ -78,18 +87,14 @@ impl PythonComputerDriver {
 
     #[staticmethod]
     fn detect_local() -> Option<Self> {
-        CuaDriver::detect_local().map(|driver| Self {
-            local: None,
-            backend: Arc::new(driver),
-        })
+        CuaDriver::detect_local().map(Self::cua)
     }
 
     #[staticmethod]
     fn for_space(space: &str) -> PyResult<Self> {
-        Ok(Self {
-            local: None,
-            backend: Arc::new(CuaDriver::for_space(space).map_err(|e| tool_error(&e))?),
-        })
+        CuaDriver::for_space(space)
+            .map(Self::cua)
+            .map_err(|e| tool_error(&e))
     }
 
     fn is_available(&self) -> bool {
@@ -116,10 +121,14 @@ impl PythonComputerDriver {
     ) -> PyResult<Bound<'py, PyAny>> {
         let token = cancellation.token.clone();
         let backend = Arc::clone(&self.backend);
+        let cua = self.cua.clone();
         let guard = token.clone().drop_guard();
         crate::runtime::future_into_py(py, async move {
             let _guard = guard;
             match name.as_str() {
+                "capture_desktop" | "act_desktop" | "close_desktop" => {
+                    return call_desktop(cua, &name, &arguments_json, &token).await;
+                }
                 "computer_act" => {
                     let input = serde_json::from_str(&arguments_json)
                         .map_err(|e| InvalidInputError::new_err(e.to_string()))?;
@@ -152,6 +161,39 @@ impl PythonComputerDriver {
             .map_err(|e| ToolError::new_err(e.to_string()))
         })
     }
+}
+
+async fn call_desktop(
+    driver: Option<CuaDriver>,
+    name: &str,
+    arguments: &str,
+    token: &tokio_util::sync::CancellationToken,
+) -> PyResult<String> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Input {
+        sequence: u64,
+        action: serde_json::Value,
+    }
+
+    let driver = driver.ok_or_else(|| InvalidInputError::new_err("Expected Cua Driver"))?;
+    let value = match name {
+        "capture_desktop" => driver.capture_desktop(token).await,
+        "act_desktop" => {
+            let input: Input = serde_json::from_str(arguments)
+                .map_err(|e| InvalidInputError::new_err(e.to_string()))?;
+            driver
+                .act_desktop(input.sequence, input.action, token)
+                .await
+        }
+        "close_desktop" => {
+            driver.close_desktop().await;
+            return Ok("null".into());
+        }
+        _ => return Err(InvalidInputError::new_err("unknown desktop operation")),
+    }
+    .map_err(|e| tool_error(&e))?;
+    Ok(value.to_string())
 }
 
 #[pyclass(name = "_NativeMouse", frozen, module = "roomkit_tools._native")]

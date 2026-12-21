@@ -172,6 +172,8 @@ pub(super) fn pointer(
         ComputerAction::TypeText { .. }
         | ComputerAction::ClickElement { .. }
         | ComputerAction::PressKey { .. }
+        | ComputerAction::DoubleClick { .. }
+        | ComputerAction::RightClick { .. }
         | ComputerAction::FocusWindow {}
         | ComputerAction::SetWindowFrame { .. } => return Err(unavailable()),
     };

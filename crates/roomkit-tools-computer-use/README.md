@@ -454,9 +454,36 @@ profile is temporary, but this is a live desktop with real network requests.
 ## Cua Driver
 
 Observe a desktop using Cua Driver's stdio MCP server. The host selects the
-command, arguments and desktop. Each call starts a process with that command
-and the host's environment. A local installation uses `cua-driver mcp`.
-A host can instead launch the driver inside a Space under its desktop user.
+command, arguments and desktop. Each window tool call starts a short-lived
+process. A host can also launch the driver inside a Space under its desktop user.
+
+### Linux
+
+Tested with Cua Driver 0.82.0. Install it in the graphical session and use `CuaDriver.detect_local()`
+in Python or `CuaDriver::detect_local()` in Rust. On Linux this launches
+`cua-driver mcp --direct`. The launcher inherits the session environment and
+sets `CUA_DRIVER_RS_DISABLE_A11Y_ADVERTISE=1` on the child. This prevents Cua
+from advertising a screen reader on the user's bus, which can start Orca.
+RoomKit does not change desktop preferences. Enable toolkit accessibility in
+the session if applications do not expose their AT-SPI trees.
+
+- **X11** requires access to the display, the user's session bus and AT-SPI.
+  Window activation depends on the window manager. Foreground input may move
+  the pointer or change focus.
+- **Wayland** depends on the compositor. RoomKit sets
+  `CUA_DRIVER_RS_ENABLE_WAYLAND=1` on the child in a Wayland session unless
+  the host already set it. An explicit `0` preserves X11-only operation.
+  Window and desktop input were tested with Sway. Screen capture and
+  foreground control can require portal consent.
+- **GNOME Wayland** has additional restrictions. Cua ships WinRects for
+  GNOME Shell 45–49. **Keep WinRects disabled on GNOME 50 and newer**.
+  [Cua's compatibility notice](https://github.com/trycua/cua/blob/cua-driver-rs-v0.82.0/libs/cua-driver/wayland-helper/README.md#gnome-shell-compatibility)
+  describes crashes that can end the session. On GNOME 50.1 without the
+  extension, the AT-SPI tree and a named button click worked, while Cua
+  could not verify a window screenshot. RoomKit refuses that capture and
+  window pixel actions without falling back to the whole desktop.
+
+### Window tools
 
 Enable each desktop tool independently. `computer_list_windows` returns
 window IDs, applications and titles. Pass an ID from the same desktop to
@@ -467,6 +494,15 @@ clients can leave it false.
 `computer_act` applies one mouse, keyboard or frame action to a listed window. For example, send `{"window_id":"12:34","action":{"type":"press_key","key":"2"}}` to a calculator. A text-only model can click a named accessibility row using `{"type":"click_element","row":3,"name":"OK"}`. Add `"observe":"tree"` to read the resulting window or `"observe":"screenshot"` to also see its pixels in this call. Use it when a completed value or final result needs verification. Omitting it gives the usual input receipt. If the follow-up read fails, the receipt reports the input and the read failure separately. Inspect the window before sending further input.
 
 For Chromium keyboard input, send `{"window_id":"12:34","delivery_mode":"foreground","action":{"type":"press_key","key":"l","modifiers":["ctrl"]}}`. Use the same mode on the following `type_text` and Enter actions. Foreground delivery can raise the window. Omitting the mode preserves background input. Buttons and links with accessible actions often work in the background. Text fields can require focus even when they appear in the tree. Frame changes take no delivery mode. Inspect the window to read its reported frame in desktop units.
+
+For `focus_window`, omit `delivery_mode`. Cua requests persistent activation
+of the exact window with `bring_to_front`. Verify the outcome before typing.
+For `click`, `double_click`, `right_click`, `drag` and `scroll`, RoomKit reads a
+fresh window screenshot in the same MCP session and checks the window ID
+and pixel bounds before sending input. For example, `{"type":"scroll","x":80,"y":120,"delta_x":0,"delta_y":-3}`
+scrolls down three lines. Positive deltas scroll left and up. Cua supports
+one axis and 1–50 lines per action. Unsupported gestures or delivery modes
+return an error without replaying the action or switching to foreground.
 
 The `computer-use` feature of `roomkit-tools-roomkit` provides the
 `ComputerListWindows`, `ComputerInspectWindow` and `ComputerAct` adapters. Each takes its
@@ -531,3 +567,51 @@ Set `CUA_TEST_EXPECT_TEXT` to check for a known string in the accessibility
 tree. To test a Space, use `CUA_TEST_PROGRAM` for the launcher and
 `CUA_TEST_ARGS` for the JSON array of arguments that launches the driver's
 stdio MCP server inside that Space.
+
+### Host-only primary display
+
+A trusted host can request the complete primary screen. This can reveal
+sensitive content from other applications. The window tools never expose
+these methods. Keep approval and target selection in the host.
+
+```python
+from roomkit_tools import CuaDriver
+
+async def point_at_selection(choose_and_approve):
+    driver = CuaDriver.detect_local()
+    if driver is None:
+        raise RuntimeError("Install Cua Driver first")
+    try:
+        frame = await driver.capture_desktop()
+        point = await choose_and_approve(frame)
+        if point is None:
+            return None
+        x, y = point
+        return await driver.act_desktop(
+            frame["sequence"], {"type": "move_cursor", "x": x, "y": y}
+        )
+    finally:
+        await driver.close_desktop()
+```
+
+Rust uses the same method names, with a final `&CancellationToken` on
+`capture_desktop` and `act_desktop`. The frame contains a single-use `sequence`,
+`display` (`primary`), a PNG `screenshot` (`mime_type`, `base64`),
+`screenshot_width`, `screenshot_height`, `screen_width`, `screen_height`,
+`scale_factor` and `windows`. Where Cua includes window geometry, each window
+has a `window_id` and `bounds` in desktop units. Otherwise `windows` is null.
+The list does not establish keyboard focus.
+
+Use top-left **screenshot pixels** for `move_cursor`, `click`, `double_click`,
+`right_click`, `drag` and `scroll`. These control the actual desktop pointer.
+Use window tools for text and keys. Timed button holds are unsupported.
+The result contains `effect` and `message`. A receipt does not prove an
+application processed the input.
+
+Captures reuse one process across driver clones. A new capture, a window
+action or closing the session invalidates the previous sequence. Before
+dispatch, RoomKit consumes the sequence and compares a new capture with the
+approved PNG, geometry and available window identities. Even an animation
+can invalidate the frame. Obtain fresh approval after a change. The check
+and dispatch are separate operations, so a race remains possible.
+Closing the session or dropping the last driver releases the process.

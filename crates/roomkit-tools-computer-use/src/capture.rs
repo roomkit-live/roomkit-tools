@@ -2,6 +2,7 @@
 use roomkit_tools_core::ToolError;
 use serde_json::{Map, Value};
 
+#[derive(PartialEq, Eq)]
 pub(super) struct PixelSize {
     pub(super) width: u32,
     pub(super) height: u32,
@@ -51,7 +52,7 @@ impl PixelSize {
             ) && (x >= u64::from(self.width) || y >= u64::from(self.height))
             {
                 return Err(ToolError::InvalidInput(format!(
-                    "Point ({x}, {y}) is outside the current window screenshot of {}. Inspect the window again and use the target's center in the new image.",
+                    "Point ({x}, {y}) is outside the current screenshot of {}. Inspect the target again and use the target's center in the new image.",
                     self.bounds()
                 )));
             }

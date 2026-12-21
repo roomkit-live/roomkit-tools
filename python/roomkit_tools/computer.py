@@ -274,6 +274,18 @@ class CuaDriver(ComputerBackend):
         backend._native = _native._ComputerDriver.for_space(space)
         return backend
 
+    async def capture_desktop(self) -> dict[str, Any]:
+        """Capture the primary display for the host and return its single-use sequence."""
+        return await _call(self._native, "capture_desktop", {})
+
+    async def act_desktop(self, sequence: int, action: dict[str, Any]) -> dict[str, Any]:
+        """Send one approved physical pointer action if the desktop is unchanged."""
+        return await _call(self._native, "act_desktop", {"sequence": sequence, "action": action})
+
+    async def close_desktop(self) -> None:
+        """Invalidate the last frame and release the primary display session."""
+        await _call(self._native, "close_desktop", {})
+
     def is_available(self) -> bool:
         return self._native.is_available()
 

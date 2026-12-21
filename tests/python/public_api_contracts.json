@@ -768,6 +768,14 @@
      "x",
      "y"
     ],
+    "double_click": [
+     "x",
+     "y"
+    ],
+    "right_click": [
+     "x",
+     "y"
+    ],
     "drag": [
      "from_x",
      "from_y",

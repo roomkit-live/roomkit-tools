@@ -39,6 +39,26 @@ class DesktopAdapters(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(image.mime_type, "image/png")
         self.assertTrue(image.url.startswith("data:image/png;base64,iVBOR"))
 
+    async def test_window_actions_keep_explicit_scope_and_delivery(self):
+        driver = CuaDriver(sys.executable, ["-c", PEER, "mode-fixture", "row-fixture"])
+        adapter = ComputerAct(ComputerActTool(driver))
+        window = {"window_id": "12:34"}
+        focus = await adapter.handler(
+            "computer_act", {**window, "action": {"type": "focus_window"}}
+        )
+        self.assertIn("Brought window to front", focus)
+        for action in (
+            {"type": "double_click"},
+            {"type": "right_click"},
+            {"type": "scroll", "delta_x": 0, "delta_y": -3},
+        ):
+            request = {
+                **window,
+                "action": {**action, "x": 10, "y": 20},
+                "delivery_mode": "foreground",
+            }
+            self.assertIn("Input sent", await adapter.handler("computer_act", request))
+
     async def test_act_returns_observed_pixels_as_an_image_part(self):
         backend = CuaDriver(sys.executable, ["-u", "-c", PEER, "after-input"])
         act = ComputerAct(ComputerActTool(backend))
