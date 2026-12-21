@@ -184,6 +184,7 @@ host_options!(
     max_context_lines
 );
 
+mod accounts;
 mod agenda;
 mod automations;
 mod checklist;
@@ -450,6 +451,8 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<Cancellation>()?;
     module.add_class::<PythonCodeOutlineTool>()?;
     module.add_class::<PythonViewImageTool>()?;
+    module.add_class::<accounts::PythonAppleMail>()?;
+    module.add_class::<accounts::PythonGraphCall>()?;
     module.add_class::<agenda::PythonAgendaContract>()?;
     module.add_class::<clock::PythonClockContract>()?;
     module.add_class::<home::PythonHomeControlContract>()?;

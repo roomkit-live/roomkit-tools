@@ -9,6 +9,7 @@ from ._native import (
     ToolIOError,
     UnsupportedResourceError,
 )
+from .accounts import AppleMail, GraphBackend, MicrosoftGraph
 from .agenda import AgendaTool, RemindersTool
 from .agents import (
     AgentBackend,
@@ -106,6 +107,7 @@ from .roomkit import (
     ActiveWindow,
     AgentFollowup,
     AgentSend,
+    AppleMailTool,
     AppList,
     AppOpen,
     AudioVolume,
@@ -146,6 +148,7 @@ from .roomkit import (
     ManageWatches,
     MediaControl,
     Memory,
+    MicrosoftGraphTool,
     Move,
     NetworkCheck,
     NetworkDevices,
@@ -384,6 +387,11 @@ __all__ = [
     "ManageAutomations",
     "WatchTool",
     "ManageWatches",
+    "AppleMail",
+    "AppleMailTool",
+    "GraphBackend",
+    "MicrosoftGraph",
+    "MicrosoftGraphTool",
     "AgendaTool",
     "GetAgenda",
     "RemindersTool",

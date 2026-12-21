@@ -70,6 +70,7 @@ them from the root of `roomkit-tools`. The catalogue also works on its own.
 | Output archives | `output_read`, `output_forget` | [Processes](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/processes.md#optional-command-output-retention) |
 | Interactive views | `show_ui`, `update_ui`, `dismiss_ui` | [A2UI](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/ui.md) |
 | Checklists | `manage_checklist` | [Checklists](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/checklist.md) |
+| Account tools | Apple Mail Inbox and five delegated Microsoft Graph services | [Accounts](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/accounts.md) |
 | Calendar and reminders | `get_agenda`, `get_reminders` | [Calendar and reminders](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/agenda.md) |
 | Smart home | `get_home_status`, `control_home_device` | [Smart home](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/home.md) |
 | Recipes | `manage_recipe` | [Recipes](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/recipe.md) |

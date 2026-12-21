@@ -2173,6 +2173,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "roomkit-tools-accounts"
+version = "0.6.0"
+dependencies = [
+ "jiff 1.1.0",
+ "roomkit-tools-core",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
 name = "roomkit-tools-agenda"
 version = "0.6.0"
 dependencies = [
@@ -2526,6 +2539,7 @@ dependencies = [
  "futures-util",
  "roomkit",
  "roomkit-ai",
+ "roomkit-tools-accounts",
  "roomkit-tools-agenda",
  "roomkit-tools-agents",
  "roomkit-tools-automations",

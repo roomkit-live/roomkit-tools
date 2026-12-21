@@ -1,5 +1,6 @@
 """Optional adapters for RoomKit Python's public Tool protocol."""
 
+from .accounts import AppleMailTool, MicrosoftGraphTool
 from .agenda import GetAgenda, GetReminders
 from .agents import (
     AgentFollowup,
@@ -136,6 +137,8 @@ __all__ = [
     "ManageChecklist",
     "ManageAutomations",
     "ManageWatches",
+    "AppleMailTool",
+    "MicrosoftGraphTool",
     "GetAgenda",
     "GetReminders",
     "ConvertTime",

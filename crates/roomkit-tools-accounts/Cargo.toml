@@ -1,0 +1,21 @@
+[package]
+name = "roomkit-tools-accounts"
+description = "Per-session Apple Mail and delegated Microsoft Graph tools"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+
+[dependencies]
+roomkit-tools-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true
+jiff.workspace = true
+tokio = { workspace = true, features = ["macros", "rt", "time", "process"] }
+tokio-util.workspace = true
+
+[lints]
+workspace = true

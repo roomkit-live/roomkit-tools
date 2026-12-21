@@ -73,6 +73,18 @@
     "definition": ["classmethod"],
     "is_available": ["def"]
   },
+  "roomkit_tools.AppleMail": {
+    "__init__": ["def"],
+    "call": ["async def", "name", "arguments"],
+    "definitions": ["def"],
+    "is_available": ["def"],
+    "probe": ["async def"]
+  },
+  "roomkit_tools.AppleMailTool": {
+    "__init__": ["def", "session", "name"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
   "roomkit_tools.AskUserTool": {
     "__init__": ["def", "backend"],
     "call": ["async def", "arguments", "*", "scope"],
@@ -487,6 +499,10 @@
     "glob": ["async def", "pattern", "*", "path='.'", "include_ignored=False", "offset=1", "limit=None"],
     "scoped": ["def", "roots", "excluded"]
   },
+  "roomkit_tools.GraphBackend": {
+    "approve": ["async def", "review"],
+    "request": ["async def", "request"]
+  },
   "roomkit_tools.Grep": {
     "__init__": ["def", "tool"],
     "definition": ["property"],
@@ -635,6 +651,18 @@
     "definition": ["staticmethod"],
     "validate_arguments": ["staticmethod", "arguments"],
     "validate_result": ["staticmethod", "arguments", "result"]
+  },
+  "roomkit_tools.MicrosoftGraph": {
+    "__init__": ["def", "service", "write", "backend"],
+    "call": ["async def", "name", "arguments"],
+    "changes_state": ["def", "name"],
+    "definitions": ["def"],
+    "probe": ["async def"]
+  },
+  "roomkit_tools.MicrosoftGraphTool": {
+    "__init__": ["def", "session", "name"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
   },
   "roomkit_tools.Move": {
     "__init__": ["def", "tool"],

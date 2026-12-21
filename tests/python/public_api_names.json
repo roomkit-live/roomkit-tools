@@ -14,6 +14,8 @@
     "AppListTool",
     "AppOpen",
     "AppOpenTool",
+    "AppleMail",
+    "AppleMailTool",
     "AskUserTool",
     "AudioVolume",
     "AudioVolumeTool",
@@ -82,6 +84,7 @@
     "GetWeather",
     "Glob",
     "GlobTool",
+    "GraphBackend",
     "Grep",
     "GrepTool",
     "HomeControlTool",
@@ -105,6 +108,8 @@
     "MemoryBackend",
     "MemoryPlanBackend",
     "MemoryTool",
+    "MicrosoftGraph",
+    "MicrosoftGraphTool",
     "Move",
     "MoveTool",
     "MutationPreview",
@@ -204,6 +209,11 @@
     "notify_job_ends",
     "reported_events",
     "roomkit_owner"
+  ],
+  "roomkit_tools.accounts": [
+    "AppleMail",
+    "GraphBackend",
+    "MicrosoftGraph"
   ],
   "roomkit_tools.agenda": [
     "AgendaTool",
@@ -372,6 +382,7 @@
     "AgentSend",
     "AppList",
     "AppOpen",
+    "AppleMailTool",
     "AudioVolume",
     "CameraCapture",
     "CameraList",
@@ -410,6 +421,7 @@
     "ManageWatches",
     "MediaControl",
     "Memory",
+    "MicrosoftGraphTool",
     "Move",
     "NetworkCheck",
     "NetworkDevices",
@@ -453,6 +465,10 @@
     "notify_job_ends",
     "reported_events",
     "roomkit_owner"
+  ],
+  "roomkit_tools.roomkit.accounts": [
+    "AppleMailTool",
+    "MicrosoftGraphTool"
   ],
   "roomkit_tools.roomkit.agenda": [
     "GetAgenda",

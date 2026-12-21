@@ -4,6 +4,11 @@ User-visible changes by release.
 
 ## Unreleased
 
+- [Account tools](guide/accounts.md) add read-only Apple Mail on macOS
+  and 17 Microsoft Graph operations for Outlook Mail, Calendar, Contacts,
+  OneDrive and To Do. The host provides delegated access and approves each
+  change. Both APIs provide individual RoomKit adapters.
+
 - Support secondary clicks and timed primary presses on the supervised macOS
   desktop. Hosts matching every `ForegroundInput` variant should handle
   `RightClick` and `LongPress`.

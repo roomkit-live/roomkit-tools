@@ -48,7 +48,7 @@ pub(crate) fn ai_tool(definition: Definition) -> AiTool {
 /// [`serve_result`] does; the model reads the text of `run`'s output, and its
 /// data goes to the host, as Python's adapters give them.
 pub(crate) fn serve<C, I, T, A, F, Fut>(
-    wire: &'static str,
+    wire: impl AsRef<str> + Send + 'static,
     name: String,
     arguments: Metadata,
     caller: A,
@@ -92,7 +92,7 @@ pub(crate) fn text_for_model<T: Serialize>(output: Output<T>) -> Result<ToolResu
 /// as RoomKit refuses them. `run` gets the caller and a token cancelled when
 /// RoomKit drops the call, and answers what the model reads.
 pub(crate) fn serve_result<C, I, A, F, Fut>(
-    wire: &'static str,
+    wire: impl AsRef<str> + Send + 'static,
     name: String,
     arguments: Metadata,
     caller: A,
@@ -106,6 +106,7 @@ where
     Fut: Future<Output = Result<ToolResult, ToolError>> + Send + 'static,
 {
     Box::pin(async move {
+        let wire = wire.as_ref();
         if name != wire {
             return Err(ToolError::unserved(format!(
                 "'{wire}' does not serve '{name}'"

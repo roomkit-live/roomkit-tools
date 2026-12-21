@@ -21,6 +21,7 @@ distinguishes development builds from available previews.
 | [Processes and archives](processes.md) | Shell, persistent stdin/stdout, deadlines, logs and cleanup |
 | [Agent-composed views](ui.md) | A2UI layouts, updates and validated user replies |
 | [Checklists](checklist.md) | Shopping and packing lists with host-managed storage |
+| [Apple Mail and Microsoft Graph](accounts.md) | Scope each operation to one account and conversation |
 | [Calendar and reminders](agenda.md) | Read events and open reminders from independent providers |
 | [Smart home](home.md) | Read states and control lights and switches with separate permissions |
 | [Recipes](recipe.md) | Ingredients and step-by-step navigation with host storage |

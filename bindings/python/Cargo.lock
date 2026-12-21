@@ -2309,6 +2309,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "roomkit-tools-accounts"
+version = "0.6.0"
+dependencies = [
+ "jiff",
+ "roomkit-tools-core",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
 name = "roomkit-tools-agenda"
 version = "0.6.0"
 dependencies = [
@@ -2665,6 +2678,7 @@ dependencies = [
  "futures-core",
  "pyo3",
  "pyo3-async-runtimes",
+ "roomkit-tools-accounts",
  "roomkit-tools-agenda",
  "roomkit-tools-agents",
  "roomkit-tools-automations",

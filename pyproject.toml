@@ -52,6 +52,7 @@ cache-keys = [
     { file = "python/**/*.py" },
     { file = "python/**/*.pyi" },
     { file = "crates/*/src/**/*.swift" },
+    { file = "crates/*/src/**/*.js" },
 ]
 
 [tool.ruff]

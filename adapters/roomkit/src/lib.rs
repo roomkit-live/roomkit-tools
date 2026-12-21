@@ -47,6 +47,8 @@ pub use telephony::{
     TelephonyBlindTransfer, TelephonyCall, TelephonyGetCallStatus, TelephonyHangup,
     TelephonySendDtmf,
 };
+mod accounts;
+pub use accounts::{AppleMailTool, MicrosoftGraphTool};
 mod ask;
 mod bridge;
 #[cfg(feature = "plans")]
