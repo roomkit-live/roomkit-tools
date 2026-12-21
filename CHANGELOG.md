@@ -4,6 +4,9 @@ User-visible changes by release.
 
 ## Unreleased
 
+- Add supervised foreground mouse and keyboard input on macOS and optional
+  main-display capture and target inspection with the `macos-desktop` feature.
+
 - [Interactive views](guide/ui.md) let RoomKit agents open, update and
   dismiss an A2UI 1.0 surface. Rust validates layouts and user actions.
   Python bindings and two Qt examples show how to render a view and

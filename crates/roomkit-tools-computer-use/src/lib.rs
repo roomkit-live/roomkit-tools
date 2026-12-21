@@ -9,6 +9,28 @@ mod grid;
 mod native;
 mod views;
 pub use display::{CursorStatus, NativeCursor, NativeScreen};
+#[cfg(all(target_os = "macos", feature = "macos-desktop"))]
+pub use native::desktop;
+#[cfg(target_os = "macos")]
+pub use native::{ForegroundInput, PointerTravel};
+
+/// A visible window in logical points, clipped to the main display.
+/// The right and bottom edges are exclusive. No title is collected.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DesktopWindow {
+    /// Process identifier.
+    pub owner: i32,
+    /// Window server identifier.
+    pub id: u32,
+    /// First column.
+    pub left: u32,
+    /// First row.
+    pub top: u32,
+    /// One past the last column.
+    pub right: u32,
+    /// One past the last row.
+    pub bottom: u32,
+}
 pub use native::{NativeDriver, NativeMouse};
 pub use views::{ClickSequence, DesktopViews};
 

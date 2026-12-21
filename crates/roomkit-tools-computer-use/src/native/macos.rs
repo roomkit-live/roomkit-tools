@@ -8,7 +8,11 @@ mod ax;
 pub(super) use ax::keyboard_target;
 pub(super) use ax::mouse::dispatch_mouse;
 mod capture;
+#[cfg(feature = "macos-desktop")]
+pub mod desktop;
 mod events;
+mod foreground;
+pub use foreground::{ForegroundInput, PointerTravel};
 
 use super::{Platform, Result, Target, Window, check, stale};
 use crate::MAX_WINDOWS;

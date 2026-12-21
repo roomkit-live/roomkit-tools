@@ -8,6 +8,10 @@ license.workspace = true
 repository.workspace = true
 readme = "README.md"
 
+[features]
+# SCScreenshotManager is available starting with macOS 14.
+macos-desktop = ["dep:objc2-screen-capture-kit", "objc2-core-graphics/CGDataProvider"]
+
 [dependencies]
 roomkit-tools-core.workspace = true
 roomkit-tools-image.workspace = true
@@ -22,11 +26,12 @@ tokio-util.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2.workspace = true
+objc2-screen-capture-kit = { version = "0.3.2", optional = true }
 libc.workspace = true
 objc2.workspace = true
 objc2-core-foundation = { workspace = true, features = ["CFURL"] }
-objc2-core-graphics = { workspace = true, features = ["CGDirectDisplay"] }
-objc2-app-kit = { workspace = true, features = ["NSRunningApplication", "libc"] }
+objc2-core-graphics = { workspace = true, features = ["CGDirectDisplay", "CGError"] }
+objc2-app-kit = { workspace = true, features = ["NSRunningApplication", "NSWorkspace", "libc"] }
 objc2-foundation.workspace = true
 
 [dev-dependencies]

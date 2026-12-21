@@ -15,6 +15,7 @@ use tokio_util::sync::CancellationToken;
 #[link(name = "ApplicationServices", kind = "framework")]
 unsafe extern "C" {
     fn AXIsProcessTrusted() -> bool;
+    fn AXUIElementCreateSystemWide() -> *mut CFType;
     fn AXUIElementCreateApplication(pid: i32) -> *mut CFType;
     fn AXUIElementGetTypeID() -> CFTypeID;
     fn AXUIElementGetPid(element: &CFType, pid: &mut i32) -> i32;
@@ -323,6 +324,46 @@ fn title_matches(window: &Window, title: &str) -> bool {
             && full.starts_with(first)
             && full.ends_with(last)
     })
+}
+
+fn system_wide() -> Result<CFRetained<CFType>> {
+    // SAFETY: the trust check does not prompt. Create transfers ownership.
+    unsafe {
+        if !AXIsProcessTrusted() {
+            return Err(denied());
+        }
+        Ok(CFRetained::from_raw(
+            NonNull::new(AXUIElementCreateSystemWide()).ok_or_else(stale)?,
+        ))
+    }
+}
+
+// A non-activating panel can own the keyboard while a different process
+// owns the menu bar. Read the focused element directly from the system.
+pub(super) fn focused_pid() -> Option<i32> {
+    focused_element().map(|element| element.pid)
+}
+
+fn focused_element() -> Option<Element> {
+    let system = system_wide().ok()?;
+    let key = CFString::from_str("AXFocusedUIElement");
+    let mut ptr = std::ptr::null_mut();
+    let mut pid = 0;
+    // SAFETY: Copy returns an owned attribute. Validate its type before
+    // asking AX for the owning process. No text field value is read.
+    unsafe {
+        if AXUIElementCopyAttributeValue(&system, &key, &mut ptr) != 0 {
+            return None;
+        }
+        let value = CFRetained::from_raw(NonNull::new(ptr)?);
+        if CFGetTypeID(Some(&value)) != AXUIElementGetTypeID()
+            || AXUIElementGetPid(&value, &mut pid) != 0
+            || pid <= 0
+        {
+            return None;
+        }
+        Element::new(value, pid).ok()
+    }
 }
 
 fn application(pid: i32) -> Result<Element> {

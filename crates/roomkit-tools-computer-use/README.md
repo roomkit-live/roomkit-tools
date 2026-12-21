@@ -354,6 +354,36 @@ still redirect a click.
   permanently. In Rust pass a cancellation token as the
   last argument to each async method.
 
+### Integrate a supervised foreground desktop
+
+A Rust host that already owns an approval UI and a single input writer can
+use `ForegroundInput` on macOS. It shares the driver's native mouse events,
+keyboard mapping and Unicode handling. Pass the expected PID from
+`ForegroundInput::foreground_pid()` and a callback that revalidates the
+approved target. Foreground typing and shortcuts use the session keyboard
+so macOS can route them to a focused panel above the active application.
+Foreground shortcuts use a private Quartz event source and release
+modifiers in reverse order before the next input.
+The window-scoped tools retain process-directed delivery.
+
+The callback can run more than once, including between clicks or text
+chunks. An error can follow
+partial delivery, so inspect the result before considering another action.
+`PointerTravel` optionally interpolates the cursor before dispatch.
+
+Enable the `macos-desktop` feature for main-display snapshots on macOS 14
+or later. On a worker thread, `desktop::capture(pid)` returns RGB pixels
+in logical points and visible window bounds. The PID groups the metadata.
+The image includes other applications and excludes the host and cursor.
+Obtain screen access and user consent first. Use `desktop::inspect` to read
+the exact control under a point or the focused button without AX actions.
+For keyboard input, compare the snapshot's `keyboard_owner` with
+`desktop::inspect::focused_pid()` in the callback. When Accessibility
+cannot identify the owner, both may be absent. Always verify the screen.
+
+These APIs are host capabilities. They register no model tools. Keep the
+window-scoped tool driver for callers that only need access to one window.
+
 ### Ask for RoomKit Live in French
 
 Use a Mac with Google Chrome in `/Applications`, Xcode command line tools,

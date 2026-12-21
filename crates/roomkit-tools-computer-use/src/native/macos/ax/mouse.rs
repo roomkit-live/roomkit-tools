@@ -1,7 +1,9 @@
 //! Resolve visual targets through system hit testing. Only this explicit host
 //! capability, never a window action, posts to the physical pointer.
+#[cfg(feature = "macos-desktop")]
+pub mod inspect;
 use super::super::{events, started, visible};
-use super::{AXIsProcessTrusted, AXUIElementGetPid, Element, Result, application, check, denied};
+use super::{AXUIElementGetPid, Element, Result, application, check, system_wide};
 use crate::native::{
     cursor,
     mouse::Request,
@@ -24,7 +26,6 @@ use std::{
 use tokio_util::sync::CancellationToken;
 
 unsafe extern "C" {
-    fn AXUIElementCreateSystemWide() -> *mut CFType;
     fn AXUIElementCopyElementAtPosition(
         system: &CFType,
         x: f32,
@@ -50,11 +51,7 @@ fn hit(point: CGPoint) -> Result<Element> {
     // SAFETY: Create and successful Copy transfer ownership. The returned
     // AX element stays live through GetPid and is type checked by Element.
     unsafe {
-        if !AXIsProcessTrusted() {
-            return Err(denied());
-        }
-        let system =
-            CFRetained::from_raw(NonNull::new(AXUIElementCreateSystemWide()).ok_or_else(changed)?);
+        let system = system_wide()?;
         #[expect(
             clippy::cast_possible_truncation,
             reason = "AX accepts bounded desktop coordinates as floats"
@@ -494,6 +491,56 @@ fn gesture(
     std::thread::sleep(Duration::from_millis(55));
     verify()?;
     ready(end, end, cancel)?;
+    deliver(end, clicks, wheel, cancel, verify, emit)
+}
+
+// The host owns the visual target. Share the actual button and wheel events
+// with NativeMouse without exposing a coordinate bypass to model tools.
+pub(in crate::native::macos) fn foreground(
+    point: (u32, u32),
+    clicks: u8,
+    lines: i32,
+    verify: impl Fn() -> Result<()>,
+) -> Result<()> {
+    let end = CGPoint::new(f64::from(point.0), f64::from(point.1));
+    let size = CGDisplayBounds(CGMainDisplayID()).size;
+    if end.x >= size.width || end.y >= size.height {
+        return Err(changed());
+    }
+    let wheel = if lines == 0 {
+        None
+    } else {
+        Some((0, lines.checked_neg().ok_or_else(changed)?))
+    };
+    let cancel = CancellationToken::new();
+    let start = pointer()?;
+    let event = mouse_event(Kind::MouseMoved, end, 0)?;
+    verify()?;
+    ready(start, start, &cancel)?;
+    Event::post(CGEventTapLocation::HIDEventTap, Some(&event));
+    if clicks == 0 && wheel.is_none() {
+        return Ok(());
+    }
+    std::thread::sleep(Duration::from_millis(20));
+    ready(end, end, &cancel)?;
+    verify()?;
+    let status = deliver(end, clicks, wheel, &cancel, verify, |_, _| {})?;
+    if status.get("error").is_some() {
+        return Err(ToolError::AccessRefused(
+            "Only the first click was sent.".into(),
+        ));
+    }
+    Ok(())
+}
+
+fn deliver(
+    end: CGPoint,
+    clicks: u8,
+    wheel: Option<(i32, i32)>,
+    cancel: &CancellationToken,
+    verify: impl Fn() -> Result<()>,
+    emit: impl Fn(CGPoint, &str),
+) -> Result<Value> {
     if let Some((dx, dy)) = wheel {
         let event = wheel_event(end, dx, dy)?;
         ready(end, end, cancel)?;

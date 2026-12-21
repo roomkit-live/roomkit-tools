@@ -1,0 +1,272 @@
+//! Read-only inspection at a single point or the focused control.
+//! No accessibility actions, window titles or text field values.
+use super::{Element, application, hit};
+use crate::{DesktopWindow, native::tree::Element as _};
+use objc2_app_kit::{NSRunningApplication, NSWorkspace};
+use objc2_core_foundation::{CFNumber, CFURL, CGPoint};
+use std::hash::{DefaultHasher, Hash, Hasher};
+
+fn at((x, y): (u32, u32)) -> Option<Element> {
+    hit(CGPoint::new(x.into(), y.into())).ok()
+}
+
+fn labels(mut item: Element) -> Option<Vec<String>> {
+    // Web content can expose text or an icon below the actual control.
+    for _ in 0..=2 {
+        match item.public_role().ok()??.as_str() {
+            "AXButton" | "AXMenuItem" | "AXLink" | "AXMenuButton" => {
+                return Some(
+                    ["AXTitle", "AXDescription", "AXHelp"]
+                        .into_iter()
+                        .filter_map(|key| item.text(key).ok()?)
+                        .collect(),
+                );
+            }
+            "AXStaticText" | "AXImage" | "AXGroup" => item = item.child("AXParent").ok()?,
+            _ => return None,
+        }
+    }
+    None
+}
+
+/// Read labels of a public button, link or menu item at the requested point.
+#[must_use]
+pub fn button_labels(point: (u32, u32)) -> Option<Vec<String>> {
+    labels(at(point)?)
+}
+
+/// Process owning the system's keyboard focus, when exposed by Accessibility.
+#[must_use]
+pub fn focused_pid() -> Option<i32> {
+    super::super::focused_pid()
+}
+
+/// Check whether a previously observed application has terminated or
+/// disappeared from the workspace. A hidden window alone is insufficient.
+#[must_use]
+pub fn application_exited(pid: i32) -> bool {
+    pid > 0
+        && NSRunningApplication::runningApplicationWithProcessIdentifier(pid)
+            .is_none_or(|app| app.isTerminated())
+}
+
+/// Whether the specified frontmost application currently has a modal
+/// window or document sheet. Never inspect the dialog text or its buttons.
+#[must_use]
+pub fn has_modal_dialog(pid: i32) -> bool {
+    if pid <= 0 {
+        return false;
+    }
+    let Ok(app) = application(pid) else {
+        return false;
+    };
+    if !app.property("AXFrontmost").unwrap_or(false) {
+        return false;
+    }
+    // AppKit may keep the document as the focused window while its sheet
+    // owns the focused element. AXTopLevelUIElement preserves that distinction.
+    let modal = |window: Element| {
+        window.property("AXModal").unwrap_or(false)
+            || window.text("AXRole").ok().flatten().as_deref() == Some("AXSheet")
+    };
+    app.child("AXFocusedWindow").is_ok_and(modal)
+        || app
+            .child("AXFocusedUIElement")
+            .and_then(|item| item.child("AXTopLevelUIElement"))
+            .is_ok_and(modal)
+}
+
+/// Read labels of the focused button, link or menu item, including panels.
+#[must_use]
+pub fn focused_labels() -> Option<Vec<String>> {
+    if let Some(item) = super::super::focused_element() {
+        return labels(item);
+    }
+    let app = NSWorkspace::sharedWorkspace().frontmostApplication()?;
+    labels(
+        application(app.processIdentifier())
+            .ok()?
+            .child("AXFocusedUIElement")
+            .ok()?,
+    )
+}
+
+/// Identify an enabled button on a document sheet, bound to a unique matching
+/// window. The returned fingerprint is only for comparing successive samples.
+#[must_use]
+pub fn sheet_button(point: (u32, u32), windows: &[DesktopWindow]) -> Option<(DesktopWindow, u64)> {
+    let button = at(point)?;
+    if button.public_role().ok()?? != "AXButton" || !button.property("AXEnabled").ok()? {
+        return None;
+    }
+    let label = button.text("AXTitle").ok()??;
+    if label.is_empty() {
+        return None;
+    }
+    let mut node = button.clone();
+    for _ in 0..6 {
+        node = node.child("AXParent").ok()?;
+        match node.public_role().ok()??.as_str() {
+            "AXSheet" => {}
+            "AXWindow" | "AXApplication" => return None,
+            _ => continue,
+        }
+        let [x, y] = node.pair("AXPosition", 1).ok()??;
+        let [width, height] = node.pair("AXSize", 2).ok()??;
+        let window = sheet_window(button.pid, point, [x, y, width, height], windows)?;
+        let mut key = DefaultHasher::new();
+        node.text("AXIdentifier").ok()?.hash(&mut key);
+        button.text("AXIdentifier").ok()?.hash(&mut key);
+        label.hash(&mut key);
+        return Some((window, key.finish()));
+    }
+    None
+}
+
+/// Is the point on the enabled Cmd-Q menu item of the specified process?
+#[must_use]
+pub fn quit_menu_item(pid: i32, point: (u32, u32)) -> bool {
+    let Some(item) = at(point) else {
+        return false;
+    };
+    item.pid == pid
+        && item.public_role().ok().flatten().as_deref() == Some("AXMenuItem")
+        && item
+            .text("AXMenuItemCmdChar")
+            .ok()
+            .flatten()
+            .is_some_and(|key| key.eq_ignore_ascii_case("q"))
+        && item
+            .attribute("AXMenuItemCmdModifiers")
+            .ok()
+            .flatten()
+            .and_then(|v| v.downcast_ref::<CFNumber>()?.as_i32())
+            == Some(0)
+        && item.property("AXEnabled").unwrap_or(false)
+}
+
+/// Owner of the standard close button at this point, if any.
+#[must_use]
+pub fn close_owner(point: (u32, u32)) -> Option<i32> {
+    let item = at(point)?;
+    (item.text("AXSubrole").ok()?? == "AXCloseButton").then_some(item.pid)
+}
+
+/// Identify a named menu bar item even when the capture service omits
+/// the menu bar window. Compare only at the original screen point.
+#[must_use]
+pub fn menu_bar_item(point: (u32, u32)) -> Option<u64> {
+    let mut item = at(point)?;
+    if matches!(
+        item.public_role().ok()??.as_str(),
+        "AXImage" | "AXStaticText"
+    ) {
+        item = item.child("AXParent").ok()?;
+    }
+    if item.public_role().ok()?? != "AXMenuBarItem" {
+        return None;
+    }
+    let name = ["AXIdentifier", "AXTitle", "AXDescription"]
+        .into_iter()
+        .find_map(|key| item.text(key).ok()?.filter(|s| !s.trim().is_empty()))?;
+    let mut hash = DefaultHasher::new();
+    (item.pid, &*item.object, name).hash(&mut hash);
+    Some(hash.finish())
+}
+
+/// Resolve the owner and optional identity of a Dock icon or launcher cell.
+/// Compare at the original point only. No neighbouring icons are searched.
+#[must_use]
+pub fn panel_hit(point: (u32, u32)) -> Option<(i32, Option<u64>)> {
+    let item = at(point)?;
+    let identity = || {
+        item.public_role().ok()??;
+        let mut hash = DefaultHasher::new();
+        if item.text("AXSubrole").ok()?.as_deref() == Some("AXApplicationDockItem")
+            && NSRunningApplication::runningApplicationWithProcessIdentifier(item.pid)?
+                .bundleIdentifier()?
+                .to_string()
+                == "com.apple.dock"
+        {
+            item.attribute("AXURL")
+                .ok()??
+                .downcast::<CFURL>()
+                .ok()?
+                .to_file_path()?
+                .hash(&mut hash);
+        } else {
+            let cell = item.child("AXParent").ok()?;
+            if cell.public_role().ok()?? != "AXCell" {
+                return None;
+            }
+            let id = cell.text("AXIdentifier").ok()??;
+            if id.is_empty() {
+                return None;
+            }
+            id.hash(&mut hash);
+            let (children, more) = cell.elements("AXChildren", 2).ok()?;
+            let [_, label] = children.as_slice() else {
+                return None;
+            };
+            if more || label.public_role().ok()?? != "AXStaticText" {
+                return None;
+            }
+            let value = label.text("AXValue").ok()??;
+            if value.is_empty() {
+                return None;
+            }
+            value.hash(&mut hash);
+        }
+        Some(hash.finish())
+    };
+    Some((item.pid, identity()))
+}
+
+#[expect(
+    clippy::float_cmp,
+    reason = "Rounded point bounds and u32 coordinates are exact integers"
+)]
+fn sheet_window(
+    pid: i32,
+    point: (u32, u32),
+    [x, y, width, height]: [f64; 4],
+    windows: &[DesktopWindow],
+) -> Option<DesktopWindow> {
+    let mut matches = windows.iter().filter(|w| {
+        w.owner == pid
+            && f64::from(w.left) == x.floor().max(0.)
+            && f64::from(w.top) == y.floor().max(0.)
+            && f64::from(w.right) == (x + width).ceil()
+            && f64::from(w.bottom) == (y + height).ceil()
+            && (w.left..w.right).contains(&point.0)
+            && (w.top..w.bottom).contains(&point.1)
+    });
+    let window = *matches.next()?;
+    if matches.next().is_some() {
+        return None;
+    }
+
+    Some(window)
+}
+
+#[test]
+fn sheets_require_unique_geometry_and_owner() {
+    let w = DesktopWindow {
+        owner: 42,
+        id: 7,
+        left: 4,
+        top: 5,
+        right: 24,
+        bottom: 26,
+    };
+    let resolve = |pid, point, windows: &[DesktopWindow]| {
+        sheet_window(pid, point, [4.2, 5.3, 19.5, 20.1], windows)
+    };
+    assert_eq!(resolve(42, (5, 10), &[w]), Some(w));
+    assert_eq!(resolve(42, (24, 10), &[w]), None);
+    assert_eq!(resolve(41, (5, 10), &[w]), None);
+    assert_eq!(
+        resolve(42, (5, 10), &[w, DesktopWindow { id: 8, ..w }]),
+        None
+    );
+}

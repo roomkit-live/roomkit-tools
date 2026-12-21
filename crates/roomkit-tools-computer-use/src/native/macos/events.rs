@@ -1,11 +1,13 @@
-//! Process-directed Quartz events. Never inject into the global event stream.
+//! Quartz event construction. Window tools are always process-directed.
+//! Only the explicit foreground host uses the desktop keyboard stream.
 use super::{Result, Window, check, started};
 use crate::{ComputerAction, native::Snapshot};
 use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSEventType};
 use objc2_core_foundation::{CFRetained, CGPoint};
 use objc2_core_graphics::{
     CGEvent as Event, CGEventField as Field, CGEventFlags as Flags, CGEventSource as Source,
-    CGEventSourceStateID as State, CGEventType as Kind, CGMouseButton, CGPreflightPostEventAccess,
+    CGEventSourceStateID as State, CGEventTapLocation, CGEventType as Kind, CGMouseButton,
+    CGPreflightPostEventAccess,
 };
 use roomkit_tools_core::ToolError;
 use std::time::Duration;
@@ -23,14 +25,17 @@ pub(super) fn ready() -> Result<()> {
             "macOS denied event posting. Check Accessibility permissions.".into(),
         ));
     }
-    if Source::key_state(State::HIDSystemState, 53)
-        || Source::button_state(State::HIDSystemState, CGMouseButton::Left)
-        || Source::flags_state(State::HIDSystemState).intersects(
-            Flags::MaskControl | Flags::MaskAlternate | Flags::MaskCommand | Flags::MaskShift,
-        )
-    {
+    if Source::key_state(State::HIDSystemState, 53) {
+        return Err(ToolError::AccessRefused("Escape is pressed.".into()));
+    }
+    if Source::button_state(State::HIDSystemState, CGMouseButton::Left) {
+        return Err(ToolError::AccessRefused("Mouse button is pressed.".into()));
+    }
+    if Source::flags_state(State::HIDSystemState).intersects(
+        Flags::MaskControl | Flags::MaskAlternate | Flags::MaskCommand | Flags::MaskShift,
+    ) {
         return Err(ToolError::AccessRefused(
-            "Local input is active. Release keys and mouse buttons before retrying.".into(),
+            "Keyboard modifier is active.".into(),
         ));
     }
     Ok(())
@@ -231,13 +236,7 @@ fn key_code(name: &str) -> Result<u16> {
     })
 }
 
-pub(super) fn key(
-    window: &Window,
-    key: &str,
-    modifiers: &[String],
-    cancel: &CancellationToken,
-) -> Result<&'static str> {
-    let code = key_code(key)?;
+fn key_flags(modifiers: &[String]) -> Result<Flags> {
     let mut flags = Flags::empty();
     for modifier in modifiers {
         flags |= match modifier.as_str() {
@@ -248,6 +247,106 @@ pub(super) fn key(
             _ => return Err(ToolError::InvalidInput("Unknown modifier.".into())),
         };
     }
+    Ok(flags)
+}
+
+fn keyboard_event(
+    source: Option<&Source>,
+    code: u16,
+    down: bool,
+    flags: Flags,
+    units: &[u16],
+) -> Result<Owned> {
+    let event = Event::new_keyboard_event(source, code, down).ok_or_else(unavailable)?;
+    if !units.is_empty() {
+        // SAFETY: Quartz copies this many UTF-16 code units from the live slice.
+        unsafe {
+            Event::keyboard_set_unicode_string(Some(&event), units.len() as _, units.as_ptr());
+        }
+    }
+    Event::set_flags(Some(&event), flags);
+    Ok(event)
+}
+
+pub(super) fn foreground(
+    shortcut: Option<(&str, &[String])>,
+    text: &str,
+    verify: impl Fn() -> Result<()>,
+) -> Result<()> {
+    // Let WindowServer route both text and shortcuts to the active responder.
+    // Sending to the workspace PID bypasses non-activating search panels.
+    foreground_keys(
+        shortcut,
+        text,
+        || {
+            ready()?;
+            verify()
+        },
+        |tap, event| Event::post(tap, Some(event)),
+    )
+}
+
+fn foreground_keys(
+    shortcut: Option<(&str, &[String])>,
+    text: &str,
+    verify: impl Fn() -> Result<()>,
+    post: impl Fn(CGEventTapLocation, &Event),
+) -> Result<()> {
+    // Keep synthesized keyboard state separate from the hardware state
+    // sampled by ready(). The session still routes input to the key window.
+    let source = Source::new(State::Private).ok_or_else(unavailable)?;
+    let send = |code, flags: Flags, units: &[u16]| {
+        // Prepare every release before committing a chord. Nothing after
+        // verification can fail or abort between a key down and its release.
+        let modifiers = [
+            (55, Flags::MaskCommand),
+            (56, Flags::MaskShift),
+            (58, Flags::MaskAlternate),
+            (59, Flags::MaskControl),
+        ];
+        let mut events = Vec::with_capacity(2 + 2 * modifiers.len());
+        let mut held = Flags::empty();
+        for (key, flag) in modifiers {
+            if flags.contains(flag) {
+                held.insert(flag);
+                events.push(keyboard_event(Some(&source), key, true, held, &[])?);
+            }
+        }
+        events.push(keyboard_event(Some(&source), code, true, flags, units)?);
+        events.push(keyboard_event(Some(&source), code, false, flags, units)?);
+        for (key, flag) in modifiers.into_iter().rev() {
+            if flags.contains(flag) {
+                held.remove(flag);
+                events.push(keyboard_event(Some(&source), key, false, held, &[])?);
+            }
+        }
+        verify()?;
+        for event in events {
+            post(CGEventTapLocation::SessionEventTap, &event);
+        }
+        Ok::<_, ToolError>(())
+    };
+    if let Some((key, modifiers)) = shortcut {
+        return send(key_code(key)?, key_flags(modifiers)?, &[]);
+    }
+    let units: Vec<_> = text.encode_utf16().collect();
+    let mut rest = units.as_slice();
+    while !rest.is_empty() {
+        let (part, tail) = chunk(rest);
+        send(0, Flags::empty(), part)?;
+        rest = tail;
+    }
+    Ok(())
+}
+
+pub(super) fn key(
+    window: &Window,
+    key: &str,
+    modifiers: &[String],
+    cancel: &CancellationToken,
+) -> Result<&'static str> {
+    let code = key_code(key)?;
+    let flags = key_flags(modifiers)?;
     keystroke(window, code, flags, &[], cancel)?;
     Ok("Sent key input. Verify the result.")
 }
@@ -286,19 +385,8 @@ fn keystroke(
     units: &[u16],
     cancel: &CancellationToken,
 ) -> Result<()> {
-    let event = |down| {
-        let event = Event::new_keyboard_event(None, code, down).ok_or_else(unavailable)?;
-        if !units.is_empty() {
-            // SAFETY: Quartz copies this many UTF-16 code units from the live slice.
-            unsafe {
-                Event::keyboard_set_unicode_string(Some(&event), units.len() as _, units.as_ptr());
-            }
-        }
-        Event::set_flags(Some(&event), flags);
-        Ok::<_, ToolError>(event)
-    };
-    let up = event(false)?;
-    let down = event(true)?;
+    let up = keyboard_event(None, code, false, flags, units)?;
+    let down = keyboard_event(None, code, true, flags, units)?;
     ready()?;
     check(cancel)?;
     Event::post_to_pid(window.target.pid, Some(&down));
@@ -312,7 +400,106 @@ fn keystroke(
 
 #[cfg(test)]
 mod tests {
-    use super::{chunk, key_code};
+    use super::{
+        CGEventTapLocation, Event, Field, Flags, Kind, chunk, foreground_keys, key_code,
+        unavailable,
+    };
+    use std::cell::{Cell, RefCell};
+
+    #[test]
+    fn shortcut_releases_every_modifier_before_the_next_text() {
+        let sequence = RefCell::new(Vec::new());
+        let record = |_, event: &Event| {
+            sequence.borrow_mut().push((
+                Event::integer_value_field(Some(event), Field::KeyboardEventKeycode),
+                Event::flags(Some(event)),
+            ));
+        };
+        let cmd = Flags::MaskCommand;
+        let shift = Flags::MaskShift;
+        let none = Flags::empty();
+        let modifiers = ["cmd".into(), "shift".into()];
+        foreground_keys(Some(("t", &modifiers)), "", || Ok(()), record).unwrap();
+        foreground_keys(None, "query", || Ok(()), record).unwrap();
+        assert_eq!(
+            sequence.into_inner(),
+            [
+                (55, cmd),
+                (56, cmd | shift),
+                (17, cmd | shift),
+                (17, cmd | shift),
+                (56, cmd),
+                (55, none),
+                (0, none),
+                (0, none),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_cancelled_shortcut_posts_no_modifiers() {
+        let modifiers = ["cmd".into()];
+        assert!(
+            foreground_keys(
+                Some(("l", &modifiers)),
+                "",
+                || Err(unavailable()),
+                |_, _| panic!("input after cancellation")
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn foreground_text_and_return_follow_the_session_keyboard() {
+        let events = RefCell::new(Vec::new());
+        let record = |tap, event: &Event| {
+            assert_eq!(tap, CGEventTapLocation::SessionEventTap);
+            let mut units = [0u16; 16];
+            let mut length = 0;
+            // SAFETY: both outputs point to live storage of the specified size.
+            unsafe {
+                Event::keyboard_get_unicode_string(
+                    Some(event),
+                    16,
+                    &raw mut length,
+                    units.as_mut_ptr(),
+                );
+            }
+            events.borrow_mut().push((
+                Event::r#type(Some(event)),
+                Event::integer_value_field(Some(event), Field::KeyboardEventKeycode),
+                String::from_utf16(&units[..usize::try_from(length).unwrap()]).unwrap(),
+            ));
+        };
+        foreground_keys(None, "Calculator", || Ok(()), record).unwrap();
+        foreground_keys(Some(("return", &[])), "", || Ok(()), record).unwrap();
+        let events = events.into_inner();
+        assert_eq!(events.len(), 4);
+        assert_eq!(events[0], (Kind::KeyDown, 0, "Calculator".into()));
+        assert_eq!(events[1].0, Kind::KeyUp);
+        assert_eq!((events[2].0, events[2].1), (Kind::KeyDown, 36));
+        assert_eq!((events[3].0, events[3].1), (Kind::KeyUp, 36));
+    }
+
+    #[test]
+    fn a_revoked_focus_stops_before_the_next_pair() {
+        let delivered = Cell::new(0);
+        let result = foreground_keys(
+            None,
+            "abcdefghijklmnopqrst",
+            || {
+                if delivered.get() == 0 {
+                    Ok(())
+                } else {
+                    Err(unavailable())
+                }
+            },
+            |_, _| delivered.set(delivered.get() + 1),
+        );
+        assert!(result.is_err());
+        assert_eq!(delivered.get(), 2);
+    }
 
     #[test]
     fn unicode_events_preserve_non_bmp_characters_at_the_boundary() {
