@@ -224,6 +224,27 @@ fn key_code(name: &str) -> Result<u16> {
         "space" => 49,
         "backspace" | "delete" => 51,
         "escape" | "esc" => 53,
+        // HIToolbox Events.h, kVK_F1 through kVK_F20.
+        "f1" => 122,
+        "f2" => 120,
+        "f3" => 99,
+        "f4" => 118,
+        "f5" => 96,
+        "f6" => 97,
+        "f7" => 98,
+        "f8" => 100,
+        "f9" => 101,
+        "f10" => 109,
+        "f11" => 103,
+        "f12" => 111,
+        "f13" => 105,
+        "f14" => 107,
+        "f15" => 113,
+        "f16" => 106,
+        "f17" => 64,
+        "f18" => 79,
+        "f19" => 80,
+        "f20" => 90,
         "home" => 115,
         "pageup" => 116,
         "forwarddelete" => 117,
@@ -235,7 +256,8 @@ fn key_code(name: &str) -> Result<u16> {
         "up" => 126,
         _ => {
             return Err(ToolError::InvalidInput(
-                "Unsupported key. Use an ANSI letter, digit, base key or navigation key.".into(),
+                "Unsupported key. Use an ANSI letter, digit, base key, navigation key or F1-F20."
+                    .into(),
             ));
         }
     })
@@ -528,10 +550,13 @@ mod tests {
             ("Enter", 36),
             ("return", 36),
             ("left", 123),
+            ("F1", 122),
+            ("f12", 111),
+            ("F20", 90),
         ] {
             assert_eq!(key_code(name).unwrap(), code);
         }
-        for key in ["_", "+", "cmd+q", "é"] {
+        for key in ["_", "+", "cmd+q", "é", "f0", "f21"] {
             assert!(key_code(key).is_err());
         }
     }

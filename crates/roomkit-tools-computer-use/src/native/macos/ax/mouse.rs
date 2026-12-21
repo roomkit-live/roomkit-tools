@@ -376,6 +376,18 @@ fn pointer() -> Result<CGPoint> {
     )))
 }
 
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "Main display points are bounded and nonnegative"
+)]
+pub(in crate::native::macos) fn current_point() -> Option<(u32, u32)> {
+    let p = pointer().ok()?;
+    let size = CGDisplayBounds(CGMainDisplayID()).size;
+    ((0.0..size.width).contains(&p.x) && (0.0..size.height).contains(&p.y))
+        .then_some((p.x as u32, p.y as u32))
+}
+
 fn near(a: CGPoint, b: CGPoint) -> bool {
     (a.x - b.x).hypot(a.y - b.y) <= 2.0
 }
@@ -422,16 +434,13 @@ fn mouse_event(kind: Kind, point: CGPoint, count: i64) -> Result<CFRetained<Even
     Ok(e)
 }
 
-fn wheel_event(end: CGPoint, dx: i32, dy: i32) -> Result<CFRetained<Event>> {
-    let event = Event::new_scroll_wheel_event2(
-        None,
-        objc2_core_graphics::CGScrollEventUnit::Line,
-        2,
-        dy,
-        dx,
-        0,
-    )
-    .ok_or_else(changed)?;
+fn wheel_event(
+    end: CGPoint,
+    unit: objc2_core_graphics::CGScrollEventUnit,
+    dx: i32,
+    dy: i32,
+) -> Result<CFRetained<Event>> {
+    let event = Event::new_scroll_wheel_event2(None, unit, 2, dy, dx, 0).ok_or_else(changed)?;
     Event::set_location(Some(&event), end);
     Event::set_flags(Some(&event), CGEventFlags::empty());
     Ok(event)
@@ -523,9 +532,36 @@ pub(in crate::native::macos) fn foreground(
     let status = deliver(end, clicks, wheel, &cancel, verify, |_, _| {})?;
     if status.get("error").is_some() {
         return Err(ToolError::AccessRefused(
-            "Only the first click was sent.".into(),
+            "The click sequence was interrupted.".into(),
         ));
     }
+    Ok(())
+}
+
+fn pixel_event(at: CGPoint, dx: i32, dy: i32) -> Result<CFRetained<Event>> {
+    if (dx, dy) == (0, 0) || dx.unsigned_abs().max(dy.unsigned_abs()) > 10_000 {
+        return Err(ToolError::InvalidInput(
+            "Expected a nonzero scroll of at most 10000 pixels per axis.".into(),
+        ));
+    }
+    // Quartz signs are opposite to the host convention on both axes.
+    wheel_event(at, objc2_core_graphics::CGScrollEventUnit::Pixel, -dx, -dy)
+}
+
+pub(in crate::native::macos) fn scroll_pixels(
+    point: (u32, u32),
+    dx: i32,
+    dy: i32,
+    verify: impl Fn() -> Result<()>,
+) -> Result<()> {
+    let at = CGPoint::new(point.0.into(), point.1.into());
+    let wheel = pixel_event(at, dx, dy)?;
+    let cancel = CancellationToken::new();
+    position(point, &cancel, &verify)?;
+    hover(at, &cancel, &verify)?;
+    ready(at, at, &cancel)?;
+    verify()?;
+    Event::post(CGEventTapLocation::HIDEventTap, Some(&wheel));
     Ok(())
 }
 
@@ -639,6 +675,53 @@ impl PointerHold {
     }
 }
 
+// Prepare the release before pressing. A failed verification or an event
+// allocation error drops the guard with its release still at the origin.
+pub(in crate::native::macos) fn drag(
+    from: (u32, u32),
+    to: (u32, u32),
+    pid: i32,
+    verify: impl Fn() -> Result<()>,
+) -> Result<()> {
+    let end = CGPoint::new(to.0.into(), to.1.into());
+    let size = CGDisplayBounds(CGMainDisplayID()).size;
+    if from == to || end.x >= size.width || end.y >= size.height {
+        return Err(changed());
+    }
+    let mut hold = PointerHold::begin(from, pid, &verify)?;
+    hold.drag_to(end, |previous| {
+        std::thread::sleep(Duration::from_millis(8));
+        events::modifiers_idle()?;
+        if other_button_down() || !near(pointer()?, previous) {
+            return Err(changed());
+        }
+        verify()
+    })
+}
+
+impl PointerHold {
+    fn drag_to(&mut self, end: CGPoint, verify: impl Fn(CGPoint) -> Result<()>) -> Result<()> {
+        let up = self.up.as_ref().ok_or_else(changed)?;
+        let start = Event::location(Some(up));
+        let mut previous = start;
+        for step in 1..=12 {
+            let t = f64::from(step) / 12.;
+            let next = CGPoint::new(
+                start.x + (end.x - start.x) * t,
+                start.y + (end.y - start.y) * t,
+            );
+            verify(previous)?;
+            let event = mouse_event(Kind::LeftMouseDragged, next, 1)?;
+            (self.post)(&event);
+            previous = next;
+        }
+        verify(end)?;
+        Event::set_location(Some(up), end);
+        self.release();
+        Ok(())
+    }
+}
+
 impl Drop for PointerHold {
     fn drop(&mut self) {
         self.release();
@@ -654,22 +737,22 @@ fn deliver(
     emit: impl Fn(CGPoint, &str),
 ) -> Result<Value> {
     if let Some((dx, dy)) = wheel {
-        let event = wheel_event(end, dx, dy)?;
+        let event = wheel_event(end, objc2_core_graphics::CGScrollEventUnit::Line, dx, dy)?;
         ready(end, end, cancel)?;
         Event::post(CGEventTapLocation::HIDEventTap, Some(&event));
         emit(end, "scroll");
         return Ok(json!({"sent":"mouse_scroll","verified":false}));
     }
-    let started = Instant::now();
+    let mut started = Instant::now();
     let mut sent = "mouse_move";
     for count in 1..=clicks {
-        // A double-click consists of matched down/up pairs with states 1 and 2.
+        // Each click needs a matched down/up pair with the same click count.
         // Never suspend or check cancellation inside a pair.
-        if count == 2 {
+        if count > 1 {
             std::thread::sleep(Duration::from_millis(55));
         }
         let prepare = || {
-            if count == 2 {
+            if count > 1 {
                 check(cancel)?;
                 verify()?;
             }
@@ -677,7 +760,7 @@ fn deliver(
             let up = mouse_event(Kind::LeftMouseUp, end, count.into())?;
             ready(end, end, cancel)?;
             // A slow accessibility lookup must not turn the pair into a late single click.
-            if count == 2 && started.elapsed().as_secs_f64() >= NSEvent::doubleClickInterval() {
+            if count > 1 && started.elapsed().as_secs_f64() >= NSEvent::doubleClickInterval() {
                 return Err(changed());
             }
             Ok((down, up))
@@ -686,18 +769,26 @@ fn deliver(
             Ok(pair) => pair,
             Err(err) if count == 1 => return Err(err),
             Err(_) => {
-                return Ok(json!({"sent":sent,"verified":false,
-                "error":"Only the first click was sent. Check the screen before continuing."}));
+                let error = if count == 2 {
+                    "Only the first click was sent. Check the screen before continuing."
+                } else {
+                    "Only two clicks were sent. Check the screen before continuing."
+                };
+                return Ok(json!({"sent":sent,"verified":false,"error":error}));
             }
         };
+        started = Instant::now();
         Event::post(CGEventTapLocation::HIDEventTap, Some(&down));
         Event::post(CGEventTapLocation::HIDEventTap, Some(&up));
         if count == 1 {
             sent = "mouse_click";
             emit(end, "click");
-        } else {
+        } else if count == 2 {
             sent = "mouse_double_click";
             emit(end, "double_click");
+        } else {
+            sent = "mouse_triple_click";
+            emit(end, "triple_click");
         }
     }
     Ok(json!({"sent":sent,"verified":false}))
@@ -735,6 +826,78 @@ pub(in crate::native) fn dispatch_mouse(
 mod tests {
     use super::{CGEventField, CGPoint, Duration, Event, Instant, Kind, PointerHold, mouse_event};
     use super::{calculator_key, finder_name, normalized};
+
+    #[test]
+    fn pixel_scroll_preserves_axes_and_reverses_quartz_signs() {
+        let point = CGPoint::new(120., 70.);
+        let event = super::pixel_event(point, 40, -80).unwrap();
+        assert_eq!(Event::location(Some(&event)), point);
+        for (field, value) in [
+            (CGEventField::ScrollWheelEventPointDeltaAxis1, 80),
+            (CGEventField::ScrollWheelEventPointDeltaAxis2, -40),
+        ] {
+            assert_eq!(Event::integer_value_field(Some(&event), field), value);
+        }
+        for (dx, dy) in [(0, 0), (0, 10_001), (i32::MIN, 1)] {
+            assert!(super::pixel_event(point, dx, dy).is_err());
+        }
+    }
+
+    #[test]
+    fn triple_click_pairs_share_the_click_state() {
+        for count in 1..=3 {
+            for kind in [Kind::LeftMouseDown, Kind::LeftMouseUp] {
+                let event = mouse_event(kind, CGPoint::new(75., 83.), count).unwrap();
+                assert_eq!(
+                    Event::integer_value_field(Some(&event), CGEventField::MouseEventClickState),
+                    count
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn drag_releases_once_at_destination_or_at_origin_on_interruption() {
+        use std::sync::Mutex;
+        static EVENTS: Mutex<Vec<(Kind, CGPoint)>> = Mutex::new(Vec::new());
+        let start = CGPoint::new(20., 40.);
+        let end = CGPoint::new(140., 100.);
+        for interrupted in [true, false] {
+            let mut hold = PointerHold {
+                up: Some(mouse_event(Kind::LeftMouseUp, start, 1).unwrap()),
+                post: |event| {
+                    EVENTS
+                        .lock()
+                        .unwrap()
+                        .push((Event::r#type(Some(event)), Event::location(Some(event))));
+                },
+                pid: 42,
+                started: Instant::now(),
+            };
+            let result = hold.drag_to(end, |at| {
+                if interrupted && at != start {
+                    Err(super::changed())
+                } else {
+                    Ok(())
+                }
+            });
+            assert_eq!(result.is_err(), interrupted);
+            drop(hold);
+            let mut events = EVENTS.lock().unwrap();
+            assert_eq!(
+                events.pop(),
+                Some((Kind::LeftMouseUp, if interrupted { start } else { end }))
+            );
+            assert!(
+                events
+                    .iter()
+                    .all(|(kind, _)| *kind == Kind::LeftMouseDragged)
+            );
+            assert_eq!(events.len(), if interrupted { 1 } else { 12 });
+            assert_eq!(events.last().unwrap().1 == end, !interrupted);
+            events.clear();
+        }
+    }
 
     #[test]
     fn secondary_click_has_a_matched_pair_at_the_requested_point() {

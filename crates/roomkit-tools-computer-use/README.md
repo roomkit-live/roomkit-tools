@@ -379,6 +379,14 @@ poll the guard each frame until it completes. Keep the writer reserved.
 Dropping the guard releases the button immediately. A release can activate
 the underlying control even when the press ends early.
 
+Use `TripleClick` for three matched click pairs and `Drag { from, to }` for
+a primary-button drag. Validate both endpoints first. The driver checks
+foreground continuity throughout the drag and releases at the origin on
+interruption. A partial drag may still change the application.
+`pointer_position()` reads the current main-display point. `ScrollPixels`
+uses positive deltas for right and down, up to 10,000 pixels per axis.
+`Press` also accepts F1 through F20.
+
 Enable the `macos-desktop` feature for main-display snapshots on macOS 14
 or later. On a worker thread, `desktop::capture(pid)` returns RGB pixels
 in logical points and visible window bounds. The PID groups the metadata.

@@ -29,6 +29,24 @@ pub enum ForegroundInput<'a> {
     LongPress((u32, u32)),
     /// Send two left clicks.
     DoubleClick((u32, u32)),
+    /// Send three consecutive left clicks at one point.
+    TripleClick((u32, u32)),
+    /// Drag with the primary button between two main-display points.
+    Drag {
+        /// Point at which to press.
+        from: (u32, u32),
+        /// Point at which to release.
+        to: (u32, u32),
+    },
+    /// Scroll in logical pixels on either or both axes.
+    ScrollPixels {
+        /// Target under the pointer.
+        at: (u32, u32),
+        /// Positive to the right.
+        dx: i32,
+        /// Positive down.
+        dy: i32,
+    },
     /// Scroll vertically, positive down.
     Scroll((u32, u32), i32),
     /// Press one ANSI key with the given modifiers.
@@ -37,6 +55,12 @@ pub enum ForegroundInput<'a> {
     Text(&'a str),
 }
 impl ForegroundInput<'_> {
+    /// Current logical main-display point, or `None` on another display.
+    #[must_use]
+    pub fn pointer_position() -> Option<(u32, u32)> {
+        ax::mouse::current_point()
+    }
+
     /// Identify the external foreground process for capture and dispatch.
     /// When a panel takes focus without activating an external app, use the
     /// owner of keyboard focus. The PID only guards desktop continuity.
@@ -83,6 +107,9 @@ impl ForegroundInput<'_> {
             Self::RightClick(p) => ax::mouse::right_click(p, verify),
             Self::LongPress(p) => return PointerHold::begin(p, pid, verify).map(Some),
             Self::DoubleClick(p) => ax::mouse::foreground(p, 2, 0, verify),
+            Self::TripleClick(p) => ax::mouse::foreground(p, 3, 0, verify),
+            Self::Drag { from, to } => ax::mouse::drag(from, to, pid, verify),
+            Self::ScrollPixels { at, dx, dy } => ax::mouse::scroll_pixels(at, dx, dy, verify),
             Self::Scroll(p, lines) => ax::mouse::foreground(p, 0, lines, verify),
             Self::Press(key, mods) => events::foreground(Some((key, mods)), "", verify),
             Self::Text(text) => events::foreground(None, text, verify),
@@ -118,7 +145,21 @@ fn rejects_invalid_or_revoked_host_before_native_input() {
             .begin(1, || false)
             .is_err()
     );
-    assert!(ForegroundInput::Text("test").send(1, || false).is_err());
+    for action in [
+        ForegroundInput::Text("test"),
+        ForegroundInput::TripleClick((1, 2)),
+        ForegroundInput::Drag {
+            from: (1, 2),
+            to: (3, 4),
+        },
+        ForegroundInput::ScrollPixels {
+            at: (1, 2),
+            dx: 40,
+            dy: 0,
+        },
+    ] {
+        assert!(action.send(1, || false).is_err());
+    }
 }
 
 /// Only constructed by the writer *after* approval and visual checks. Warp
