@@ -385,7 +385,16 @@ foreground continuity throughout the drag and releases at the origin on
 interruption. A partial drag may still change the application.
 `pointer_position()` reads the current main-display point. `ScrollPixels`
 uses positive deltas for right and down, up to 10,000 pixels per axis.
-`Press` also accepts F1 through F20.
+`Press` also accepts F1 through F20. `ForegroundInput::parse_shortcut`
+normalizes aliases such as Command, Option and ArrowLeft for review.
+
+`OpenUrl` and `WebSearch` send an address to the default browser via
+Launch Services. Review the destination and any data leaving the desktop.
+Only HTTP(S) addresses without credentials are accepted. For search, the
+host selects an HTTPS endpoint and the driver encodes one `q` parameter.
+Call `validate_navigation()` before review. Dispatch repeats validation.
+`BrowserBack` requires a recognized browser with keyboard focus. All
+three operations go through the foreground writer's target checks.
 
 Enable the `macos-desktop` feature for main-display snapshots on macOS 14
 or later. On a worker thread, `desktop::capture(pid)` returns RGB pixels

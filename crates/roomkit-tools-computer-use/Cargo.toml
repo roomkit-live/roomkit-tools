@@ -32,7 +32,8 @@ objc2.workspace = true
 objc2-core-foundation = { workspace = true, features = ["CFURL"] }
 objc2-core-graphics = { workspace = true, features = ["CGDirectDisplay", "CGError"] }
 objc2-app-kit = { workspace = true, features = ["NSRunningApplication", "NSWorkspace", "libc"] }
-objc2-foundation.workspace = true
+objc2-foundation = { workspace = true, features = ["NSURL"] }
+url.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt-multi-thread"] }

@@ -263,6 +263,67 @@ fn key_code(name: &str) -> Result<u16> {
     })
 }
 
+pub(super) fn parse_shortcut(shortcut: &str) -> Result<(Vec<String>, String)> {
+    let lower = shortcut.to_ascii_lowercase();
+    let mut parts = lower.split('+');
+    let key = match parts.next_back().unwrap_or_default() {
+        "enter" => "return",
+        "delete" => "backspace",
+        "esc" => "escape",
+        "arrowleft" => "left",
+        "arrowright" => "right",
+        "arrowup" => "up",
+        "arrowdown" => "down",
+        " " => "space",
+        key => key,
+    };
+    if key.chars().any(char::is_control) {
+        return Err(ToolError::InvalidInput("Invalid shortcut key.".into()));
+    }
+    key_code(key)?;
+    let mut modifiers = Vec::new();
+    for part in parts {
+        let modifier = match part {
+            "cmd" | "command" | "meta" | "super" => "cmd",
+            "ctrl" | "control" => "ctrl",
+            "option" | "alt" => "alt",
+            "shift" => "shift",
+            _ => return Err(ToolError::InvalidInput("Unknown modifier.".into())),
+        };
+        if modifiers.iter().any(|m| m == modifier) {
+            return Err(ToolError::InvalidInput("Duplicate modifier.".into()));
+        }
+        modifiers.push(modifier.to_owned());
+    }
+    Ok((modifiers, key.to_owned()))
+}
+
+#[test]
+fn shortcuts_are_normalized_before_review() {
+    for (shortcut, modifiers, key) in [
+        ("Control+Shift+ArrowLeft", vec!["ctrl", "shift"], "left"),
+        ("Command+Space", vec!["cmd"], "space"),
+        ("Option+F12", vec!["alt"], "f12"),
+        ("Enter", vec![], "return"),
+        ("Cmd+Delete", vec!["cmd"], "backspace"),
+    ] {
+        let (mods, main) = parse_shortcut(shortcut).unwrap();
+        assert_eq!(mods, modifiers);
+        assert_eq!(main, key);
+    }
+    for bad in [
+        "Cmd+Meta+Q",
+        "Shift",
+        "F21",
+        "Cmd+Q+X",
+        "cmd+",
+        "Tab+X",
+        "\t",
+    ] {
+        assert!(parse_shortcut(bad).is_err());
+    }
+}
+
 fn key_flags(modifiers: &[String]) -> Result<Flags> {
     let mut flags = Flags::empty();
     for modifier in modifiers {

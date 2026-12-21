@@ -6,6 +6,8 @@ use objc2_core_foundation::CGPoint;
 use objc2_core_graphics::{CGDisplayBounds, CGError, CGMainDisplayID, CGWarpMouseCursorPosition};
 use std::time::Duration;
 
+mod browser;
+
 pub use ax::mouse::PointerHold;
 
 fn external_pid(workspace: Option<i32>, focus: impl FnOnce() -> Option<i32>) -> Option<i32> {
@@ -51,10 +53,61 @@ pub enum ForegroundInput<'a> {
     Scroll((u32, u32), i32),
     /// Press one ANSI key with the given modifiers.
     Press(&'a str, &'a [String]),
+    /// Open an HTTP(S) address in the default browser.
+    OpenUrl(&'a str),
+    /// Open a search in the default browser. The host selects the endpoint.
+    WebSearch {
+        /// HTTPS search endpoint without a query or fragment.
+        endpoint: &'a str,
+        /// Plain text encoded as one `q` parameter.
+        query: &'a str,
+    },
+    /// Go back only when a known browser has keyboard focus.
+    BrowserBack,
     /// Insert Unicode text.
     Text(&'a str),
 }
 impl ForegroundInput<'_> {
+    /// Validate an address or search before presenting it for review.
+    /// Dispatch repeats this check before opening the default browser.
+    ///
+    /// # Errors
+    /// Refuses non-web schemes, credentials and invalid search parameters.
+    pub fn validate_navigation(&self) -> Result<()> {
+        match self {
+            Self::OpenUrl(raw) => browser::address(raw).map(drop),
+            Self::WebSearch { endpoint, query } => browser::search(endpoint, query).map(drop),
+            Self::BrowserBack => Ok(()),
+            Self::Move(_)
+            | Self::Click(_)
+            | Self::RightClick(_)
+            | Self::LongPress(_)
+            | Self::DoubleClick(_)
+            | Self::TripleClick(_)
+            | Self::Drag { .. }
+            | Self::ScrollPixels { .. }
+            | Self::Scroll(..)
+            | Self::Press(..)
+            | Self::Text(_) => Err(roomkit_tools_core::ToolError::InvalidInput(
+                "Expected a browser request.".into(),
+            )),
+        }
+    }
+
+    /// Whether this foreground process is a supported browser with keyboard focus.
+    #[must_use]
+    pub fn focused_browser(pid: i32) -> bool {
+        browser::focused(pid)
+    }
+
+    /// Parse a shortcut such as `cmd+shift+d` into modifiers and one key.
+    ///
+    /// # Errors
+    /// Rejects duplicate or unknown modifiers, missing keys and key sequences.
+    pub fn parse_shortcut(shortcut: &str) -> Result<(Vec<String>, String)> {
+        events::parse_shortcut(shortcut)
+    }
+
     /// Current logical main-display point, or `None` on another display.
     #[must_use]
     pub fn pointer_position() -> Option<(u32, u32)> {
@@ -112,6 +165,11 @@ impl ForegroundInput<'_> {
             Self::ScrollPixels { at, dx, dy } => ax::mouse::scroll_pixels(at, dx, dy, verify),
             Self::Scroll(p, lines) => ax::mouse::foreground(p, 0, lines, verify),
             Self::Press(key, mods) => events::foreground(Some((key, mods)), "", verify),
+            Self::OpenUrl(raw) => browser::open(&browser::address(raw)?, verify),
+            Self::WebSearch { endpoint, query } => {
+                browser::open(&browser::search(endpoint, query)?, verify)
+            }
+            Self::BrowserBack => browser::back(pid, verify),
             Self::Text(text) => events::foreground(None, text, verify),
         }?;
         Ok(None)
@@ -147,6 +205,12 @@ fn rejects_invalid_or_revoked_host_before_native_input() {
     );
     for action in [
         ForegroundInput::Text("test"),
+        ForegroundInput::OpenUrl("https://example.org"),
+        ForegroundInput::BrowserBack,
+        ForegroundInput::WebSearch {
+            endpoint: "https://example.org",
+            query: "test",
+        },
         ForegroundInput::TripleClick((1, 2)),
         ForegroundInput::Drag {
             from: (1, 2),

@@ -13,6 +13,8 @@ User-visible changes by release.
   desktop. Hosts matching every `ForegroundInput` variant should handle
   `RightClick`, `LongPress`, `TripleClick`, `Drag` and `ScrollPixels`. The host
   can read the pointer position and send function keys F1 through F20.
+  Browser requests use `OpenUrl`, `WebSearch` and `BrowserBack` with the
+  same foreground checks. Shortcut parsing is available before review.
 
 - Add supervised foreground mouse and keyboard input on macOS and optional
   main-display capture and target inspection with the `macos-desktop` feature.
