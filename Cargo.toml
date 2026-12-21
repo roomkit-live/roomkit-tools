@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "contracts"]
-exclude = ["adapters/roomkit", "bindings/python"]
+exclude = ["adapters/cua", "adapters/roomkit", "bindings/python"]
 
 [workspace.package]
 version = "0.6.0"

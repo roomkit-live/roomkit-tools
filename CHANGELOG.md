@@ -4,6 +4,9 @@ User-visible changes by release.
 
 ## Unreleased
 
+- Add a [Rust adapter for Cua Driver](adapters/cua/README.md) with a typed
+  gesture catalogue and supervised mouse and keyboard input on macOS.
+
 - [Account tools](guide/accounts.md) add read-only Apple Mail on macOS
   and 17 Microsoft Graph operations for Outlook Mail, Calendar, Contacts,
   OneDrive and To Do. The host provides delegated access and approves each

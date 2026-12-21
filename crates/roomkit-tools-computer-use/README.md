@@ -356,6 +356,11 @@ still redirect a click.
 
 ### Integrate a supervised foreground desktop
 
+The optional Rust [Cua adapter](../../adapters/cua/README.md) provides
+typed gesture definitions, argument validation and embedded Cua Driver
+delivery across the visible macOS desktop. Use it with the capture and
+inspection APIs below. The host selects the driver explicitly.
+
 A Rust host that already owns an approval UI and a single input writer can
 use `ForegroundInput` on macOS. It shares the driver's native mouse events,
 keyboard mapping and Unicode handling. Pass the expected PID from

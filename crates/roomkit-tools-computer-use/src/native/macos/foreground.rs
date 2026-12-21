@@ -48,6 +48,29 @@ impl ForegroundInput<'_> {
         external_pid(workspace, ax::focused_pid)
     }
 
+    /// Check posting access, foreground identity, modifiers, Escape and
+    /// mouse buttons for an external desktop driver. After pointer travel,
+    /// pass the planned destination to reject manual displacement.
+    ///
+    /// # Errors
+    /// Rejects user interference, changed focus or unavailable display bounds.
+    pub fn check_ready(pid: i32, at: Option<(u32, u32)>) -> Result<(u32, u32)> {
+        if pid <= 0 || Self::foreground_pid() != Some(pid) {
+            return Err(stale());
+        }
+        ax::mouse::check_input(at)?;
+        let size = CGDisplayBounds(CGMainDisplayID()).size;
+        if !(size.width > 0. && size.height > 0.) {
+            return Err(stale());
+        }
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "positive main display dimensions in whole logical points"
+        )]
+        Ok((size.width as u32, size.height as u32))
+    }
+
     /// Deliver the gesture while the named app is frontmost. The host must
     /// verify the actual target, including system panels above that app.
     ///
