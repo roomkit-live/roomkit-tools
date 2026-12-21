@@ -123,6 +123,8 @@ pub enum UiComponent {
         /// Unique component ID.
         id: String,
         /// Visible label.
+        #[serde(default)]
+        #[schemars(!default)]
         label: String,
     },
     /// A yes/no choice, initially unchecked.
@@ -130,13 +132,17 @@ pub enum UiComponent {
         /// Unique component ID.
         id: String,
         /// Visible label.
+        #[serde(default)]
+        #[schemars(!default)]
         label: String,
     },
     /// A set of selectable chips. The reply is a list of selected strings.
     ChoicePicker {
         /// Unique component ID.
         id: String,
-        /// Visible label.
+        /// Required question shown above the choices, even with a separate heading.
+        #[serde(default)]
+        #[schemars(!default)]
         label: String,
         /// Distinct short choices, also used as their values.
         #[schemars(length(min = 2, max = 12))]
@@ -150,6 +156,8 @@ pub enum UiComponent {
         /// Unique component ID.
         id: String,
         /// Visible label.
+        #[serde(default)]
+        #[schemars(!default)]
         label: String,
         /// IDs of text fields, check boxes or choice pickers to include.
         #[serde(default)]
@@ -201,7 +209,7 @@ impl UiComponent {
         }
     }
 
-    fn validate(&self) -> Result<(), ToolError> {
+    fn validate(&self, implicit_column: bool) -> Result<(), ToolError> {
         if !identifier(self.id(), 48)
             || matches!(
                 self.id(),
@@ -210,7 +218,9 @@ impl UiComponent {
         {
             return Err(invalid("Invalid or reserved component ID"));
         }
-        let (text, limit) = match self {
+        // Keep labels required in the tool schema. Decode omissions here so the
+        // model can fix a named control without guessing which argument failed.
+        let label = match self {
             Self::Column { children, .. } | Self::Row { children, .. } => {
                 if children.is_empty() || children.len() > 63 {
                     return Err(invalid("Groups need 1 to 63 child IDs"));
@@ -263,17 +273,32 @@ impl UiComponent {
                         "Provide 2 to 12 distinct choices up to 80 bytes each",
                     ));
                 }
-                (label, 128)
+                // The implicit column can supply a missing question once its
+                // top-level children are known.
+                if implicit_column && label.is_empty() {
+                    return Ok(());
+                }
+                label
             }
-            Self::Text { text, .. } => (text, 2048),
+            Self::Text { text, .. } => {
+                if !valid_text(text, 2048) {
+                    return Err(invalid("Expected nonempty text up to 2048 bytes"));
+                }
+                return Ok(());
+            }
             Self::TextField { label, .. }
             | Self::CheckBox { label, .. }
-            | Self::Button { label, .. } => (label, 128),
+            | Self::Button { label, .. } => label,
         };
-        if !valid_text(text, limit) {
-            return Err(invalid(
-                "Expected nonempty text up to 2048 bytes or a label up to 128 bytes",
-            ));
+        if label.len() > 128 {
+            return Err(invalid(&format!(
+                "Component {} label is {} UTF-8 bytes. Shorten it to 128 bytes or less and put extra instructions in a separate text component.",
+                self.id(),
+                label.len()
+            )));
+        }
+        if !valid_text(label, 128) {
+            return Err(label_error(self.id()));
         }
         Ok(())
     }
@@ -281,6 +306,39 @@ impl UiComponent {
 
 fn valid_text(text: &str, limit: usize) -> bool {
     text.len() <= limit && !text.trim().is_empty() && !text.contains('\0')
+}
+
+fn label_error(id: &str) -> ToolError {
+    invalid(&format!(
+        "Component {id} needs a nonempty label (up to 128 bytes). Add label to that component and resend the request."
+    ))
+}
+
+// Some models put the question in a section heading instead of the picker.
+// Only reuse adjacent top-level siblings in a fresh, implicitly ordered layout.
+// A patch or a nested layout has no such guarantee about declaration order.
+fn label_choices(nodes: &mut [UiComponent], children: &[String]) -> Result<(), ToolError> {
+    let mut heading: Option<&str> = None;
+    for node in nodes {
+        if let UiComponent::ChoicePicker { id, label, .. } = node
+            && label.is_empty()
+        {
+            let question = heading
+                .filter(|s| {
+                    valid_text(s, 128) && !s.contains(['\n', '\r']) && children.contains(id)
+                })
+                .ok_or_else(|| label_error(id))?;
+            question.clone_into(label);
+        }
+        heading = if let UiComponent::Text { id, text } = node
+            && children.contains(id)
+        {
+            text.strip_prefix("## ")
+        } else {
+            None
+        };
+    }
+    Ok(())
 }
 
 pub(super) struct Tree(pub(super) BTreeMap<String, UiComponent>);
@@ -293,12 +351,13 @@ impl Tree {
         if !(1..=64).contains(&nodes.len()) {
             return Err(invalid("Expected 1 to 64 UI components"));
         }
+        let implicit_column = previous.is_none() && nodes.iter().all(|node| node.id() != "root");
         for node in &nodes {
-            node.validate()?;
+            node.validate(implicit_column)?;
         }
         // For a complete layout, only top-level nodes need the implicit parent.
         // Button fields are bindings, not children. A patch never infers links.
-        if previous.is_none() && nodes.iter().all(|node| node.id() != "root") {
+        if implicit_column {
             if nodes.len() > 63 {
                 return Err(invalid("An automatic root leaves room for 63 components"));
             }
@@ -312,6 +371,7 @@ impl Tree {
             if children.is_empty() {
                 return Err(invalid("Cycle in layout. No top-level component found."));
             }
+            label_choices(&mut nodes, &children)?;
             nodes.push(UiComponent::Column {
                 id: "root".into(),
                 children,

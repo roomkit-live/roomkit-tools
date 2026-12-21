@@ -6,6 +6,22 @@ from roomkit_tools import InvalidInputError, UiSession
 
 
 class UiTests(unittest.IsolatedAsyncioTestCase):
+    async def test_missing_control_label_names_the_control_and_keeps_the_revision(self):
+        session = UiSession("trip")
+        picker = {"id": "season", "kind": "choice_picker", "options": ["Summer", "Winter"]}
+        for kind in ("text_field", "check_box", "button", "choice_picker"):
+            node = picker if kind == "choice_picker" else {"id": "season", "kind": kind}
+            with self.assertRaisesRegex(InvalidInputError, "season.*label"):
+                await session.call("show_ui", {"components": [node]})
+        with self.assertRaisesRegex(InvalidInputError, "season.*138 UTF-8 bytes.*128"):
+            await session.call("show_ui", {"components": [picker | {"label": "é" * 69}]})
+        question = {"id": "step", "kind": "text", "text": "## Which season?"}
+        result = await session.call("show_ui", {"components": [question, picker]})
+        self.assertEqual(result["data"]["revision"], 1)
+        nodes = result["data"]["messages"][0]["createSurface"]["components"]
+        choice = next(n for n in nodes if n["id"] == "season")
+        self.assertEqual(choice["label"], "Which season?")
+
     async def test_local_photo(self):
         session = UiSession("photos")
         image = {"kind": "image", "id": "cover", "asset": "city", "description": "Rome"}
@@ -105,6 +121,10 @@ class UiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(messages[0]["updateDataModel"]["path"], "/city")
         self.assertIsNone(messages[0]["updateDataModel"]["value"])
         self.assertEqual(messages[1]["updateComponents"]["surfaceId"], "first")
+        with self.assertRaisesRegex(
+            InvalidInputError, r"Stale UI revision 1\. Current revision is 2"
+        ):
+            await session.call("update_ui", patch)
         with self.assertRaises(InvalidInputError):
             await session.accept_action(action)
         closed = await session.call("dismiss_ui", {"revision": 2})

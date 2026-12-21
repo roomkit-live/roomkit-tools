@@ -161,6 +161,11 @@ results in conversation history. Do not use these views to collect secrets.
 | `update_ui` | `revision`, `components`, optional `replace` | Set `replace: true` for a complete new screen. The default patches nodes by ID. |
 | `dismiss_ui` | `revision` | Delete the view and invalidate its buttons. |
 
+Use the revision in the latest successful result or form reply, including when
+the user answers aloud. A stale update or dismissal leaves the view unchanged
+and reports its current revision. Check that the request still applies to that
+view before retrying.
+
 For example, an agent might call `show_ui` with this layout.
 
 ```json
@@ -178,8 +183,12 @@ in the supplied order. Children of groups appear only inside their group.
 
 For a custom layout, include a node named `root` and link all other components
 from it. The model can compose `column` and `row` with ordered `children`, `card` with
-one `child`, `text` with plain `text`, and `text_field`, `check_box` and `button`
-with a `label`. A button lists the input IDs to submit in `fields`. Omission
+one `child`, `text` with plain `text`, and `text_field`, `check_box`, `choice_picker`
+and `button` with a `label`. Put the question in the picker's own `label`.
+If the label is missing in a fresh automatic column, Rust can reuse a short
+single-line `## ` heading directly before the picker at the top level.
+Patches and nested controls always need an explicit label.
+A button lists the input IDs to submit in `fields`. Omission
 means no fields. Rust supplies all bindings and the button's event name.
 The Qt renderer uses local widgets for 12 components in the
 [Basic catalog](https://a2ui.org/concepts/catalogs/#the-basic-catalog).

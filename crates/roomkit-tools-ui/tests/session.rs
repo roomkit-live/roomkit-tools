@@ -24,6 +24,53 @@ fn action() -> Value {
 }
 
 #[tokio::test]
+async fn only_an_adjacent_section_can_supply_a_missing_choice_label() {
+    let ui = UiSession::new("kyoto").unwrap();
+    let token = CancellationToken::new();
+    let question = json!({"kind":"text","id":"step","text":"## Quand partir ?"});
+    let picker = json!({"kind":"choice_picker","id":"season","options":["Été","Hiver"]});
+    let button = json!({"kind":"button","id":"next","label":"Suite","fields":["season"]});
+    for nodes in [
+        json!([picker]),
+        json!([{"kind":"text","id":"intro","text":"# Kyoto"},picker]),
+        json!([question, button, picker]),
+        json!([question,picker,{"kind":"card","id":"other","child":"step"}]),
+        json!([question,picker,{"kind":"column","id":"other","children":["season"]}]),
+        json!([{"kind":"text","id":"q","text":"## One\nTwo"},picker]),
+        json!([{"kind":"text","id":"q","text":format!("## {}", "é".repeat(65))},picker]),
+    ] {
+        let input = from_value(json!({"components":nodes})).unwrap();
+        let error = ui.show_ui(input, &token).await.unwrap_err().to_string();
+        assert!(
+            error.contains("season") && error.contains("label"),
+            "{error}"
+        );
+    }
+    let nodes = json!([question, picker, button]);
+    let input = from_value(json!({"components":nodes})).unwrap();
+    let result = ui.show_ui(input, &token).await.unwrap();
+    assert_eq!(result.data.revision, 1);
+    let components = &result.data.messages[0]["createSurface"]["components"];
+    let choice = components
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["id"] == "season")
+        .unwrap();
+    assert_eq!(choice["label"], "Quand partir ?");
+    assert!(ui.update_ui(patch(&nodes).unwrap(), &token).await.is_err());
+    let replacement = from_value(json!({"revision":1,"replace":true,"components":nodes})).unwrap();
+    assert_eq!(
+        ui.update_ui(replacement, &token)
+            .await
+            .unwrap()
+            .data
+            .revision,
+        2
+    );
+}
+
+#[tokio::test]
 async fn edits_keep_fields_and_replies_are_single_use() {
     let ui = UiSession::new("S").unwrap();
     let token = CancellationToken::new();
@@ -52,13 +99,16 @@ async fn edits_keep_fields_and_replies_are_single_use() {
     assert_eq!(out.data.revision, 2);
     assert_eq!(out.data.messages.len(), 1);
     assert_eq!(out.data.messages[0]["updateComponents"]["surfaceId"], "S");
-    assert!(ui.update_ui(edit, &token).await.is_err());
+    let error = ui.update_ui(edit, &token).await.unwrap_err();
+    assert!(matches!(error, ToolError::InvalidInput(message)
+        if message.contains("Stale UI revision 1. Current revision is 2.")));
     assert!(ui.accept_action(action()).await.is_err());
-    assert!(
-        ui.dismiss_ui(DismissUiInput { revision: 1 }, &token)
-            .await
-            .is_err()
-    );
+    let error = ui
+        .dismiss_ui(DismissUiInput { revision: 1 }, &token)
+        .await
+        .unwrap_err();
+    assert!(matches!(error, ToolError::InvalidInput(message)
+        if message.contains("Current revision is 2.")));
     let closed = ui
         .dismiss_ui(DismissUiInput { revision: 2 }, &token)
         .await

@@ -179,7 +179,12 @@ impl UiSession {
         match (expected, &state.tree) {
             (None, Some(_)) => return Err(invalid("View already open. Use update_ui.")),
             (Some(_), None) => return Err(invalid("No view open. Use show_ui.")),
-            (Some(n), _) if n != state.revision => return Err(invalid("Stale UI revision")),
+            (Some(n), _) if n != state.revision => {
+                return Err(invalid(&format!(
+                    "Stale UI revision {n}. Current revision is {}. No changes applied. Retry with the current revision only if the request still applies to this view.",
+                    state.revision
+                )));
+            }
             _ => {}
         }
         let revision = state.revision + 1;
