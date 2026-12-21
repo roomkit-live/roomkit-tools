@@ -4,6 +4,10 @@ User-visible changes by release.
 
 ## Unreleased
 
+- Support secondary clicks and timed primary presses on the supervised macOS
+  desktop. Hosts matching every `ForegroundInput` variant should handle
+  `RightClick` and `LongPress`.
+
 - Add supervised foreground mouse and keyboard input on macOS and optional
   main-display capture and target inspection with the `macos-desktop` feature.
 

@@ -12,7 +12,7 @@ mod capture;
 pub mod desktop;
 mod events;
 mod foreground;
-pub use foreground::{ForegroundInput, PointerTravel};
+pub use foreground::{ForegroundInput, PointerHold, PointerTravel};
 
 use super::{Platform, Result, Target, Window, check, stale};
 use crate::MAX_WINDOWS;

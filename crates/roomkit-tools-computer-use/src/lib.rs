@@ -12,7 +12,7 @@ pub use display::{CursorStatus, NativeCursor, NativeScreen};
 #[cfg(all(target_os = "macos", feature = "macos-desktop"))]
 pub use native::desktop;
 #[cfg(target_os = "macos")]
-pub use native::{ForegroundInput, PointerTravel};
+pub use native::{ForegroundInput, PointerHold, PointerTravel};
 
 #[cfg(all(target_os = "macos", feature = "macos-desktop"))]
 /// A visible window in logical points, clipped to the main display.

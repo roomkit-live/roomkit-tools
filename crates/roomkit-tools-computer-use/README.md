@@ -371,6 +371,14 @@ chunks. An error can follow
 partial delivery, so inspect the result before considering another action.
 `PointerTravel` optionally interpolates the cursor before dispatch.
 
+Use `ForegroundInput::RightClick` to request a context menu. Observe the
+result before selecting a menu item. `ForegroundInput::LongPress` holds the
+primary button at a single point for 650 ms. For a responsive event loop,
+use `begin` instead of blocking in `send`. When it returns a `PointerHold`,
+poll the guard each frame until it completes. Keep the writer reserved.
+Dropping the guard releases the button immediately. A release can activate
+the underlying control even when the press ends early.
+
 Enable the `macos-desktop` feature for main-display snapshots on macOS 14
 or later. On a worker thread, `desktop::capture(pid)` returns RGB pixels
 in logical points and visible window bounds. The PID groups the metadata.

@@ -380,16 +380,19 @@ fn near(a: CGPoint, b: CGPoint) -> bool {
     (a.x - b.x).hypot(a.y - b.y) <= 2.0
 }
 
+fn other_button_down() -> bool {
+    [CGMouseButton::Right, CGMouseButton::Center]
+        .into_iter()
+        .any(|button| CGEventSource::button_state(CGEventSourceStateID::HIDSystemState, button))
+}
+
 fn ready(previous: CGPoint, expected: CGPoint, cancel: &CancellationToken) -> Result<()> {
     // Quartz posts asynchronously. If the last move is still pending, wait
     // briefly without sending anything. Any other displacement stops the gesture.
     for attempt in 0..=4 {
         check(cancel)?;
         events::ready()?;
-        if [CGMouseButton::Right, CGMouseButton::Center]
-            .into_iter()
-            .any(|button| CGEventSource::button_state(CGEventSourceStateID::HIDSystemState, button))
-        {
+        if other_button_down() {
             break;
         }
         let at = pointer()?;
@@ -407,7 +410,11 @@ fn ready(previous: CGPoint, expected: CGPoint, cancel: &CancellationToken) -> Re
 }
 
 fn mouse_event(kind: Kind, point: CGPoint, count: i64) -> Result<CFRetained<Event>> {
-    let e = Event::new_mouse_event(None, kind, point, CGMouseButton::Left).ok_or_else(changed)?;
+    let button = match kind {
+        Kind::RightMouseDown | Kind::RightMouseUp => CGMouseButton::Right,
+        _ => CGMouseButton::Left,
+    };
+    let e = Event::new_mouse_event(None, kind, point, button).ok_or_else(changed)?;
     Event::set_flags(Some(&e), CGEventFlags::empty());
     if kind != Kind::MouseMoved {
         Event::set_integer_value_field(Some(&e), CGEventField::MouseEventClickState, count);
@@ -502,28 +509,17 @@ pub(in crate::native::macos) fn foreground(
     lines: i32,
     verify: impl Fn() -> Result<()>,
 ) -> Result<()> {
-    let end = CGPoint::new(f64::from(point.0), f64::from(point.1));
-    let size = CGDisplayBounds(CGMainDisplayID()).size;
-    if end.x >= size.width || end.y >= size.height {
-        return Err(changed());
-    }
     let wheel = if lines == 0 {
         None
     } else {
         Some((0, lines.checked_neg().ok_or_else(changed)?))
     };
     let cancel = CancellationToken::new();
-    let start = pointer()?;
-    let event = mouse_event(Kind::MouseMoved, end, 0)?;
-    verify()?;
-    ready(start, start, &cancel)?;
-    Event::post(CGEventTapLocation::HIDEventTap, Some(&event));
+    let end = position(point, &cancel, &verify)?;
     if clicks == 0 && wheel.is_none() {
         return Ok(());
     }
-    std::thread::sleep(Duration::from_millis(20));
-    ready(end, end, &cancel)?;
-    verify()?;
+    hover(end, &cancel, &verify)?;
     let status = deliver(end, clicks, wheel, &cancel, verify, |_, _| {})?;
     if status.get("error").is_some() {
         return Err(ToolError::AccessRefused(
@@ -531,6 +527,122 @@ pub(in crate::native::macos) fn foreground(
         ));
     }
     Ok(())
+}
+
+fn position(
+    point: (u32, u32),
+    cancel: &CancellationToken,
+    verify: &impl Fn() -> Result<()>,
+) -> Result<CGPoint> {
+    let end = CGPoint::new(f64::from(point.0), f64::from(point.1));
+    let size = CGDisplayBounds(CGMainDisplayID()).size;
+    if end.x >= size.width || end.y >= size.height {
+        return Err(changed());
+    }
+    let start = pointer()?;
+    let event = mouse_event(Kind::MouseMoved, end, 0)?;
+    verify()?;
+    ready(start, start, cancel)?;
+    Event::post(CGEventTapLocation::HIDEventTap, Some(&event));
+    Ok(end)
+}
+
+fn hover(end: CGPoint, cancel: &CancellationToken, verify: &impl Fn() -> Result<()>) -> Result<()> {
+    std::thread::sleep(Duration::from_millis(20));
+    ready(end, end, cancel)?;
+    verify()
+}
+
+// Allocate both events before touching the button. The host may lose focus
+// or cancel the task as soon as the application receives mouse-down.
+fn press(
+    point: (u32, u32),
+    kinds: (Kind, Kind),
+    verify: impl Fn() -> Result<()>,
+) -> Result<CFRetained<Event>> {
+    let cancel = CancellationToken::new();
+    let end = position(point, &cancel, &verify)?;
+    hover(end, &cancel, &verify)?;
+    let down = mouse_event(kinds.0, end, 1)?;
+    let up = mouse_event(kinds.1, end, 1)?;
+    ready(end, end, &cancel)?;
+    Event::post(CGEventTapLocation::HIDEventTap, Some(&down));
+    Ok(up)
+}
+
+pub(in crate::native::macos) fn right_click(
+    point: (u32, u32),
+    verify: impl Fn() -> Result<()>,
+) -> Result<()> {
+    let up = press(point, (Kind::RightMouseDown, Kind::RightMouseUp), verify)?;
+    Event::post(CGEventTapLocation::HIDEventTap, Some(&up));
+    Ok(())
+}
+
+/// One primary press owned by a supervised desktop writer. Dropping the
+/// guard sends the matching release even when the target has disappeared.
+#[derive(Debug)]
+#[must_use]
+pub struct PointerHold {
+    up: Option<CFRetained<Event>>,
+    post: fn(&Event),
+    pid: i32,
+    started: Instant,
+}
+
+impl PointerHold {
+    pub(in crate::native::macos) fn begin(
+        point: (u32, u32),
+        pid: i32,
+        verify: impl Fn() -> Result<()>,
+    ) -> Result<Self> {
+        let up = press(point, (Kind::LeftMouseDown, Kind::LeftMouseUp), verify)?;
+        Ok(Self {
+            up: Some(up),
+            post: |event| Event::post(CGEventTapLocation::HIDEventTap, Some(event)),
+            pid,
+            started: Instant::now(),
+        })
+    }
+
+    /// Call each frame. Releases after 650 ms and returns true once released.
+    ///
+    /// # Errors
+    /// Releases early and stops on Escape, modifiers, pointer movement,
+    /// another button press or a change of foreground application.
+    pub fn poll(&mut self) -> Result<bool> {
+        let Some(up) = &self.up else { return Ok(true) };
+        // Opening a menu can change the hit at the original point. Only
+        // release there, never resolve or activate a new menu item here.
+        let active = events::modifiers_idle().is_ok()
+            && !other_button_down()
+            && pointer().is_ok_and(|p| near(p, Event::location(Some(up))))
+            && crate::ForegroundInput::foreground_pid() == Some(self.pid);
+        self.advance(active, self.started.elapsed())
+    }
+
+    fn advance(&mut self, active: bool, elapsed: Duration) -> Result<bool> {
+        if active && elapsed < Duration::from_millis(650) {
+            return Ok(false);
+        }
+        self.release();
+        if active { Ok(true) } else { Err(changed()) }
+    }
+
+    fn release(&mut self) {
+        if let Some(up) = self.up.take() {
+            if let Some(clock) = Event::new(None) {
+                Event::set_timestamp(Some(&up), Event::timestamp(Some(&clock)));
+            }
+            (self.post)(&up);
+        }
+    }
+}
+
+impl Drop for PointerHold {
+    fn drop(&mut self) {
+        self.release();
+    }
 }
 
 fn deliver(
@@ -621,7 +733,51 @@ pub(in crate::native) fn dispatch_mouse(
 
 #[cfg(test)]
 mod tests {
+    use super::{CGEventField, CGPoint, Duration, Event, Instant, Kind, PointerHold, mouse_event};
     use super::{calculator_key, finder_name, normalized};
+
+    #[test]
+    fn secondary_click_has_a_matched_pair_at_the_requested_point() {
+        let point = CGPoint::new(121.0, 87.0);
+        for kind in [Kind::RightMouseDown, Kind::RightMouseUp] {
+            let event = mouse_event(kind, point, 1).unwrap();
+            assert_eq!(Event::r#type(Some(&event)), kind);
+            assert_eq!(Event::location(Some(&event)), point);
+            for field in [
+                CGEventField::MouseEventButtonNumber,
+                CGEventField::MouseEventClickState,
+            ] {
+                assert_eq!(Event::integer_value_field(Some(&event), field), 1);
+            }
+        }
+    }
+
+    #[test]
+    fn hold_releases_once_on_completion_interruption_or_drop() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static RELEASES: AtomicUsize = AtomicUsize::new(0);
+        let hold = || PointerHold {
+            up: Some(mouse_event(Kind::LeftMouseUp, CGPoint::new(80., 64.), 1).unwrap()),
+            post: |event| {
+                assert_eq!(Event::r#type(Some(event)), Kind::LeftMouseUp);
+                assert_eq!(Event::location(Some(event)), CGPoint::new(80., 64.));
+                RELEASES.fetch_add(1, Ordering::Relaxed);
+            },
+            pid: 42,
+            started: Instant::now(),
+        };
+        let mut normal = hold();
+        assert!(!normal.advance(true, Duration::from_millis(649)).unwrap());
+        assert_eq!(RELEASES.load(Ordering::Relaxed), 0);
+        assert!(normal.advance(true, Duration::from_millis(650)).unwrap());
+        assert!(normal.poll().unwrap());
+        drop(normal);
+        assert_eq!(RELEASES.load(Ordering::Relaxed), 1);
+        assert!(hold().advance(false, Duration::from_millis(10)).is_err());
+        assert_eq!(RELEASES.load(Ordering::Relaxed), 2);
+        drop(hold());
+        assert_eq!(RELEASES.load(Ordering::Relaxed), 3);
+    }
 
     #[test]
     fn finder_icons_require_the_complete_name_or_a_pdf_stem() {

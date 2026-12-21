@@ -25,11 +25,16 @@ pub(super) fn ready() -> Result<()> {
             "macOS denied event posting. Check Accessibility permissions.".into(),
         ));
     }
-    if Source::key_state(State::HIDSystemState, 53) {
-        return Err(ToolError::AccessRefused("Escape is pressed.".into()));
-    }
+    modifiers_idle()?;
     if Source::button_state(State::HIDSystemState, CGMouseButton::Left) {
         return Err(ToolError::AccessRefused("Mouse button is pressed.".into()));
+    }
+    Ok(())
+}
+
+pub(super) fn modifiers_idle() -> Result<()> {
+    if Source::key_state(State::HIDSystemState, 53) {
+        return Err(ToolError::AccessRefused("Escape is pressed.".into()));
     }
     if Source::flags_state(State::HIDSystemState).intersects(
         Flags::MaskControl | Flags::MaskAlternate | Flags::MaskCommand | Flags::MaskShift,

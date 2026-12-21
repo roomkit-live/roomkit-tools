@@ -6,6 +6,8 @@ use objc2_core_foundation::CGPoint;
 use objc2_core_graphics::{CGDisplayBounds, CGError, CGMainDisplayID, CGWarpMouseCursorPosition};
 use std::time::Duration;
 
+pub use ax::mouse::PointerHold;
+
 fn external_pid(workspace: Option<i32>, focus: impl FnOnce() -> Option<i32>) -> Option<i32> {
     let external = |pid: &i32| *pid > 0 && *pid != std::process::id().cast_signed();
     workspace
@@ -21,6 +23,10 @@ pub enum ForegroundInput<'a> {
     Move((u32, u32)),
     /// Send a single left click.
     Click((u32, u32)),
+    /// Open a context menu with a secondary click.
+    RightClick((u32, u32)),
+    /// Hold the primary mouse button for 650 ms at one point.
+    LongPress((u32, u32)),
     /// Send two left clicks.
     DoubleClick((u32, u32)),
     /// Scroll vertically, positive down.
@@ -49,6 +55,21 @@ impl ForegroundInput<'_> {
     /// Rejects changed targets, local input and unsupported keys. A failure
     /// may follow partial delivery. Never automatically retry the gesture.
     pub fn send(self, pid: i32, still_target: impl Fn() -> bool) -> Result<()> {
+        if let Some(mut hold) = self.begin(pid, still_target)? {
+            while !hold.poll()? {
+                std::thread::sleep(Duration::from_millis(8));
+            }
+        }
+        Ok(())
+    }
+
+    /// Start one gesture. A long press returns a guard for the host event loop.
+    /// Poll it each frame until completion or drop it to release immediately.
+    /// All other inputs complete synchronously and return `None`.
+    ///
+    /// # Errors
+    /// Uses the same checks and partial delivery rules as [`Self::send`].
+    pub fn begin(self, pid: i32, still_target: impl Fn() -> bool) -> Result<Option<PointerHold>> {
         let verify = || {
             if pid <= 0 || !still_target() || Self::foreground_pid() != Some(pid) {
                 return Err(stale());
@@ -59,11 +80,14 @@ impl ForegroundInput<'_> {
         match self {
             Self::Move(p) => ax::mouse::foreground(p, 0, 0, verify),
             Self::Click(p) => ax::mouse::foreground(p, 1, 0, verify),
+            Self::RightClick(p) => ax::mouse::right_click(p, verify),
+            Self::LongPress(p) => return PointerHold::begin(p, pid, verify).map(Some),
             Self::DoubleClick(p) => ax::mouse::foreground(p, 2, 0, verify),
             Self::Scroll(p, lines) => ax::mouse::foreground(p, 0, lines, verify),
             Self::Press(key, mods) => events::foreground(Some((key, mods)), "", verify),
             Self::Text(text) => events::foreground(None, text, verify),
-        }
+        }?;
+        Ok(None)
     }
 }
 
@@ -84,6 +108,16 @@ fn a_focused_panel_can_supply_a_missing_external_foreground() {
 #[test]
 fn rejects_invalid_or_revoked_host_before_native_input() {
     assert!(ForegroundInput::Click((1, 1)).send(-1, || true).is_err());
+    assert!(
+        ForegroundInput::RightClick((1, 1))
+            .send(-1, || true)
+            .is_err()
+    );
+    assert!(
+        ForegroundInput::LongPress((1, 1))
+            .begin(1, || false)
+            .is_err()
+    );
     assert!(ForegroundInput::Text("test").send(1, || false).is_err());
 }
 

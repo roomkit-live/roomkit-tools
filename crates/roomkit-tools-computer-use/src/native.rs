@@ -10,7 +10,7 @@ use control::{Binding, Permit, Snapshot};
 #[cfg(all(target_os = "macos", feature = "macos-desktop"))]
 pub use macos::desktop;
 #[cfg(target_os = "macos")]
-pub use macos::{ForegroundInput, PointerTravel};
+pub use macos::{ForegroundInput, PointerHold, PointerTravel};
 pub use mouse::NativeMouse;
 #[cfg(target_os = "macos")]
 mod macos;
