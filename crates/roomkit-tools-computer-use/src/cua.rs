@@ -1,25 +1,23 @@
+mod desktop;
+mod session;
 #[cfg(test)]
-use crate::MAX_WINDOWS;
+mod tests;
+
 use crate::{MAX_IMAGE, MAX_TEXT, capture::PixelSize, grid, window_list};
+use session::{DriverReply, Session};
 
 use std::{
     fmt::Write as _,
     io,
     path::{Path, PathBuf},
-    process::Stdio,
-    time::Duration,
 };
 
 use base64::{Engine, engine::general_purpose::STANDARD};
-use rmcp::{
-    ServiceExt,
-    model::{CallToolRequestParams, CallToolResult, ClientConfig, ContentBlock, ProtocolVersion},
-};
+use rmcp::model::{CallToolResult, ContentBlock};
 use roomkit_tools_core::{Output, ToolError};
 use roomkit_tools_image::{ImageMime, ImagePayload};
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
-use tokio::process::Command;
 use tokio_util::sync::CancellationToken;
 
 use crate::{
@@ -41,8 +39,6 @@ struct DriverWindow {
 }
 #[derive(Deserialize)]
 struct State {
-    pid: u64,
-    window_id: u64,
     tree_markdown: String,
     #[serde(default)]
     window_bounds: Value,
@@ -54,11 +50,12 @@ struct State {
 }
 
 /// Host-owned command and argument vector for Cua Driver over stdio.
-/// Each observation opens a short-lived MCP session on that desktop.
+/// Window tools use short-lived MCP sessions. Host display captures share a session.
 #[derive(Clone)]
 pub struct CuaDriver {
     program: String,
     args: Vec<String>,
+    desktop: std::sync::Arc<tokio::sync::Mutex<desktop::Desktop>>,
 }
 
 impl std::fmt::Debug for CuaDriver {
@@ -73,7 +70,11 @@ impl CuaDriver {
     #[must_use]
     pub fn detect_local() -> Option<Self> {
         let path = installed("cua-driver")?;
-        Some(Self::new(path.to_str()?.to_owned(), vec!["mcp".into()]))
+        let mut args = vec!["mcp".into()];
+        if cfg!(target_os = "linux") {
+            args.push("--direct".into());
+        }
+        Some(Self::new(path.to_str()?.to_owned(), args))
     }
 
     /// Connect to a Linux Cua desktop Space with Cua Driver installed inside.
@@ -113,97 +114,12 @@ impl CuaDriver {
     /// Configure a local driver or a wrapper that starts it on a particular desktop.
     /// For a local installation use program `cua-driver` and arguments `["mcp"]`.
     pub fn new(program: String, args: Vec<String>) -> Self {
-        Self { program, args }
-    }
-
-    async fn call(
-        &self,
-        name: &'static str,
-        mut arguments: Map<String, Value>,
-        after: Option<Map<String, Value>>,
-        cancel: &CancellationToken,
-    ) -> Result<DriverReply, ToolError> {
-        let run = async {
-            let mut command = Command::new(&self.program);
-            command
-                .args(&self.args)
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::null())
-                .kill_on_drop(true);
-            let mut child = command.spawn().map_err(|source| ToolError::Io {
-                operation: "start Cua Driver",
-                source,
-            })?;
-            let stdout = child
-                .stdout
-                .take()
-                .ok_or_else(|| invalid("missing driver stdout"))?;
-            let stdin = child
-                .stdin
-                .take()
-                .ok_or_else(|| invalid("missing driver stdin"))?;
-            let mut config = ClientConfig::default();
-            config.protocol_version = ProtocolVersion::V_2025_06_18;
-            let client = config
-                .serve((stdout, stdin))
-                .await
-                .map_err(|e| failure("connect to Cua Driver", e))?;
-            if matches!(name, "click" | "drag") {
-                prepare_pointer(&client, name, &mut arguments).await?;
-            }
-            let response = client
-                .call_tool(CallToolRequestParams::new(name).with_arguments(arguments))
-                .await
-                .map_err(|e| failure("call Cua Driver", e))?;
-            // Dispatch may already have taken effect when the peer closes.
-            let response = checked(response)?;
-            Ok((child, client, response))
-        };
-        // Once the action has a receipt, a failed follow-up read must never discard it.
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
-        let operation = async {
-            let (_child, client, response) = tokio::time::timeout_at(deadline, run)
-                .await
-                .map_err(|_| deadline_error())??;
-            let observed = if let Some(query) = after {
-                let read = client.call_tool(
-                    CallToolRequestParams::new("get_window_state").with_arguments(query),
-                );
-                Some(match tokio::time::timeout_at(deadline, read).await {
-                    Ok(reply) => reply
-                        .map_err(|e| failure("read window after input", e))
-                        .and_then(checked),
-                    Err(_) => Err(deadline_error()),
-                })
-            } else {
-                None
-            };
-            let closed = tokio::time::timeout_at(deadline, client.cancel()).await;
-            if matches!(name, "list_windows" | "get_window_state") {
-                closed
-                    .map_err(|_| deadline_error())?
-                    .map_err(|e| failure("close Cua Driver connection", e))?;
-            }
-            Ok(DriverReply { response, observed })
-        };
-        tokio::select! {
-            biased;
-            () = cancel.cancelled() => Err(ToolError::Cancelled),
-            result = operation => result,
+        Self {
+            program,
+            args,
+            desktop: std::sync::Arc::default(),
         }
     }
-}
-
-struct DriverReply {
-    response: CallToolResult,
-    observed: Option<Result<CallToolResult, ToolError>>,
-}
-
-fn deadline_error() -> ToolError {
-    ToolError::LimitExceeded(
-        "Cua Driver exceeded 30 seconds. Inspect the window before repeating an action.".into(),
-    )
 }
 
 fn window_query(pid: u64, wid: u64, screenshot: bool) -> Map<String, Value> {
@@ -215,24 +131,20 @@ fn window_query(pid: u64, wid: u64, screenshot: bool) -> Map<String, Value> {
     ])
 }
 
-async fn prepare_pointer(
-    client: &rmcp::Peer<rmcp::RoleClient>,
+async fn prepare_window(
+    session: &Session,
     name: &str,
     arguments: &mut Map<String, Value>,
 ) -> Result<(), ToolError> {
     // The driver's window geometry and accessibility tokens live in its MCP session.
-
     let row = arguments.remove("row");
-    let pixels = row.is_none();
+    let pixels = row.is_none() && name != "bring_to_front";
     let query = serde_json::json!({
         "pid": arguments.get("pid"), "window_id": arguments.get("window_id"),
         "include_screenshot": pixels, "include_accessibility_tree": !pixels
     });
-    let snapshot = client
-        .call_tool(CallToolRequestParams::new("get_window_state").with_arguments(object(query)?))
-        .await
-        .map_err(|e| failure("read target window before input", e))?;
-    let state = checked(snapshot)?
+    let snapshot = session.send("get_window_state", object(query)?).await?;
+    let state = snapshot
         .structured_content
         .ok_or_else(|| invalid("Missing window snapshot"))?;
     if state.get("pid") != arguments.get("pid")
@@ -246,10 +158,9 @@ async fn prepare_pointer(
         let label = arguments.remove("name");
         let token = element(&state, row.as_u64(), label.as_ref().and_then(Value::as_str))?;
         arguments.insert("element_token".into(), token.into());
-    } else {
-        if let Some(size) = PixelSize::reported(&state) {
-            size.check_points(arguments)?;
-        }
+    } else if pixels {
+        let (_, size) = window_screenshot(&state, snapshot.content, false)?;
+        size.check_points(arguments)?;
         if name == "click"
             && let Some(id) = state.get("capture_id").and_then(Value::as_str)
         {
@@ -258,6 +169,7 @@ async fn prepare_pointer(
     }
     Ok(())
 }
+
 impl ComputerBackend for CuaDriver {
     fn is_available(&self) -> bool {
         find_launcher(&self.program).is_some()
@@ -273,9 +185,9 @@ impl ComputerBackend for CuaDriver {
             let (method, fields) = input.action.request()?;
             let mut args = object(fields)?;
             if let Some(mode) = input.delivery_mode {
-                if method == "set_window_frame" {
+                if matches!(method, "set_window_frame" | "bring_to_front") {
                     return Err(ToolError::InvalidInput(
-                        "Omit delivery_mode for set_window_frame. Inspect the window to check its frame.".into(),
+                        "Omit delivery_mode for set_window_frame or focus_window.".into(),
                     ));
                 }
                 args.insert("delivery_mode".into(), serde_json::json!(mode));
@@ -284,61 +196,13 @@ impl ComputerBackend for CuaDriver {
             args.insert("window_id".into(), wid.into());
             let screenshot = matches!(input.observe, Some(ComputerObservation::Screenshot));
             let query = input.observe.map(|_| window_query(pid, wid, screenshot));
-            let DriverReply { response, observed } = self.call(method, args, query, cancel).await?;
-            let data = response.structured_content.as_ref();
-            let field = |name: &str| data.and_then(|v| v[name].as_str());
-            let effect = field("effect").map(|s| s.chars().take(100).collect());
-            let summary = field("summary")
-                .or_else(|| {
-                    response
-                        .content
-                        .iter()
-                        .find_map(|p| p.as_text())
-                        .map(|p| p.text.as_str())
-                })
-                .unwrap_or("Action sent.");
-            // Cua hints can point to MCP-only tools such as verify_state or run_steps.
-            let mut message = desktop_summary(summary);
-            if observed.is_none() && field("hint").is_some() {
-                let next = if method == "set_window_frame" {
-                    "Check the window frame with computer_inspect_window before resizing again."
-                } else {
-                    "Check the result with computer_inspect_window before repeating input."
-                };
-                message.push(' ');
-                message.push_str(next);
-            }
-            let mut text = message.clone();
-            let mut state = None;
-            if let Some(read) = observed {
-                let inspect = ComputerInspectWindowInput {
-                    window_id: input.window_id.clone(),
-                    include_screenshot: screenshot,
-                    coordinate_grid: false,
-                };
-                match read.and_then(|r| observation(inspect, (pid, wid), r)) {
-                    Ok(result) => {
-                        text.push_str("\nWindow after this action\n");
-                        text.push_str(&result.text);
-                        state = Some(result.data);
-                    }
-                    Err(e) => {
-                        let _ = write!(
-                            message,
-                            " Follow-up observation failed: {e}. Use computer_inspect_window to check the outcome before sending more input."
-                        );
-                        text.clone_from(&message);
-                    }
-                }
-            }
-            Ok(Output::new(
-                ComputerActResult {
-                    window_id: input.window_id,
-                    effect,
-                    message,
-                    observation: state,
-                },
-                text,
+            let reply = self.call(method, args, query, cancel).await?;
+            Ok(action_result(
+                input.window_id,
+                (pid, wid),
+                method,
+                screenshot,
+                reply,
             ))
         })
     }
@@ -385,6 +249,97 @@ impl ComputerBackend for CuaDriver {
             }
         })
     }
+}
+
+fn window_receipt(
+    response: &CallToolResult,
+    (pid, wid): (u64, u64),
+    method: &str,
+    observing: bool,
+) -> (Option<String>, String) {
+    let data = response.structured_content.as_ref();
+    if method == "bring_to_front"
+        && data.is_some_and(|v| {
+            v.get("window_id")
+                .is_some_and(|id| id.as_u64() != Some(wid))
+                || v.get("pid").is_some_and(|id| id.as_u64() != Some(pid))
+        })
+    {
+        return (
+            Some("unverifiable".into()),
+            "The driver reported a different focus target. Check focus before sending input."
+                .into(),
+        );
+    }
+    let (effect, mut message) = receipt(response);
+    if !observing && data.is_some_and(|v| v["hint"].is_string()) {
+        let next = if method == "set_window_frame" {
+            "Check the window frame with computer_inspect_window before resizing again."
+        } else {
+            "Check the result with computer_inspect_window before repeating input."
+        };
+        message.push(' ');
+        message.push_str(next);
+    }
+    (effect, message)
+}
+
+fn action_result(
+    window_id: String,
+    key: (u64, u64),
+    method: &str,
+    screenshot: bool,
+    DriverReply { response, observed }: DriverReply,
+) -> Output<ComputerActResult> {
+    let (effect, mut message) = window_receipt(&response, key, method, observed.is_some());
+    let mut text = message.clone();
+    let mut state = None;
+    if let Some(read) = observed {
+        let inspect = ComputerInspectWindowInput {
+            window_id: window_id.clone(),
+            include_screenshot: screenshot,
+            coordinate_grid: false,
+        };
+        match read.and_then(|r| observation(inspect, key, r)) {
+            Ok(result) => {
+                text.push_str("\nWindow after this action\n");
+                text.push_str(&result.text);
+                state = Some(result.data);
+            }
+            Err(e) => {
+                let _ = write!(
+                    message,
+                    " Follow-up observation failed: {e}. Use computer_inspect_window to check the outcome before sending more input."
+                );
+                text.clone_from(&message);
+            }
+        }
+    }
+    Output::new(
+        ComputerActResult {
+            window_id,
+            effect,
+            message,
+            observation: state,
+        },
+        text,
+    )
+}
+
+fn receipt(response: &CallToolResult) -> (Option<String>, String) {
+    let data = response.structured_content.as_ref();
+    let field = |name: &str| data.and_then(|v| v[name].as_str());
+    let effect = field("effect").map(|s| s.chars().take(100).collect());
+    let summary = field("summary")
+        .or_else(|| {
+            response
+                .content
+                .iter()
+                .find_map(|p| p.as_text())
+                .map(|p| p.text.as_str())
+        })
+        .unwrap_or("Action sent.");
+    (effect, desktop_summary(summary))
 }
 
 fn checked(response: CallToolResult) -> Result<CallToolResult, ToolError> {
@@ -526,18 +481,25 @@ fn observation(
     key: (u64, u64),
     response: CallToolResult,
 ) -> Result<Output<ComputerInspectWindowResult>, ToolError> {
-    let state: State = structured(response.structured_content)?;
-    if (state.pid, state.window_id) != key {
+    let raw = response
+        .structured_content
+        .as_ref()
+        .ok_or_else(|| invalid("Missing window snapshot"))?;
+    if raw["pid"].as_u64() != Some(key.0) || raw["window_id"].as_u64() != Some(key.1) {
         return Err(invalid(
             "driver returned a different window; list windows again",
         ));
     }
+    let capture = input
+        .include_screenshot
+        .then(|| window_screenshot(raw, response.content, input.coordinate_grid))
+        .transpose()?;
+    let state: State = structured(response.structured_content)?;
     let mut tree = state.tree_markdown;
     let truncated = state.truncated || tree.len() > MAX_TEXT;
     tree.truncate(tree.floor_char_boundary(MAX_TEXT));
     let mut notes = Vec::new();
-    let screenshot = if input.include_screenshot {
-        let (image, size) = screenshot(response.content, input.coordinate_grid)?;
+    let screenshot = if let Some((image, size)) = capture {
         notes.push(size.guidance());
         if input.coordinate_grid {
             notes.push("Use the grid labels for click coordinates. Follow the target down to read x and across to the right to read y. The rulers lie outside the window.".into());
@@ -585,7 +547,34 @@ fn window_frame(bounds: &Value) -> Option<String> {
 fn window_key(id: &str) -> Result<(u64, u64), ToolError> {
     id.split_once(':')
         .and_then(|(p, w)| Some((p.parse().ok()?, w.parse().ok()?)))
+        .filter(|(pid, wid)| (1..=u64::from(u32::MAX)).contains(pid) && *wid > 0)
         .ok_or_else(|| ToolError::InvalidInput("use a window_id from computer_list_windows".into()))
+}
+
+fn window_screenshot(
+    state: &Value,
+    parts: Vec<ContentBlock>,
+    grid: bool,
+) -> Result<(ImagePayload, PixelSize), ToolError> {
+    if state["screenshot_frame_valid"] == false
+        || !state["screenshot_error"].is_null()
+        || state
+            .get("coordinate_frame")
+            .is_some_and(|frame| frame != "window")
+    {
+        return Err(invalid(
+            "Cua could not verify the window capture. Check screen capture permissions and compositor support.",
+        ));
+    }
+    let (image, size) = screenshot(parts, grid)?;
+    if (state.get("screenshot_width").is_some() || state.get("screenshot_height").is_some())
+        && PixelSize::reported(state).as_ref() != Some(&size)
+    {
+        return Err(invalid(
+            "Window screenshot dimensions disagree with the driver.",
+        ));
+    }
+    Ok((image, size))
 }
 
 fn screenshot(
@@ -603,20 +592,16 @@ fn screenshot(
         })
         .ok_or_else(|| invalid("driver did not return the requested screenshot"))?;
     if image.data.len() > MAX_IMAGE.div_ceil(3) * 4 {
-        return Err(ToolError::LimitExceeded(
-            "window screenshot exceeds 4 MiB".into(),
-        ));
+        return Err(ToolError::LimitExceeded("screenshot exceeds 4 MiB".into()));
     }
     let image_bytes = STANDARD
         .decode(&image.data)
         .map_err(|_| invalid("invalid screenshot encoding"))?;
     if image_bytes.len() > MAX_IMAGE {
-        return Err(ToolError::LimitExceeded(
-            "window screenshot exceeds 4 MiB".into(),
-        ));
+        return Err(ToolError::LimitExceeded("screenshot exceeds 4 MiB".into()));
     }
     if image.mime_type != "image/png" {
-        return Err(invalid("expected a PNG window screenshot"));
+        return Err(invalid("expected a PNG screenshot"));
     }
     let size =
         PixelSize::png(&image_bytes).ok_or_else(|| invalid("missing PNG screenshot dimensions"))?;
@@ -645,124 +630,5 @@ fn failure(operation: &'static str, err: impl std::fmt::Display) -> ToolError {
     ToolError::Io {
         operation,
         source: io::Error::other(err.to_string()),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    fn response(state: Value, content: Vec<Value>) -> CallToolResult {
-        let mut result = CallToolResult::structured(state);
-        result.content = serde_json::from_value(Value::Array(content)).unwrap();
-        result
-    }
-
-    fn inspect_input(capture: bool) -> ComputerInspectWindowInput {
-        ComputerInspectWindowInput {
-            window_id: "12:34".into(),
-            include_screenshot: capture,
-            coordinate_grid: false,
-        }
-    }
-
-    #[test]
-    fn listing_exposes_handles_and_reports_clipping() {
-        let windows = vec![
-            json!({"window_id":34,"pid":12,"app_name":"Editor","title":"draft"});
-            MAX_WINDOWS + 1
-        ];
-        let list = driver_windows(response(json!({"windows":windows}), vec![])).unwrap();
-        assert_eq!(list.data.windows.len(), MAX_WINDOWS);
-        assert!(list.data.truncated);
-        let first = list.data.windows.first().unwrap();
-        assert_eq!(first.window_id, "12:34");
-        assert_eq!(window_key(&first.window_id).unwrap(), (12, 34));
-        assert!(window_key("nonnumeric").is_err());
-    }
-
-    #[test]
-    fn observation_checks_window_and_capture_choice() {
-        let state = json!({"pid":12,"window_id":34,"tree_markdown":"selected: draft"});
-        let unexpected = json!({"type":"image","mimeType":"image/png","data":"bad image"});
-        let read = observation(
-            inspect_input(false),
-            (12, 34),
-            response(state.clone(), vec![unexpected]),
-        )
-        .unwrap();
-        assert_eq!(read.text, "selected: draft");
-        assert!(read.data.screenshot.is_none());
-        assert!(
-            observation(
-                inspect_input(true),
-                (12, 34),
-                response(state.clone(), vec![])
-            )
-            .is_err()
-        );
-        assert!(observation(inspect_input(false), (12, 35), response(state, vec![])).is_err());
-    }
-
-    #[test]
-    fn screenshot_geometry_and_partial_tree_reach_model_text() {
-        let state = json!({"pid":12,"window_id":34,"tree_markdown":"window","elements_complete":false,
-            "window_bounds":{"x":100,"y":56,"width":150,"height":215}});
-        // The encoded screenshot can have more pixels than there are desktop units.
-        let mut header = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
-        header.extend(300u32.to_be_bytes());
-        header.extend(430u32.to_be_bytes());
-        let image = json!({"type":"image","mimeType":"image/png","data":STANDARD.encode(&header)});
-        let result =
-            observation(inspect_input(true), (12, 34), response(state, vec![image])).unwrap();
-        assert!(
-            result
-                .text
-                .contains("300 x 430 pixels (x=0..299, y=0..429)")
-        );
-        assert!(result.text.contains("x=100, y=56, width=150, height=215"));
-        assert!(result.text.contains("Partial accessibility tree"));
-        assert_eq!(result.data.accessibility_tree, "window");
-    }
-
-    #[test]
-    fn last_pixel_is_valid_and_off_window_drag_names_the_current_bounds() {
-        let size =
-            PixelSize::reported(&json!({"screenshot_width":300,"screenshot_height":400})).unwrap();
-        assert!(
-            size.check_points(&object(json!({"x":299,"y":399})).unwrap())
-                .is_ok()
-        );
-        let error = size
-            .check_points(&object(json!({"from_x":1,"from_y":2,"to_x":270,"to_y":405})).unwrap())
-            .unwrap_err();
-        assert!(error.to_string().contains("(270, 405)"));
-        assert!(error.to_string().contains("x=0..299, y=0..399"));
-    }
-
-    #[test]
-    fn long_tree_is_clipped_on_a_character_boundary() {
-        let tree = format!("{}é", "x".repeat(MAX_TEXT - 1));
-        let state = json!({"pid":12,"window_id":34,"tree_markdown":tree});
-        let read = observation(inspect_input(false), (12, 34), response(state, vec![])).unwrap();
-        assert!(read.data.truncated);
-        assert_eq!(read.data.accessibility_tree.len(), MAX_TEXT - 1);
-    }
-
-    #[tokio::test]
-    async fn cancelled_call_does_not_start_driver() {
-        let cancel = CancellationToken::new();
-        cancel.cancel();
-        let driver = CuaDriver::new("unavailable-test-driver".into(), vec![]);
-        assert!(!driver.is_available());
-        let binary = std::env::current_exe().expect("test executable");
-        assert!(CuaDriver::new(binary.display().to_string(), vec![]).is_available());
-        assert!(matches!(
-            driver
-                .list_windows(ComputerListWindowsInput {}, &cancel)
-                .await,
-            Err(ToolError::Cancelled)
-        ));
     }
 }

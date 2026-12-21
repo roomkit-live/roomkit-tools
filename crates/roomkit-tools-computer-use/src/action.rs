@@ -61,6 +61,20 @@ pub enum ComputerAction {
         /// Vertical screenshot pixel.
         y: u32,
     },
+    /// Double-click in window-local pixels with Cua.
+    DoubleClick {
+        /// Horizontal screenshot pixel.
+        x: u32,
+        /// Vertical screenshot pixel.
+        y: u32,
+    },
+    /// Right-click in window-local pixels with Cua.
+    RightClick {
+        /// Horizontal screenshot pixel.
+        x: u32,
+        /// Vertical screenshot pixel.
+        y: u32,
+    },
     /// Drag between two points inside the window.
     Drag {
         /// Starting horizontal pixel.
@@ -72,7 +86,7 @@ pub enum ComputerAction {
         /// Ending vertical pixel.
         to_y: u32,
     },
-    /// Scroll at a window-local screenshot pixel (native macOS only). Positive lines scroll up and left.
+    /// Scroll at a window-local screenshot pixel. Positive lines scroll up and left. Cua supports one axis and at most 50 lines.
     Scroll {
         /// Horizontal screenshot pixel.
         x: u32,
@@ -96,7 +110,7 @@ pub enum ComputerAction {
         #[serde(default)]
         modifiers: Vec<String>,
     },
-    /// Bring the selected window to the foreground and verify focus without a click (native macOS only).
+    /// Bring the selected window to the foreground without clicking. Omit `delivery_mode`.
     FocusWindow {},
     /// Move and resize the target window in desktop coordinates.
     SetWindowFrame {
@@ -141,7 +155,7 @@ impl ComputerActTool {
     pub fn definition() -> Definition {
         Definition::new::<ComputerActInput, ComputerActResult>(
             "computer_act",
-            "Send one input or frame change to a listed desktop window. Click and drag coordinates are window-local pixels.",
+            "Send one input or frame change to a listed desktop window. Pointer coordinates are window-local pixels.",
         )
     }
 
@@ -161,7 +175,11 @@ impl ComputerActTool {
 impl ComputerAction {
     pub(super) fn validate(&self) -> Result<(), ToolError> {
         let valid = match self {
-            Self::Click { .. } | Self::Drag { .. } | Self::FocusWindow {} => true,
+            Self::Click { .. }
+            | Self::DoubleClick { .. }
+            | Self::RightClick { .. }
+            | Self::Drag { .. }
+            | Self::FocusWindow {} => true,
             Self::ClickElement { name, .. } => (1..=512).contains(&name.len()),
             Self::TypeText { text } => (1..=4096).contains(&text.len()),
             Self::PressKey { key, modifiers } => {
@@ -201,6 +219,8 @@ impl ComputerAction {
         self.validate()?;
         match self {
             Self::Click { x, y } => Ok(("click", json!({ "x":x, "y":y }))),
+            Self::DoubleClick { x, y } => Ok(("double_click", json!({ "x":x, "y":y }))),
+            Self::RightClick { x, y } => Ok(("right_click", json!({ "x":x, "y":y }))),
             Self::ClickElement { row, name } => Ok(("click", json!({ "row":row, "name":name }))),
             Self::Drag {
                 from_x,
@@ -211,12 +231,19 @@ impl ComputerAction {
                 "drag",
                 json!({ "from_x":from_x, "from_y":from_y, "to_x":to_x, "to_y":to_y }),
             )),
-            Self::FocusWindow {} => Err(ToolError::UnsupportedResource(
-                "Window focus is available on the native driver.".into(),
-            )),
-            Self::Scroll { .. } => Err(ToolError::UnsupportedResource(
-                "Scroll is available on the native driver.".into(),
-            )),
+            Self::FocusWindow {} => Ok(("bring_to_front", json!({}))),
+            Self::Scroll {
+                x,
+                y,
+                delta_x,
+                delta_y,
+            } => {
+                let (direction, amount) = scroll(delta_x, delta_y)?;
+                Ok((
+                    "scroll",
+                    json!({"x": x, "y": y, "by": "line", "direction": direction, "amount": amount}),
+                ))
+            }
             Self::TypeText { text } => Ok(("type_text", json!({ "text":text,"literal":true }))),
             Self::PressKey { key, modifiers } => {
                 Ok(("press_key", json!({ "key":key,"modifiers":modifiers })))
@@ -232,4 +259,19 @@ impl ComputerAction {
             )),
         }
     }
+}
+
+fn scroll(dx: i32, dy: i32) -> Result<(&'static str, u32), ToolError> {
+    let direction = match (dx, dy) {
+        (0, 1..=50) => "up",
+        (0, -50..=-1) => "down",
+        (1..=50, 0) => "left",
+        (-50..=-1, 0) => "right",
+        _ => {
+            return Err(ToolError::UnsupportedResource(
+                "Cua supports one scroll direction per action and at most 50 lines.".into(),
+            ));
+        }
+    };
+    Ok((direction, dx.unsigned_abs().max(dy.unsigned_abs())))
 }

@@ -18,7 +18,11 @@ from roomkit_tools import (
 
 # An MCP server that rejects every unexpected method, tool and target.
 PEER = """
-import json, sys
+import json, os, sys
+if sys.platform == "linux":
+    assert os.environ["CUA_DRIVER_RS_DISABLE_A11Y_ADVERTISE"] == "1"
+    if "session" in sys.argv:
+        assert os.environ.get("CUA_DRIVER_RS_ENABLE_WAYLAND", "unset") == sys.argv[-1]
 acted = False
 for line in sys.stdin:
     req = json.loads(line)
@@ -38,7 +42,10 @@ for line in sys.stdin:
             data = {"windows": [window]}
         elif "mode-fixture" in sys.argv and params["name"] != "get_window_state":
             assert (args["pid"], args["window_id"]) == (12, 34)
-            if params["name"] == "set_window_frame":
+            if params["name"] == "bring_to_front":
+                assert observed and args == {"pid":12,"window_id":34}
+                data = {"window_id":34, "summary":"Brought window to front."}
+            elif params["name"] == "set_window_frame":
                 assert "delivery_mode" not in args
                 data = {"summary":"Frame did not settle.", "hint":"Check with verify_state."}
             elif args["delivery_mode"] == "background":
@@ -48,8 +55,12 @@ for line in sys.stdin:
                 continue
             else:
                 assert args["delivery_mode"] == "foreground"
-                if params["name"] in ("click", "drag"):
+                if params["name"] in ("click", "drag", "right_click", "double_click", "scroll"):
                     assert observed
+                if params["name"] in ("right_click", "double_click", "scroll"):
+                    assert (args["x"], args["y"]) == (10, 20) and "capture_id" not in args
+                if params["name"] == "scroll":
+                    assert (args["direction"], args["amount"], args["by"]) == ("down", 3, "line")
                 data = {"summary":"Input sent.", "hint":"Continue with run_steps."}
         elif params["name"] in ("press_key", "click"):
             assert args["window_id"] == 34 and args["pid"] == 12
@@ -71,12 +82,20 @@ for line in sys.stdin:
             if args["include_screenshot"]:
                 content = [{"type": "image", "mimeType": "image/png", "data":
                   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"}]
+            if args["include_screenshot"] and "row-fixture" in sys.argv:
+                content[0]["data"] = ("iVBORw0KGgoAAAANSUhEUgAAACAAAAAYCAIAAAAUMWhjAAA"
+                  "AGElEQVR4nO3BAQ0AAADCoPdP7ewBFAAANwkYAAHw0wEXAAAAAElFTkS"
+                  "uQmCC")
             if "after-input" in sys.argv or "window-closed" in sys.argv:
                 assert acted
             if "window-closed" in sys.argv:
                 sys.exit(0)
             observed = True
             data = {"pid":12, "window_id":34, "tree_markdown":"selected: Notes"}
+            if "mismatch" in sys.argv:
+                data["window_id"] = 35
+            if "invalid-frame" in sys.argv:
+                data.update(screenshot_frame_valid=False, screenshot_error={"code":"unavailable"})
             if "row-fixture" in sys.argv:
                 data["capture_id"] = "frame"
                 data.update(snapshot_id="s00000009", tree_markdown='- [3] button "Total"')
@@ -111,6 +130,9 @@ class DesktopTools(unittest.IsolatedAsyncioTestCase):
             {"type": "type_text", "text": "roomkit.live"},
             {"type": "click_element", "row": 3, "name": "Total"},
             {"type": "click", "x": 10, "y": 20},
+            {"type": "right_click", "x": 10, "y": 20},
+            {"type": "double_click", "x": 10, "y": 20},
+            {"type": "scroll", "x": 10, "y": 20, "delta_x": 0, "delta_y": -3},
             {"type": "drag", "from_x": 2, "from_y": 3, "to_x": 10, "to_y": 20},
         ):
             result = await tool.call({**target, "delivery_mode": "foreground", "action": action})
@@ -127,6 +149,31 @@ class DesktopTools(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Frame did not settle.", result["text"])
         self.assertIn("computer_inspect_window", result["text"])
         self.assertNotIn("verify_state", result["text"])
+
+    async def test_exact_focus_and_pointer_preflight(self):
+        driver = CuaDriver(sys.executable, ["-c", PEER, "mode-fixture"])
+        focus = {"window_id": "12:34", "action": {"type": "focus_window"}}
+        result = await driver.act({**focus, "observe": "tree"})
+        self.assertIn("Brought window to front.", result["text"])
+        self.assertEqual(result["data"]["observation"]["window_id"], "12:34")
+        with self.assertRaisesRegex(InvalidInputError, "Omit delivery_mode"):
+            await driver.act({**focus, "delivery_mode": "foreground"})
+        wrong = CuaDriver(sys.executable, ["-c", PEER, "mismatch"])
+        invalid = CuaDriver(sys.executable, ["-c", PEER, "invalid-frame"])
+        with self.assertRaisesRegex(UnsupportedResourceError, "different window"):
+            await wrong.act(focus)
+        for action in (
+            {"type": "double_click", "x": 1, "y": 0},
+            {"type": "right_click", "x": 0, "y": 1},
+            {"type": "scroll", "x": 1, "y": 0, "delta_x": 1, "delta_y": 0},
+        ):
+            request = {"window_id": "12:34", "action": action}
+            with self.assertRaisesRegex(InvalidInputError, "outside"):
+                await driver.act(request)
+            with self.assertRaisesRegex(UnsupportedResourceError, "different window"):
+                await wrong.act(request)
+            with self.assertRaisesRegex(UnsupportedResourceError, "verify the window"):
+                await invalid.act(request)
 
     async def test_observation_reads_once_after_input_and_keeps_the_receipt_on_failure(self):
         target = {"window_id": "12:34", "action": {"type": "press_key", "key": "enter"}}
@@ -145,6 +192,22 @@ class DesktopTools(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("observation", result["data"])
         self.assertEqual(result["data"]["effect"], "unverifiable")
         self.assertIn("Follow-up observation failed", result["text"])
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux Cua session selection")
+    async def test_native_wayland_is_enabled_only_in_the_child_and_respects_overrides(self):
+        flag = "CUA_DRIVER_RS_ENABLE_WAYLAND"
+        for session, setting, expected in (
+            ("wayland", None, "1"),
+            ("wayland", "0", "0"),
+            ("x11", None, "unset"),
+        ):
+            with patch.dict(os.environ, XDG_SESSION_TYPE=session, WAYLAND_DISPLAY="wayland-test"):
+                os.environ.pop(flag, None)
+                if setting is not None:
+                    os.environ[flag] = setting
+                driver = CuaDriver(sys.executable, ["-c", PEER, "session", expected])
+                await driver.list_windows({})
+                self.assertEqual(os.environ.get(flag), setting)
 
     def test_discovery_finds_a_launcher_without_executing_it(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

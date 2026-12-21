@@ -4,6 +4,12 @@ User-visible changes by release.
 
 ## Unreleased
 
+- [Cua Driver on Linux](crates/roomkit-tools-computer-use/README.md#linux)
+  supports window focus, scrolling, double-click and right-click. Exhaustive Rust
+  matches on `ComputerAction` need `DoubleClick` and `RightClick`. Hosts can also
+  capture the primary display and send a pointer action against a checked frame.
+  Linux launches detect Wayland and disable Cua's screen reader advertisement.
+
 - [Account tools](guide/accounts.md) add read-only Apple Mail on macOS
   and 17 Microsoft Graph operations for Outlook Mail, Calendar, Contacts,
   OneDrive and To Do. The host provides delegated access and approves each

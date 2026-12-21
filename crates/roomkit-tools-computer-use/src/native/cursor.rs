@@ -28,6 +28,8 @@ impl NativeDriver {
 pub(super) fn kind(action: &ComputerAction) -> &'static str {
     match action {
         ComputerAction::ClickElement { .. } => "click_element",
+        ComputerAction::DoubleClick { .. } => "double_click",
+        ComputerAction::RightClick { .. } => "right_click",
         ComputerAction::Click { .. } => "click",
         ComputerAction::Drag { .. } => "drag",
         ComputerAction::FocusWindow {} => "focus_window",

@@ -106,7 +106,8 @@ The source checkout includes `NativeDriver` for macOS. It lists windows and
 reads accessibility text in Rust, with optional single-window PNGs on macOS
 14+. Input is off by default. The host can enable actions for one selected
 window and stop them across the session. The [computer use guide](https://github.com/roomkit-live/roomkit-tools/blob/main/crates/roomkit-tools-computer-use/README.md)
-covers the local demo and Cua Driver for remote desktops.
+covers the local demo and Cua Driver for Linux and remote desktops. Cua also
+offers host-only primary display captures and pointer control in Rust and Python.
 
 The desktop assistance tools work beside a person: they look at the screen,
 through the camera and read the clipboard without filtering anything, so the

@@ -66,6 +66,7 @@ REFERENCES = [
 # each one compares with.
 CORE_TESTS = [
     ("test_computer.py", None),
+    ("test_cua_desktop.py", None),
     ("test_native_computer.py", None),
     ("test_desktop.py", None),
     ("test_network.py", None),

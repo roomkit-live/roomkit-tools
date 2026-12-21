@@ -73,6 +73,11 @@ impl Snapshot {
 
     fn validate(&self, action: &ComputerAction) -> Result<()> {
         match *action {
+            ComputerAction::RightClick { .. } | ComputerAction::DoubleClick { .. } => {
+                return Err(ToolError::UnsupportedResource(
+                    "Window double-click and right-click require Cua Driver.".into(),
+                ));
+            }
             ComputerAction::Click { x, y } | ComputerAction::Scroll { x, y, .. } => {
                 self.point(x, y)?;
             }

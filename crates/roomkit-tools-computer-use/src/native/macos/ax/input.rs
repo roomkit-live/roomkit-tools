@@ -401,7 +401,9 @@ pub(in crate::native::macos) fn perform(
             dest.verify()?;
             events::key(window, key, modifiers, cancel)
         }
-        ComputerAction::Click { .. }
+        ComputerAction::DoubleClick { .. }
+        | ComputerAction::RightClick { .. }
+        | ComputerAction::Click { .. }
         | ComputerAction::Drag { .. }
         | ComputerAction::Scroll { .. } => {
             events::pointer(snapshot, &input.action, || dest.verify())

@@ -351,14 +351,13 @@ async fn control_requires_an_explicit_binding_and_a_new_read_per_action() {
 }
 
 #[tokio::test]
-async fn focus_is_native_only_and_consumes_a_bound_observation() {
+async fn focus_consumes_a_bound_observation() {
     let fake = Arc::new(Fake::default());
     let driver = fake.driver();
     let input = select(&driver).await;
     let token = CancellationToken::new();
     let mut request = press(&input);
     request.action = ComputerAction::FocusWindow {};
-    assert!(request.action.clone().request().is_err());
     assert!(driver.act(request.clone(), &token).await.is_err());
     driver.enable_control(&input.window_id).unwrap();
     assert!(driver.act(request.clone(), &token).await.is_err());
@@ -446,7 +445,7 @@ fn tree_identity_and_retina_points_are_local_to_the_observation() {
 }
 
 #[test]
-fn scroll_is_bounded_and_native_only() {
+fn scroll_is_bounded_and_cua_rejects_diagonal_input() {
     let scroll = |delta_x, delta_y| ComputerAction::Scroll {
         x: 1,
         y: 1,
