@@ -7,4 +7,4 @@ pub mod gestures;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
-pub use macos::{DRIVER, begin};
+pub use macos::{DRIVER, TextInput, begin};

@@ -14,7 +14,7 @@ use roomkit_tools_computer_use::{ForegroundInput, PointerHold};
 use roomkit_tools_core::ToolError;
 
 /// Driver identifier for host diagnostics.
-pub const DRIVER: &str = "cua-driver-rs/0.82.0";
+pub const DRIVER: &str = "cua-driver-rs/0.84.1";
 
 type Result<T> = std::result::Result<T, ToolError>;
 
@@ -50,17 +50,81 @@ fn send(session: &Session, sequence: u64, event: Event) -> Result<()> {
     Ok(())
 }
 
-// Bound each commit to one Cua Unicode event pair so focus can be checked
-// again between chunks. UTF-8 byte count is an upper bound on UTF-16 units.
-fn type_text(mut text: &str, mut commit: impl FnMut(u64, &str) -> Result<()>) -> Result<()> {
-    let mut sequence = 1;
+// Checks the host's target, then the foreground and local input.
+fn ready(
+    pid: i32,
+    point: Option<(u32, u32)>,
+    still_target: impl Fn() -> bool,
+) -> Result<(u32, u32)> {
+    if pid <= 0 || !still_target() {
+        return Err(refused());
+    }
+    ForegroundInput::check_ready(pid, point)
+}
+
+fn type_text(mut text: &str, mut commit: impl FnMut(&str) -> Result<()>) -> Result<()> {
     while !text.is_empty() {
-        let (chunk, rest) = text.split_at(text.floor_char_boundary(20));
-        commit(sequence, chunk)?;
-        sequence += 1;
+        let (chunk, rest) = text.split_at(text.floor_char_boundary(TextInput::MAX_CHUNK));
+        commit(chunk)?;
         text = rest;
     }
     Ok(())
+}
+
+/// A text that the host commits in chunks, so it can stop between two of them.
+/// Every key is up between two commits. Dropping it types nothing more.
+pub struct TextInput {
+    session: Session,
+    size: (u32, u32),
+    pid: i32,
+    sequence: u64,
+}
+
+impl TextInput {
+    /// Longest chunk, in UTF-8 bytes. It bounds each commit to one Cua Unicode
+    /// event pair, since a byte count is an upper bound on UTF-16 units.
+    pub const MAX_CHUNK: usize = 20;
+
+    /// Check the whole text and its target. Nothing is typed yet.
+    ///
+    /// # Errors
+    /// Rejects an invalid text, a changed target and local input.
+    pub fn open(text: &str, pid: i32, still_target: impl Fn() -> bool) -> Result<Self> {
+        let size = ready(pid, None, still_target)?;
+        let text = text.to_owned();
+        Gesture::Type { text }.validate(size)?;
+        Ok(Self {
+            session: session(size)?,
+            size,
+            pid,
+            sequence: 1,
+        })
+    }
+
+    /// Type the next chunk of the text given to [`Self::open`].
+    ///
+    /// # Errors
+    /// Rejects a chunk over [`Self::MAX_CHUNK`], a protected prompt, a changed
+    /// target and local input. What was already typed stays.
+    pub fn commit(&mut self, chunk: &str, still_target: impl Fn() -> bool) -> Result<()> {
+        if chunk.is_empty() || chunk.len() > Self::MAX_CHUNK {
+            return Err(refused());
+        }
+        security_prompt::refuse_frontmost_keys(Refuse).map_err(|_| refused())?;
+        if ready(self.pid, None, still_target)? != self.size {
+            return Err(refused());
+        }
+        let text = chunk.to_owned();
+        send(&self.session, self.sequence, Event::TextCommit { text })?;
+        self.sequence += 1;
+        Ok(())
+    }
+}
+
+impl std::fmt::Debug for TextInput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TextInput").finish_non_exhaustive()
+    }
 }
 
 /// Deliver one host-authorized gesture to the visible foreground desktop.
@@ -79,12 +143,12 @@ pub fn begin(
     if matches!(gesture, Gesture::Observe) {
         return Ok(None);
     }
-    let check = |point| {
-        if pid <= 0 || !still_target() {
-            return Err(refused());
-        }
-        ForegroundInput::check_ready(pid, point)
-    };
+    if let Gesture::Type { text } = gesture {
+        let mut input = TextInput::open(text, pid, &still_target)?;
+        type_text(text, |chunk| input.commit(chunk, &still_target))?;
+        return Ok(None);
+    }
+    let check = |point| ready(pid, point, &still_target);
     let size = check(None)?;
     gesture.validate(size)?;
     let verify = |point| {
@@ -101,25 +165,11 @@ pub fn begin(
     }
 
     match gesture {
-        Gesture::Observe | Gesture::Move { .. } => {}
+        Gesture::Observe | Gesture::Type { .. } | Gesture::Move { .. } => {}
         Gesture::Press { key } => {
             let (modifiers, key) = parse_shortcut(key)?;
             let modifiers = modifiers.iter().map(String::as_str).collect::<Vec<_>>();
             keyboard::press_key_global(Refuse, &key, &modifiers).map_err(failed)?;
-        }
-        Gesture::Type { text } => {
-            let session = session(size)?;
-            type_text(text, |sequence, chunk| {
-                security_prompt::refuse_frontmost_keys(Refuse).map_err(|_| refused())?;
-                verify(None)?;
-                send(
-                    &session,
-                    sequence,
-                    Event::TextCommit {
-                        text: chunk.to_owned(),
-                    },
-                )
-            })?;
         }
         Gesture::Click { x, y } => {
             // The cursor is already at the destination. This API lets the
@@ -222,24 +272,38 @@ mod tests {
     fn text_commits_keep_unicode_intact_and_stop_on_revocation() {
         let text = "1234567890123456789🌵".repeat(3);
         let mut result = String::new();
-        type_text(&text, |_, chunk| {
+        type_text(&text, |chunk| {
             assert!((1..=20).contains(&chunk.encode_utf16().count()));
             result.push_str(chunk);
             Ok(())
         })
         .unwrap();
         assert_eq!(text, result);
-        let mut calls = vec![];
+        let mut calls = 0;
         assert!(
-            type_text(&text, |sequence, _| {
-                calls.push(sequence);
-                if sequence == 2 {
+            type_text(&text, |_| {
+                calls += 1;
+                if calls == 2 {
                     return Err(refused());
                 }
                 Ok(())
             })
             .is_err()
         );
-        assert_eq!(calls, [1, 2]);
+        assert_eq!(calls, 2);
+        assert!(TextInput::open("test", 1, || false).is_err());
+        assert!(TextInput::open("test", -1, || panic!("invalid foreground")).is_err());
+    }
+
+    // Hosts log this identifier, so it must name the driver that is linked.
+    #[test]
+    fn the_driver_identifier_follows_the_pinned_release() {
+        let version = DRIVER.strip_prefix("cua-driver-rs/").unwrap();
+        let manifest = include_str!("../Cargo.toml");
+        let pinned = manifest
+            .matches(&format!("version = \"={version}\""))
+            .count();
+        assert_eq!(pinned, 2, "{DRIVER} is not the pinned driver");
+        assert!(manifest.contains(&format!("cua-driver-rs-v{version}")));
     }
 }
