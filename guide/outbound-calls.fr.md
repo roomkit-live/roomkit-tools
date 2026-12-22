@@ -24,7 +24,7 @@ Depuis `roomkit-assistant`, avec son environnement de développement déjà
 installé, lancer les tests sans trunk, clé de modèle ou microphone.
 
 ```sh
-uv run --no-sync --with 'roomkit[sip]>=0.123' --with 'roomkit-tools==0.6.0' \
+uv run --no-sync --with 'roomkit[sip]>=0.123' --with 'roomkit-tools==0.7.0' \
   --with 'aiortp[g722]>=0.8.0' python -m pytest -q tests/test_phone_tools.py
 ```
 

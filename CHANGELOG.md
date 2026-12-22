@@ -4,6 +4,8 @@ User-visible changes by release.
 
 ## Unreleased
 
+## 0.7.0
+
 - Add a [foreground adapter](adapters/foreground/README.md) in Rust to supervise
   the visible desktop on macOS, Linux and Windows through one backend
   interface: capture, control names, focus, pointer, keyboard and long texts
@@ -61,14 +63,14 @@ User-visible changes by release.
   `computer_act` and call `stop` to disable input permanently. Accessibility
   rows now include numbers. Rust code matching every `ComputerAction` variant
   must handle the new native-only `Scroll` variant.
-- Add a [macOS demo](examples/roomkit_native_actions.py) with a visual
+- Add a [macOS demo](https://github.com/roomkit-live/roomkit-examples/blob/015718da80ab10e5098b85d4601772b5bb28aa28/python/desktop/native/roomkit_native_actions.py) with a visual
   cursor, a local RoomKit order-entry agent and pointer alignment checks.
   [Watch the sample form](guide/assets/native-cursor.gif).
 
 - Add the host-only `NativeDriver.cursor_events()` feed for local overlays in
   Python and Rust. On macOS, accessible web areas and links can include
   HTTP(S) origins. Support Chrome's abbreviated window titles.
-- Add a [French voice and browser example](examples/roomkit_voice_browser.py)
+- Add a [French voice and browser example](https://github.com/roomkit-live/roomkit-examples/blob/015718da80ab10e5098b85d4601772b5bb28aa28/python/desktop/native/roomkit_voice_browser.py)
   with local speech recognition, a temporary Chrome profile, a verified site
   arrival notice and a spoken summary.
 

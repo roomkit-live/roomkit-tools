@@ -1,7 +1,7 @@
 [package]
 name = "roomkit-tools-foreground"
 description = "Supervised capture, inspection and input on the visible desktop"
-version = "0.6.0"
+version = "0.7.0"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT"
@@ -17,14 +17,14 @@ resolver = "3"
 fixture = []
 
 [dependencies]
-roomkit-tools-cua = { version = "0.6.0", path = "../cua" }
+roomkit-tools-cua = { version = "0.7.0", path = "../cua" }
 image = { version = "0.25", default-features = false }
 raw-window-handle = "0.6"
 thiserror = "2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-roomkit-tools-computer-use = { version = "0.6.0", path = "../../crates/roomkit-tools-computer-use", features = ["macos-desktop"] }
-roomkit-tools-core = { version = "0.6.0", path = "../../crates/roomkit-tools-core" }
+roomkit-tools-computer-use = { version = "0.7.0", path = "../../crates/roomkit-tools-computer-use", features = ["macos-desktop"] }
+roomkit-tools-core = { version = "0.7.0", path = "../../crates/roomkit-tools-core" }
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSRunningApplication", "NSWorkspace", "libc"] }
 objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGDirectDisplay", "CGEvent", "CGEventSource", "CGEventTypes", "CGRemoteOperation", "CGWindow"] }
