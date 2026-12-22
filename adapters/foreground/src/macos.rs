@@ -10,7 +10,7 @@ use objc2_app_kit::{
     NSApplication, NSApplicationActivationOptions, NSRunningApplication, NSWorkspace,
 };
 use objc2_core_graphics::{
-    CGEventSource, CGEventSourceStateID, CGPreflightPostEventAccess,
+    CGEventFlags, CGEventSource, CGEventSourceStateID, CGMouseButton, CGPreflightPostEventAccess,
     CGPreflightScreenCaptureAccess, CGRequestPostEventAccess, CGRequestScreenCaptureAccess,
 };
 use roomkit_tools_computer_use::{
@@ -45,12 +45,44 @@ impl CuaForeground {
             Error::Refused
         } else if !CGPreflightPostEventAccess() {
             Error::AccessDenied
-        } else if matches!(gesture, "type" | "press") {
-            Error::Keyboard
         } else {
-            Error::Input
+            stopped(gesture, error, local_input())
         }
     }
+}
+
+/// Why an input stopped. `held` tells whether the user holds a key or a button.
+fn stopped(gesture: &str, error: &ToolError, held: bool) -> Error {
+    // An I/O error comes from the delivery itself, and the key held may be its
+    // own. Every other error comes from a check made before the delivery.
+    if held && !matches!(error, ToolError::Io { .. }) {
+        Error::LocalInput
+    } else if matches!(gesture, "type" | "press") {
+        Error::Keyboard
+    } else {
+        Error::Input
+    }
+}
+
+// The keys and buttons that make the driver's checks refuse an input. A click
+// on the host's stop button is one of them: the press ends a text before the
+// host receives the click.
+fn local_input() -> bool {
+    const ESCAPE: u16 = 53;
+    let state = CGEventSourceStateID::HIDSystemState;
+    let modifiers = CGEventFlags::MaskControl
+        | CGEventFlags::MaskAlternate
+        | CGEventFlags::MaskCommand
+        | CGEventFlags::MaskShift;
+    [
+        CGMouseButton::Left,
+        CGMouseButton::Right,
+        CGMouseButton::Center,
+    ]
+    .into_iter()
+    .any(|button| CGEventSource::button_state(state, button))
+        || CGEventSource::key_state(state, ESCAPE)
+        || CGEventSource::flags_state(state).intersects(modifiers)
 }
 
 fn foreground() -> Option<AppId> {
@@ -360,6 +392,26 @@ mod tests {
         let labels = ["", "Bold", " "].map(String::from).to_vec();
         assert_eq!(named(Some(labels)), Labels::known(vec!["Bold".into()]));
         assert_eq!(named(None), Labels::known(Vec::new()));
+    }
+
+    #[test]
+    fn a_key_or_button_held_by_the_user_is_not_a_keyboard_failure() {
+        let check = ToolError::AccessRefused("Mouse button is pressed.".into());
+        let delivery = ToolError::Io {
+            operation: "deliver",
+            source: std::io::Error::other("test"),
+        };
+        for (gesture, error, held, reason) in [
+            ("type", &check, true, Error::LocalInput),
+            ("click", &check, true, Error::LocalInput),
+            ("type", &check, false, Error::Keyboard),
+            ("click", &check, false, Error::Input),
+            // A key can still be down after a failed delivery. Say so.
+            ("press", &delivery, true, Error::Keyboard),
+            ("click", &delivery, true, Error::Input),
+        ] {
+            assert_eq!(stopped(gesture, error, held), reason, "{gesture} {held}");
+        }
     }
 
     #[test]
