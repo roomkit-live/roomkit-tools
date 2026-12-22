@@ -6,13 +6,20 @@
 //! different documents. Identities stay negative so they never collide with
 //! the host's real process ID.
 use super::Shared;
-use std::{collections::HashMap, sync::Mutex};
-use windows::Win32::{
-    Foundation::HWND,
-    UI::WindowsAndMessaging::{
-        GA_ROOTOWNER, GetAncestor, GetForegroundWindow, GetShellWindow, GetWindowThreadProcessId,
-        IsIconic, IsWindow, IsWindowVisible, SetForegroundWindow,
+use std::{collections::HashMap, path::PathBuf, sync::Mutex};
+use windows::{
+    Win32::{
+        Foundation::{CloseHandle, HWND},
+        System::Threading::{
+            OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+            QueryFullProcessImageNameW,
+        },
+        UI::WindowsAndMessaging::{
+            FindWindowExW, GA_ROOTOWNER, GetAncestor, GetForegroundWindow, GetShellWindow,
+            GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, SetForegroundWindow,
+        },
     },
+    core::{PWSTR, w},
 };
 
 /// Identities seen recently, to find the window again for restoration.
@@ -50,6 +57,20 @@ impl Identities {
         (!own(root)).then(|| self.of(root))
     }
 
+    /// The name of the executable that owns the window, without its extension.
+    pub(super) fn application_name(&self, identity: i32) -> Option<String> {
+        const FRAME_HOST: &str = "ApplicationFrameHost";
+        let window = self.window(identity)?;
+        // One host draws the frames of all the Store apps. The content of the
+        // frame belongs to the app.
+        // SAFETY: FindWindowExW accepts any parent, and the class is static.
+        let content =
+            unsafe { FindWindowExW(Some(window), None, w!("Windows.UI.Core.CoreWindow"), None) };
+        let path = executable(process(content.unwrap_or(window)))?;
+        let name = path.file_stem()?.to_str()?;
+        (name != FRAME_HOST).then(|| name.to_owned())
+    }
+
     /// Whether the window behind this identity has closed or been hidden.
     pub(super) fn exited(&self, identity: i32) -> bool {
         self.window(identity).is_some_and(|window| !usable(window))
@@ -67,6 +88,21 @@ pub(super) fn process(window: HWND) -> u32 {
     // SAFETY: the pointer refers to a local u32 for the duration of the call.
     unsafe { GetWindowThreadProcessId(window, Some(&raw mut process)) };
     process
+}
+
+fn executable(process: u32) -> Option<PathBuf> {
+    let mut path = [0u16; 1024];
+    let mut length = path.len() as u32;
+    // SAFETY: the length bounds the write, and the handle is closed here.
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process).ok()?;
+        let buffer = PWSTR(path.as_mut_ptr());
+        let read = QueryFullProcessImageNameW(handle, PROCESS_NAME_WIN32, buffer, &raw mut length);
+        let _ = CloseHandle(handle);
+        read.ok()?;
+    }
+    let path = path.get(..length as usize)?;
+    Some(String::from_utf16_lossy(path).into())
 }
 
 pub(super) fn own(window: HWND) -> bool {
@@ -119,6 +155,15 @@ impl Shared {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_application_is_named_after_its_executable() {
+        let running = std::env::current_exe().unwrap();
+        let found = executable(std::process::id()).unwrap();
+        assert_eq!(found.file_stem(), running.file_stem());
+        assert_eq!(executable(0), None);
+        assert_eq!(Identities::default().application_name(-1), None);
+    }
 
     #[test]
     fn identities_are_negative_and_never_name_a_process() {

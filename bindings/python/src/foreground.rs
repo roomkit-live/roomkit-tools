@@ -70,6 +70,7 @@ query!(_focused_labels, inspect::focused_labels, () -> Option<Vec<String>>);
 query!(_application_exited, inspect::application_exited, (pid: i32) -> bool);
 query!(_has_modal_dialog, inspect::has_modal_dialog, (pid: i32) -> bool);
 query!(_button_labels, inspect::button_labels, (point: Point) -> Option<Vec<String>>);
+query!(_control_labels, inspect::control_labels, (point: Point) -> Option<Vec<String>>);
 query!(_close_owner, inspect::close_owner, (point: Point) -> Option<i32>);
 query!(_menu_bar_item, inspect::menu_bar_item, (point: Point) -> Option<u64>);
 query!(_panel_hit, inspect::panel_hit, (point: Point) -> Option<(i32, Option<u64>)>);
@@ -219,6 +220,7 @@ pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(_application_exited, module)?)?;
     module.add_function(wrap_pyfunction!(_has_modal_dialog, module)?)?;
     module.add_function(wrap_pyfunction!(_button_labels, module)?)?;
+    module.add_function(wrap_pyfunction!(_control_labels, module)?)?;
     module.add_function(wrap_pyfunction!(_close_owner, module)?)?;
     module.add_function(wrap_pyfunction!(_menu_bar_item, module)?)?;
     module.add_function(wrap_pyfunction!(_panel_hit, module)?)?;

@@ -1305,6 +1305,9 @@
   "roomkit_tools.foreground.close_owner": {
     "__call__": ["def", "point"]
   },
+  "roomkit_tools.foreground.control_labels": {
+    "__call__": ["def", "point"]
+  },
   "roomkit_tools.foreground.focused_labels": {
     "__call__": ["def"]
   },

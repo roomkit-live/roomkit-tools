@@ -156,7 +156,7 @@ observe state before retrying.
 
 ## Supervised foreground access on macOS
 
-The 16 host APIs in `roomkit_tools.foreground` use the same Rust driver as the
+The 17 host APIs in `roomkit_tools.foreground` use the same Rust driver as the
 [macOS foreground adapter](../crates/roomkit-tools-computer-use/README.md#integrate-a-supervised-foreground-desktop).
 Importing the module performs no capture, input or model tool registration.
 Calls that require the native desktop raise `UnsupportedResourceError` on
@@ -169,11 +169,11 @@ in a `Snapshot`. Its pixels include other applications. Unpack
 per logical point. `windows`, `background` and `panels` hold `DesktopWindow`
 bounds. `right` and `bottom` are exclusive.
 
-`focused_pid`, `focused_labels`, `button_labels`, `sheet_button`, `close_owner`,
-`panel_hit`, `menu_bar_item`, `quit_menu_item`, `application_exited` and
-`has_modal_dialog` inspect the desktop without sending input. Use them to
-recheck the specific target the user approved. A PID alone cannot identify
-a control or a panel.
+`focused_pid`, `focused_labels`, `button_labels`, `control_labels`,
+`sheet_button`, `close_owner`, `panel_hit`, `menu_bar_item`,
+`quit_menu_item`, `application_exited` and `has_modal_dialog` inspect the
+desktop without sending input. Use them to recheck the specific target the
+user approved. A PID alone cannot identify a control or a panel.
 
 ```python
 from roomkit_tools.foreground import ForegroundInput

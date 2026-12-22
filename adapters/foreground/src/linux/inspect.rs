@@ -219,6 +219,20 @@ impl PortalForeground {
         Some(self.shell_item(point).ok()??.identity)
     }
 
+    /// The name that the application of the active window gives itself.
+    pub(super) fn active_application(&self) -> Option<String> {
+        let (bus, window) = {
+            let active = lock(&self.shared.active);
+            let window = active.window.as_ref().or(active.previous.as_ref());
+            (active.connection.clone()?, window?.clone())
+        };
+        let read = accessible::application_name(&bus, &window);
+        self.runtime
+            .block_on(async { tokio::time::timeout(ANSWER, read).await })
+            .ok()?
+            .filter(|name| !name.trim().is_empty())
+    }
+
     pub(super) fn button_labels(&self, point: (u32, u32)) -> Labels {
         let mut labels = self
             .control_labels(point)

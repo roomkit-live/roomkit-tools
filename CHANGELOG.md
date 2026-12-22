@@ -4,6 +4,12 @@ User-visible changes by release.
 
 ## Unreleased
 
+- The foreground adapter names the application in front with
+  `application_name`. On macOS `labels_at` also names check boxes, tabs,
+  pop-ups, sliders, text fields, menu titles, and Dock and launcher icons, as
+  the Linux and Windows backends do. Rust and Python hosts can read the same
+  names with [`control_labels`](guide/python.md#supervised-foreground-access-on-macos).
+
 ## 0.7.0
 
 - [Python foreground access](guide/python.md#supervised-foreground-access-on-macos)

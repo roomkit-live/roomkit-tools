@@ -69,6 +69,13 @@ fn activate(target: &NSRunningApplication) -> bool {
     target.activateWithOptions(NSApplicationActivationOptions::empty())
 }
 
+// AppKit gives an empty title to a button that only shows an icon.
+fn named(labels: Option<Vec<String>>) -> Labels {
+    let mut names = labels.unwrap_or_default();
+    names.retain(|name| !name.trim().is_empty());
+    Labels::known(names)
+}
+
 fn portable(window: NativeWindow) -> DesktopWindow {
     let NativeWindow {
         owner,
@@ -140,6 +147,13 @@ impl ForegroundBackend for CuaForeground {
         foreground()
     }
 
+    fn application_name(&self, app: AppId) -> Option<String> {
+        autoreleasepool(|_| {
+            let running = NSRunningApplication::runningApplicationWithProcessIdentifier(app)?;
+            Some(running.localizedName()?.to_string())
+        })
+    }
+
     fn keyboard_owner(&self) -> Option<AppId> {
         inspect::focused_pid()
     }
@@ -184,11 +198,11 @@ impl ForegroundBackend for CuaForeground {
 
     // Accessibility answers in the call or not at all.
     fn labels_at(&self, point: Point) -> Labels {
-        Labels::known(inspect::button_labels(point).unwrap_or_default())
+        named(inspect::control_labels(point))
     }
 
     fn focused_labels(&self) -> Labels {
-        Labels::known(inspect::focused_labels().unwrap_or_default())
+        named(inspect::focused_labels())
     }
 
     fn system_item(&self, point: Point) -> Option<u64> {
@@ -339,6 +353,13 @@ mod tests {
         }
         let observed = backend.begin(&Gesture::Observe, 1, &|| panic!("observation"));
         assert!(observed.unwrap().is_none());
+    }
+
+    #[test]
+    fn a_button_without_a_title_is_known_by_its_description() {
+        let labels = ["", "Bold", " "].map(String::from).to_vec();
+        assert_eq!(named(Some(labels)), Labels::known(vec!["Bold".into()]));
+        assert_eq!(named(None), Labels::known(Vec::new()));
     }
 
     #[test]

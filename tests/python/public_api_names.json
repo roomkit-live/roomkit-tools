@@ -302,6 +302,7 @@
     "button_labels",
     "capture",
     "close_owner",
+    "control_labels",
     "focused_labels",
     "focused_pid",
     "has_modal_dialog",

@@ -86,6 +86,11 @@ def button_labels(point: _Point) -> list[str] | None:
     return _host()._button_labels(point)
 
 
+def control_labels(point: _Point) -> list[str] | None:
+    """Read accessible labels of any control at a point, never its value."""
+    return _host()._control_labels(point)
+
+
 def close_owner(point: _Point) -> int | None:
     """Identify the owner of a close button."""
     return _host()._close_owner(point)

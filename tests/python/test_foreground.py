@@ -49,6 +49,7 @@ class DesktopContracts(unittest.TestCase):
                 (fg.application_exited, (7,)),
                 (fg.has_modal_dialog, (7,)),
                 (fg.button_labels, (POINT,)),
+                (fg.control_labels, (POINT,)),
                 (fg.close_owner, (POINT,)),
                 (fg.menu_bar_item, (POINT,)),
                 (fg.panel_hit, (POINT,)),
@@ -118,6 +119,7 @@ class NativeSafeguards(unittest.TestCase):
         for name in (
             "capture",
             "button_labels",
+            "control_labels",
             "close_owner",
             "sheet_button",
             "panel_hit",

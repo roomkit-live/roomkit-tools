@@ -10,11 +10,27 @@ fn at((x, y): (u32, u32)) -> Option<Element> {
     hit(CGPoint::new(x.into(), y.into())).ok()
 }
 
-fn labels(mut item: Element) -> Option<Vec<String>> {
+// The controls that one press activates.
+const BUTTONS: &[&str] = &["AXButton", "AXMenuItem", "AXLink", "AXMenuButton"];
+// The other controls with a name of their own.
+const OTHERS: &[&str] = &[
+    "AXCheckBox",
+    "AXRadioButton",
+    "AXPopUpButton",
+    "AXComboBox",
+    "AXDisclosureTriangle",
+    "AXSlider",
+    "AXTextField",
+    "AXTextArea",
+    "AXMenuBarItem",
+    "AXDockItem",
+];
+
+fn labels(mut item: Element, roles: &[&[&str]]) -> Option<Vec<String>> {
     // Web content can expose text or an icon below the actual control.
     for _ in 0..=2 {
         match item.public_role().ok()??.as_str() {
-            "AXButton" | "AXMenuItem" | "AXLink" | "AXMenuButton" => {
+            role if roles.iter().any(|known| known.contains(&role)) => {
                 return Some(
                     ["AXTitle", "AXDescription", "AXHelp"]
                         .into_iter()
@@ -32,7 +48,44 @@ fn labels(mut item: Element) -> Option<Vec<String>> {
 /// Read labels of a public button, link or menu item at the requested point.
 #[must_use]
 pub fn button_labels(point: (u32, u32)) -> Option<Vec<String>> {
-    labels(at(point)?)
+    labels(at(point)?, &[BUTTONS])
+}
+
+/// Read labels of the control at the requested point. In addition to what
+/// [`button_labels`] reads: check boxes, tabs, pop-ups, sliders, text fields,
+/// menu titles, and the icons of the Dock and of a launcher. Never what a
+/// control contains or its value.
+#[must_use]
+pub fn control_labels(point: (u32, u32)) -> Option<Vec<String>> {
+    let item = at(point)?;
+    let labels = labels(item.clone(), &[BUTTONS, OTHERS]);
+    if labels
+        .iter()
+        .flatten()
+        .any(|label| !label.trim().is_empty())
+    {
+        return labels;
+    }
+    // Only then: a cell can hold a button next to the label of its row.
+    icon(&item).map(|(_, label)| vec![label]).or(labels)
+}
+
+/// Identifier and label of the cell that holds only this icon and its label.
+fn icon(item: &Element) -> Option<(String, String)> {
+    let cell = item.child("AXParent").ok()?;
+    if cell.public_role().ok()?? != "AXCell" {
+        return None;
+    }
+    let id = cell.text("AXIdentifier").ok()??;
+    let (children, more) = cell.elements("AXChildren", 2).ok()?;
+    let [_, label] = children.as_slice() else {
+        return None;
+    };
+    if more || label.public_role().ok()?? != "AXStaticText" {
+        return None;
+    }
+    let label = label.text("AXValue").ok()??;
+    (!id.is_empty() && !label.is_empty()).then_some((id, label))
 }
 
 /// Process owning the system's keyboard focus, when exposed by Accessibility.
@@ -80,7 +133,7 @@ pub fn has_modal_dialog(pid: i32) -> bool {
 #[must_use]
 pub fn focused_labels() -> Option<Vec<String>> {
     if let Some(item) = super::super::focused_element() {
-        return labels(item);
+        return labels(item, &[BUTTONS]);
     }
     let app = NSWorkspace::sharedWorkspace().frontmostApplication()?;
     labels(
@@ -88,6 +141,7 @@ pub fn focused_labels() -> Option<Vec<String>> {
             .ok()?
             .child("AXFocusedUIElement")
             .ok()?,
+        &[BUTTONS],
     )
 }
 
@@ -195,27 +249,7 @@ pub fn panel_hit(point: (u32, u32)) -> Option<(i32, Option<u64>)> {
                 .to_file_path()?
                 .hash(&mut hash);
         } else {
-            let cell = item.child("AXParent").ok()?;
-            if cell.public_role().ok()?? != "AXCell" {
-                return None;
-            }
-            let id = cell.text("AXIdentifier").ok()??;
-            if id.is_empty() {
-                return None;
-            }
-            id.hash(&mut hash);
-            let (children, more) = cell.elements("AXChildren", 2).ok()?;
-            let [_, label] = children.as_slice() else {
-                return None;
-            };
-            if more || label.public_role().ok()?? != "AXStaticText" {
-                return None;
-            }
-            let value = label.text("AXValue").ok()??;
-            if value.is_empty() {
-                return None;
-            }
-            value.hash(&mut hash);
+            icon(&item)?.hash(&mut hash);
         }
         Some(hash.finish())
     };

@@ -107,6 +107,12 @@ pub trait ForegroundBackend: Debug + Send + Sync {
     /// The application with the foreground. None while the host has it.
     fn foreground(&self) -> Option<AppId>;
 
+    /// The name of the application in front, for the user or a journal. None if
+    /// it is unknown. A backend may forget it once another one comes forward.
+    fn application_name(&self, _app: AppId) -> Option<String> {
+        None
+    }
+
     /// The application that has the keyboard, which can be a system panel in
     /// front of [`Self::foreground`].
     fn keyboard_owner(&self) -> Option<AppId> {

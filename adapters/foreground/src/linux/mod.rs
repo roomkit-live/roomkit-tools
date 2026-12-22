@@ -204,6 +204,10 @@ impl ForegroundBackend for PortalForeground {
         (target != window.id).then(|| self.shared.identity(target))
     }
 
+    fn application_name(&self, app: AppId) -> Option<String> {
+        (self.foreground() == Some(app)).then(|| self.active_application())?
+    }
+
     fn restore(&self, _: Option<AppId>) {
         // The window manager knows which surface had the keyboard before. A
         // native Wayland surface has no X11 window to activate.

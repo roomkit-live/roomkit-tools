@@ -60,6 +60,8 @@ sharing session, and on Windows the UI Automation thread.
 3. Read `labels_at` or `focused_labels` before a gesture. `answered: false` means
    that the application stayed silent: treat the control as unknown, not as
    harmless.
+   `application_name` tells the user or a journal which application is in front.
+   It proves nothing about a target.
 4. Call `begin` once per approved gesture. Its `still_target` callback runs again
    after the pointer has moved. A failed gesture may have been partly delivered.
    Never retry it automatically.

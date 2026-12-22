@@ -71,6 +71,10 @@ impl ForegroundBackend for Win32Foreground {
         self.0.identities.front()
     }
 
+    fn application_name(&self, app: AppId) -> Option<String> {
+        self.0.identities.application_name(app)
+    }
+
     fn restore(&self, app: Option<AppId>) {
         self.0.restore(app);
     }
