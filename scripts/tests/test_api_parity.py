@@ -873,6 +873,22 @@ class Members(unittest.TestCase):
             {"rust kit::Mode::Safe (unmatched)", "python pkg.Mode.Slow (unmatched)"},
         )
 
+    def test_a_tuple_variant_requires_an_equivalent_constructor(self):
+        item = enum("kit::Action", [("Scroll", ()), ("Stop", ())])
+        item["variants"][0].update(decl="Scroll((u32, u32), i32)", tuple_arity=2)
+        spec = {"Scroll": ["classmethod", "point", "lines"], "Stop": ["member", "0"]}
+        self.assertTrue(run([item], {"pkg.Action": spec}).passed())
+        for wrong in (
+            ["def", "point", "lines"],
+            ["classmethod", "point"],
+            ["classmethod", "point", "lines=0"],
+            ["classmethod", "point", "*", "lines"],
+            ["classmethod", "point", "*lines"],
+        ):
+            other = {**spec, "Scroll": wrong}
+            self.assertFalse(run([item], {"pkg.Action": other}).passed(), wrong)
+        self.assertFalse(run([item], {"pkg.Action": {**spec, "Stop": ["classmethod"]}}).passed())
+
     def test_a_new_parameter_that_is_no_field(self):
         items = [
             struct(

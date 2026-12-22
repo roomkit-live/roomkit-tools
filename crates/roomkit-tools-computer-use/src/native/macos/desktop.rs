@@ -50,6 +50,9 @@ fn unavailable() -> ToolError {
     reason = "Saturating float casts clip off-screen coordinates after rounding outwards"
 )]
 pub fn capture(pid: i32) -> Result<Snapshot> {
+    if !objc2::available!(macos = 14.0) {
+        return Err(unavailable());
+    }
     let keyboard_owner = inspect::focused_pid();
     let (tx, rx) = mpsc::channel();
     let content = RcBlock::new(move |ptr: *mut SCShareableContent, _: *mut NSError| {

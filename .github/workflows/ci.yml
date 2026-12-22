@@ -73,6 +73,10 @@ jobs:
       - run: cargo clippy --locked --manifest-path adapters/cua/Cargo.toml --all-targets -- -D warnings
       - run: cargo test --locked --manifest-path adapters/cua/Cargo.toml
       - run: cargo test --locked -p roomkit-tools-computer-use --features macos-desktop
+      - name: Verify the macOS desktop API used by the Linux parity check
+        run: |
+          cargo doc --locked --no-deps -p roomkit-tools-computer-use --features macos-desktop
+          python3 scripts/rs-surface.py --doc target/doc --macos-desktop --check api/macos-desktop-surface.json
 
   foreground:
     name: Foreground desktop on ${{ matrix.os }}

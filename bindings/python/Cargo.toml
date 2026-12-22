@@ -17,7 +17,7 @@ name = "_native"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-roomkit-tools-computer-use = { version = "0.7.0", path = "../../crates/roomkit-tools-computer-use" }
+roomkit-tools-computer-use = { version = "0.7.0", path = "../../crates/roomkit-tools-computer-use", features = ["macos-desktop"] }
 roomkit-tools-desktop = { version = "0.7.0", path = "../../crates/roomkit-tools-desktop" }
 roomkit-tools-memory = { version = "0.7.0", path = "../../crates/roomkit-tools-memory" }
 roomkit-tools-network = { version = "0.7.0", path = "../../crates/roomkit-tools-network" }

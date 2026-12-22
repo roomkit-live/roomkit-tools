@@ -6,6 +6,11 @@ User-visible changes by release.
 
 ## 0.7.0
 
+- [Python foreground access](guide/python.md#supervised-foreground-access-on-macos)
+  now covers the same 16 macOS desktop APIs as Rust. Hosts can capture the
+  display, inspect controls and deliver gestures with a target check.
+  These capabilities register no tools with an agent.
+
 - Add a [foreground adapter](adapters/foreground/README.md) in Rust to supervise
   the visible desktop on macOS, Linux and Windows through one backend
   interface: capture, control names, focus, pointer, keyboard and long texts

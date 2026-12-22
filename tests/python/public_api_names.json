@@ -292,6 +292,24 @@
     "DocsSearchTool",
     "FileDocs"
   ],
+  "roomkit_tools.foreground": [
+    "DesktopWindow",
+    "ForegroundInput",
+    "PointerHold",
+    "PointerTravel",
+    "Snapshot",
+    "application_exited",
+    "button_labels",
+    "capture",
+    "close_owner",
+    "focused_labels",
+    "focused_pid",
+    "has_modal_dialog",
+    "menu_bar_item",
+    "panel_hit",
+    "quit_menu_item",
+    "sheet_button"
+  ],
   "roomkit_tools.fs": [
     "CopyTool",
     "DiffTool",

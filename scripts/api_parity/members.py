@@ -228,6 +228,15 @@ def _member(
     if spec[0] == "property":
         _property(comparison, where, candidates, used, python, primary)
         return
+    # A Rust tuple variant is itself a constructor. The Python classmethod
+    # must accept exactly the same number of positional payloads.
+    if spec[0] == "classmethod" and all("=" not in p and "*" not in p for p in spec[1:]):
+        for candidate in candidates:
+            if candidate.kind == "variant" and candidate.data.get("tuple_arity") == len(
+                python_params(spec)
+            ):
+                used.add((candidate.owner, member))
+                return
     methods = [found for found in candidates if found.kind == "method"]
     if not methods:
         comparison.find("python", where, "unmatched", "no Rust method", primary, python)

@@ -173,6 +173,16 @@ Python is the reference.
   cannot run without the pinned roomkit-rs source. The check ignores the
   rustdoc version the files name.
 
+The macOS-only desktop API is compared directly on macOS. Other hosts use
+`api/macos-desktop-surface.json` alongside their own Rust documentation.
+The macOS CI job verifies this file against native rustdoc. To regenerate
+it after changing the desktop API, run the following on macOS.
+
+```sh
+cargo doc --locked --no-deps -p roomkit-tools-computer-use --features macos-desktop
+python3 scripts/rs-surface.py --doc target/doc --macos-desktop > api/macos-desktop-surface.json
+```
+
 ## Implementation boundaries
 
 - Keep `roomkit-tools-core` free of I/O, runtimes, Python and RoomKit dependencies.

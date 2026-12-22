@@ -100,6 +100,9 @@ class ReadsTheFixtureCrate(unittest.TestCase):
             shape["variants"][2]["fields"],
             [{"name": "room_id", "type": "Code"}, {"name": "reason", "type": "&'static str"}],
         )
+        self.assertNotIn("tuple_arity", shape["variants"][0])
+        self.assertEqual(shape["variants"][1]["tuple_arity"], 1)
+        self.assertNotIn("tuple_arity", shape["variants"][2])
         self.assertEqual(_names(shape["methods"]), ["is_refused"])
         self.assertEqual(shape["methods"][0]["receiver"], "self")
 

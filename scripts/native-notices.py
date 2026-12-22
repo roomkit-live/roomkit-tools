@@ -91,6 +91,8 @@ DISTRIBUTIONS = {
             "objc2-event-kit-0.3.2": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
             "objc2-foundation-0.3.2": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
             "objc2-io-surface-0.3.2": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
+            "objc2-screen-capture-kit-0.3.2": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
+            "objc2-uniform-type-identifiers-0.3.2": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
             "block2-0.6.2": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
             "dispatch2-0.3.1": (f"{BASE_UPSTREAM}/objc2-0.6.5-LICENSE.md",),
             "rten-*0.27.0": (

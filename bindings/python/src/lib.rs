@@ -21,6 +21,8 @@ mod display;
 mod docs;
 mod ends;
 mod events;
+#[cfg(target_os = "macos")]
+mod foreground;
 mod fork;
 mod memory;
 mod network;
@@ -422,6 +424,8 @@ rooted_binding!(
 
 #[pymodule]
 fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    #[cfg(target_os = "macos")]
+    foreground::register(module)?;
     module.add_class::<computer::PythonComputerDriver>()?;
     module.add_class::<computer::PythonMouse>()?;
     module.add_class::<display::Screen>()?;

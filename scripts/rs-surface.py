@@ -355,7 +355,11 @@ def _variants(sections: dict[str, str], decl: str, where: str) -> list[dict]:
         written = anchors(block, rf"variant\.{re.escape(name)}\.field\.")
         if written != len(fields):
             raise SurfaceError(f"{where}: variant {name}: {written} fields, of which {len(fields)} read")
-        variants.append({"name": name, "decl": text(match.group(2)), "fields": fields})
+        signature = text(match.group(2))
+        variant = {"name": name, "decl": signature, "fields": fields}
+        if signature.startswith(name + "("):
+            variant["tuple_arity"] = len(split_top(_body(signature, "("), ","))
+        variants.append(variant)
     sections_count = anchors(block, r"variant\.[^.\"']+[\"']")
     listed = len(split_top(_body(decl, "{"), ","))
     if not (len(variants) == sections_count == listed):
@@ -676,12 +680,26 @@ def main(argv: list[str] | None = None, out: TextIO = sys.stdout, log: TextIO = 
     parser.add_argument("--crate", action="append", dest="crates", help="a crate to read, instead of the workspace crates in scope")
     parser.add_argument("--hidden", action="store_true", help="list the hidden public items, from rustdoc's JSON")
     parser.add_argument("--check", type=Path, help="fail unless this committed surface, or with --hidden this committed list, is the one read, rustdoc's version aside")
+    parser.add_argument("--macos-desktop", action="store_true",
+                        help="read the macOS-only desktop API for parity checks on other systems")
     args = parser.parse_args(argv)
+    if args.macos_desktop:
+        if args.hidden or args.crates:
+            parser.error("--macos-desktop selects its own crate and requires public rustdoc")
+        args.crates = ["roomkit_tools_computer_use"]
     names = args.crates or list(CRATES)
     try:
         if args.hidden:
             return _write_hidden(args.doc, names, args.check, out, log)
         crates = {crate: read_crate(args.doc, crate) for crate in names}
+        if args.macos_desktop:
+            crate = names[0]
+            native = {"DesktopWindow", "PointerHold", "PointerTravel", "ForegroundInput"}
+            items = {item["path"].removeprefix(crate + "::"): item for item in crates[crate]}
+            if not native <= items.keys() or "desktop::capture" not in items:
+                raise SurfaceError("macOS rustdoc with the macos-desktop feature required")
+            crates[crate] = [item for path, item in items.items()
+                             if path in native or path.startswith("desktop::")]
         version = rustdoc_version(args.doc, names[0])
         for crate in () if args.crates else INTERNAL:
             check_internal(args.doc, crate)

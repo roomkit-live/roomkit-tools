@@ -164,7 +164,8 @@ impl PointerTravel {
     ///
     /// # Errors
     /// Stops on manual input, an invalid destination or a failed warp.
-    pub fn advance(travel: &mut Option<Self>, (x, y): (u32, u32)) -> Result<bool> {
+    pub fn advance(travel: &mut Option<Self>, point: (u32, u32)) -> Result<bool> {
+        let (x, y) = point;
         let size = CGDisplayBounds(CGMainDisplayID()).size;
         if f64::from(x) >= size.width || f64::from(y) >= size.height {
             return Err(stale());

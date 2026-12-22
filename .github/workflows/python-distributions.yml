@@ -119,6 +119,7 @@ jobs:
           python -m twine check --strict "${wheels[0]}"
           python -m pip install --no-deps "${wheels[0]}"
           python -I -m unittest discover -s tests/python -p test_ocr.py
+          python -I -m unittest discover -s tests/python -p test_foreground.py
           python -m pip install "${wheels[0]}[roomkit]" "roomkit==0.124.0"
           python -I -m unittest discover -s tests/python -p test_roomkit_rusto.py
           python -I "$ROOMKIT_EXAMPLES_DIR/python/tools/files/roomkit_read.py"

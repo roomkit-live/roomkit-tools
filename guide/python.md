@@ -154,6 +154,53 @@ shutdown. Their context managers raise on incomplete cleanup. See
 and retry semantics. A cancelled mutation or start can already have effects;
 observe state before retrying.
 
+## Supervised foreground access on macOS
+
+The 16 host APIs in `roomkit_tools.foreground` use the same Rust driver as the
+[macOS foreground adapter](../crates/roomkit-tools-computer-use/README.md#integrate-a-supervised-foreground-desktop).
+Importing the module performs no capture, input or model tool registration.
+Calls that require the native desktop raise `UnsupportedResourceError` on
+other systems.
+
+Get permission before capturing or controlling the display. Run `capture(pid)`
+on a worker thread on macOS 14 or newer. The PID groups the visible windows
+in a `Snapshot`. Its pixels include other applications. Unpack
+`rgb, width, height = snapshot.pixels` for packed RGB bytes with one pixel
+per logical point. `windows`, `background` and `panels` hold `DesktopWindow`
+bounds. `right` and `bottom` are exclusive.
+
+`focused_pid`, `focused_labels`, `button_labels`, `sheet_button`, `close_owner`,
+`panel_hit`, `menu_bar_item`, `quit_menu_item`, `application_exited` and
+`has_modal_dialog` inspect the desktop without sending input. Use them to
+recheck the specific target the user approved. A PID alone cannot identify
+a control or a panel.
+
+```python
+from roomkit_tools.foreground import ForegroundInput
+
+def approved_click(pid, point, still_target):
+    # The host has already obtained approval and reserved its single writer.
+    ForegroundInput.check_ready(pid, None)
+    ForegroundInput.Click(point).send(pid, still_target)
+```
+
+Use the PID observed by `ForegroundInput.foreground_pid()`. The synchronous
+`still_target` callback must return a boolean. Rust can call it again between
+clicks or text chunks. On an error, observe the result before deciding what
+to do next. Never automatically retry an input.
+
+The eight constructors are `Move(point)`, `Click(point)`, `RightClick(point)`,
+`DoubleClick(point)`, `LongPress(point)`, `Scroll(point, lines)`, `Press(key, modifiers)`
+and `Text(text)`. Positive scroll counts move down. For interpolation, keep
+one `route = PointerTravel()` per movement. Call `PointerTravel.advance(route, point)`
+on each frame until it returns true and recheck the destination before delivery.
+
+For a long press, `begin(pid, still_target)` returns a `PointerHold`. Other
+gestures finish immediately and return `None`. Keep the hold on its writer
+thread, use it as a context manager and call `poll()` each frame until true.
+Leaving the block releases the button even on cancellation. An external driver
+can supervise its own release callback with `PointerHold.from_release`.
+
 ## Schemas and customization
 
 Rust types define model inputs, output schemas and validation. Python does not

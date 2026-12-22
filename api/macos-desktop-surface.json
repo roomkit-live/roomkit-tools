@@ -1,0 +1,491 @@
+{
+ "rustdoc": "1.99.1 (58cf8f9c3 2026-10-13)",
+ "counts": {
+  "items": 16,
+  "methods": 7,
+  "associated_constants": 0,
+  "trait_methods": 0,
+  "fields": 11,
+  "variants": 8
+ },
+ "crates": {
+  "roomkit_tools_computer_use": [
+   {
+    "path": "roomkit_tools_computer_use::DesktopWindow",
+    "kind": "struct",
+    "decl": "pub struct DesktopWindow { pub owner: i32, pub id: u32, pub left: u32, pub top: u32, pub right: u32, pub bottom: u32, }",
+    "non_exhaustive": false,
+    "methods": [],
+    "constants": [],
+    "impls": [
+     "Clone",
+     "Copy",
+     "Debug",
+     "Eq",
+     "PartialEq",
+     "StructuralPartialEq"
+    ],
+    "fields": [
+     {
+      "name": "owner",
+      "type": "i32"
+     },
+     {
+      "name": "id",
+      "type": "u32"
+     },
+     {
+      "name": "left",
+      "type": "u32"
+     },
+     {
+      "name": "top",
+      "type": "u32"
+     },
+     {
+      "name": "right",
+      "type": "u32"
+     },
+     {
+      "name": "bottom",
+      "type": "u32"
+     }
+    ]
+   },
+   {
+    "path": "roomkit_tools_computer_use::PointerHold",
+    "kind": "struct",
+    "decl": "pub struct PointerHold { }",
+    "non_exhaustive": false,
+    "methods": [
+     {
+      "name": "from_release",
+      "async": false,
+      "receiver": null,
+      "params": [
+       {
+        "name": "point",
+        "type": "(u32, u32)"
+       },
+       {
+        "name": "pid",
+        "type": "i32"
+       },
+       {
+        "name": "release",
+        "type": "impl FnOnce() -> Result<(), ToolError> + 'static"
+       }
+      ],
+      "returns": "Self",
+      "where": null
+     },
+     {
+      "name": "poll",
+      "async": false,
+      "receiver": "&mut self",
+      "params": [],
+      "returns": "Result<bool, ToolError>",
+      "where": null
+     }
+    ],
+    "constants": [],
+    "impls": [
+     "Debug",
+     "Drop"
+    ],
+    "fields": []
+   },
+   {
+    "path": "roomkit_tools_computer_use::PointerTravel",
+    "kind": "struct",
+    "decl": "pub struct PointerTravel { }",
+    "non_exhaustive": false,
+    "methods": [
+     {
+      "name": "advance",
+      "async": false,
+      "receiver": null,
+      "params": [
+       {
+        "name": "travel",
+        "type": "&mut Option<Self>"
+       },
+       {
+        "name": "point",
+        "type": "(u32, u32)"
+       }
+      ],
+      "returns": "Result<bool, ToolError>",
+      "where": null
+     }
+    ],
+    "constants": [],
+    "impls": [
+     "Debug"
+    ],
+    "fields": []
+   },
+   {
+    "path": "roomkit_tools_computer_use::desktop::Snapshot",
+    "kind": "struct",
+    "decl": "pub struct Snapshot { pub keyboard_owner: Option<i32>, pub pixels: RgbImage, pub windows: Vec<DesktopWindow>, pub background: Vec<DesktopWindow>, pub panels: Vec<DesktopWindow>, }",
+    "non_exhaustive": false,
+    "methods": [],
+    "constants": [],
+    "impls": [
+     "Debug"
+    ],
+    "fields": [
+     {
+      "name": "keyboard_owner",
+      "type": "Option<i32>"
+     },
+     {
+      "name": "pixels",
+      "type": "RgbImage"
+     },
+     {
+      "name": "windows",
+      "type": "Vec<DesktopWindow>"
+     },
+     {
+      "name": "background",
+      "type": "Vec<DesktopWindow>"
+     },
+     {
+      "name": "panels",
+      "type": "Vec<DesktopWindow>"
+     }
+    ]
+   },
+   {
+    "path": "roomkit_tools_computer_use::ForegroundInput",
+    "kind": "enum",
+    "decl": "pub enum ForegroundInput<'a> { Move((u32, u32)), Click((u32, u32)), RightClick((u32, u32)), LongPress((u32, u32)), DoubleClick((u32, u32)), Scroll((u32, u32), i32), Press(&'a str, &'a [String]), Text(&'a str), }",
+    "non_exhaustive": false,
+    "methods": [
+     {
+      "name": "foreground_pid",
+      "async": false,
+      "receiver": null,
+      "params": [],
+      "returns": "Option<i32>",
+      "where": null
+     },
+     {
+      "name": "check_ready",
+      "async": false,
+      "receiver": null,
+      "params": [
+       {
+        "name": "pid",
+        "type": "i32"
+       },
+       {
+        "name": "at",
+        "type": "Option<(u32, u32)>"
+       }
+      ],
+      "returns": "Result<(u32, u32), ToolError>",
+      "where": null
+     },
+     {
+      "name": "send",
+      "async": false,
+      "receiver": "self",
+      "params": [
+       {
+        "name": "pid",
+        "type": "i32"
+       },
+       {
+        "name": "still_target",
+        "type": "impl Fn() -> bool"
+       }
+      ],
+      "returns": "Result<(), ToolError>",
+      "where": null
+     },
+     {
+      "name": "begin",
+      "async": false,
+      "receiver": "self",
+      "params": [
+       {
+        "name": "pid",
+        "type": "i32"
+       },
+       {
+        "name": "still_target",
+        "type": "impl Fn() -> bool"
+       }
+      ],
+      "returns": "Result<Option<PointerHold>, ToolError>",
+      "where": null
+     }
+    ],
+    "constants": [],
+    "impls": [
+     "Debug"
+    ],
+    "variants": [
+     {
+      "name": "Move",
+      "decl": "Move((u32, u32))",
+      "fields": [],
+      "tuple_arity": 1
+     },
+     {
+      "name": "Click",
+      "decl": "Click((u32, u32))",
+      "fields": [],
+      "tuple_arity": 1
+     },
+     {
+      "name": "RightClick",
+      "decl": "RightClick((u32, u32))",
+      "fields": [],
+      "tuple_arity": 1
+     },
+     {
+      "name": "LongPress",
+      "decl": "LongPress((u32, u32))",
+      "fields": [],
+      "tuple_arity": 1
+     },
+     {
+      "name": "DoubleClick",
+      "decl": "DoubleClick((u32, u32))",
+      "fields": [],
+      "tuple_arity": 1
+     },
+     {
+      "name": "Scroll",
+      "decl": "Scroll((u32, u32), i32)",
+      "fields": [],
+      "tuple_arity": 2
+     },
+     {
+      "name": "Press",
+      "decl": "Press(&'a str, &'a [String])",
+      "fields": [],
+      "tuple_arity": 2
+     },
+     {
+      "name": "Text",
+      "decl": "Text(&'a str)",
+      "fields": [],
+      "tuple_arity": 1
+     }
+    ]
+   },
+   {
+    "path": "roomkit_tools_computer_use::desktop::capture",
+    "kind": "fn",
+    "decl": "pub fn capture(pid: i32) -> Result<Snapshot, ToolError>",
+    "non_exhaustive": false,
+    "signature": {
+     "name": "capture",
+     "async": false,
+     "receiver": null,
+     "params": [
+      {
+       "name": "pid",
+       "type": "i32"
+      }
+     ],
+     "returns": "Result<Snapshot, ToolError>",
+     "where": null
+    }
+   },
+   {
+    "path": "roomkit_tools_computer_use::desktop::inspect::application_exited",
+    "kind": "fn",
+    "decl": "pub fn application_exited(pid: i32) -> bool",
+    "non_exhaustive": false,
+    "signature": {
+     "name": "application_exited",
+     "async": false,
+     "receiver": null,
+     "params": [
+      {
+       "name": "pid",
+       "type": "i32"
+      }
+     ],
+     "returns": "bool",
+     "where": null
+    }
+   },
+   {
+    "path": "roomkit_tools_computer_use::desktop::inspect::button_labels",
+    "kind": "fn",
+    "decl": "pub fn button_labels(point: (u32, u32)) -> Option<Vec<String>>",
+    "non_exhaustive": false,
+    "signature": {
+     "name": "button_labels",
+     "async": false,
+     "receiver": null,
+     "params": [
+      {
+       "name": "point",
+       "type": "(u32, u32)"
+      }
+     ],
+     "returns": "Option<Vec<String>>",
+     "where": null
+    }
+   },
+   {
+    "path": "roomkit_tools_computer_use::desktop::inspect::close_owner",
+    "kind": "fn",
+    "decl": "pub fn close_owner(point: (u32, u32)) -> Option<i32>",
+    "non_exhaustive": false,
+    "signature": {
+     "name": "close_owner",
+     "async": false,
+     "receiver": null,
+     "params": [
+      {
+       "name": "point",
+       "type": "(u32, u32)"
+      }
+     ],
+     "returns": "Option<i32>",
+     "where": null
+    }
+   },
+   {
+    "path": "roomkit_tools_computer_use::desktop::inspect::focused_labels",
+    "kind": "fn",
+    "decl": "pub fn focused_labels() -> Option<Vec<String>>",
+    "non_exhaustive": false,
+    "signature": {
+     "name": "focused_labels",
+     "async": false,
+     "receiver": null,
+     "params": [],
+     "returns": "Option<Vec<String>>",
+     "where": null
+    }
+   },
+   {
+    "path": "roomkit_tools_computer_use::desktop::inspect::focused_pid",
+    "kind": "fn",
+    "decl": "pub fn focused_pid() -> Option<i32>",
+    "non_exhaustive": false,
+    "signature": {
+     "name": "focused_pid",
+     "async": false,
+     "receiver": null,
+     "params": [],
+     "returns": "Option<i32>",
+     "where": null
+    }
+   },
+   {
+    "path": "roomkit_tools_computer_use::desktop::inspect::has_modal_dialog",
+    "kind": "fn",
+    "decl": "pub fn has_modal_dialog(pid: i32) -> bool",
+    "non_exhaustive": false,
+    "signature": {
+     "name": "has_modal_dialog",
+     "async": false,
+     "receiver": null,
+     "params": [
+      {
+       "name": "pid",
+       "type": "i32"
+      }
+     ],
+     "returns": "bool",
+     "where": null
+    }
+   },
+   {
+    "path": "roomkit_tools_computer_use::desktop::inspect::menu_bar_item",
+    "kind": "fn",
+    "decl": "pub fn menu_bar_item(point: (u32, u32)) -> Option<u64>",
+    "non_exhaustive": false,
+    "signature": {
+     "name": "menu_bar_item",
+     "async": false,
+     "receiver": null,
+     "params": [
+      {
+       "name": "point",
+       "type": "(u32, u32)"
+      }
+     ],
+     "returns": "Option<u64>",
+     "where": null
+    }
+   },
+   {
+    "path": "roomkit_tools_computer_use::desktop::inspect::panel_hit",
+    "kind": "fn",
+    "decl": "pub fn panel_hit(point: (u32, u32)) -> Option<(i32, Option<u64>)>",
+    "non_exhaustive": false,
+    "signature": {
+     "name": "panel_hit",
+     "async": false,
+     "receiver": null,
+     "params": [
+      {
+       "name": "point",
+       "type": "(u32, u32)"
+      }
+     ],
+     "returns": "Option<(i32, Option<u64>)>",
+     "where": null
+    }
+   },
+   {
+    "path": "roomkit_tools_computer_use::desktop::inspect::quit_menu_item",
+    "kind": "fn",
+    "decl": "pub fn quit_menu_item(pid: i32, point: (u32, u32)) -> bool",
+    "non_exhaustive": false,
+    "signature": {
+     "name": "quit_menu_item",
+     "async": false,
+     "receiver": null,
+     "params": [
+      {
+       "name": "pid",
+       "type": "i32"
+      },
+      {
+       "name": "point",
+       "type": "(u32, u32)"
+      }
+     ],
+     "returns": "bool",
+     "where": null
+    }
+   },
+   {
+    "path": "roomkit_tools_computer_use::desktop::inspect::sheet_button",
+    "kind": "fn",
+    "decl": "pub fn sheet_button( point: (u32, u32), windows: &[DesktopWindow], ) -> Option<(DesktopWindow, u64)>",
+    "non_exhaustive": false,
+    "signature": {
+     "name": "sheet_button",
+     "async": false,
+     "receiver": null,
+     "params": [
+      {
+       "name": "point",
+       "type": "(u32, u32)"
+      },
+      {
+       "name": "windows",
+       "type": "&[DesktopWindow]"
+      }
+     ],
+     "returns": "Option<(DesktopWindow, u64)>",
+     "where": null
+    }
+   }
+  ]
+ }
+}

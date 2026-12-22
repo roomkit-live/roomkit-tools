@@ -1266,6 +1266,66 @@
     "timezone": ["def"],
     "unix_timestamp": ["def"]
   },
+  "roomkit_tools.foreground.DesktopWindow": {
+    "__init__": ["def", "owner", "id", "left", "top", "right", "bottom"]
+  },
+  "roomkit_tools.foreground.ForegroundInput": {
+    "Click": ["classmethod", "point"],
+    "DoubleClick": ["classmethod", "point"],
+    "LongPress": ["classmethod", "point"],
+    "Move": ["classmethod", "point"],
+    "Press": ["classmethod", "key", "modifiers"],
+    "RightClick": ["classmethod", "point"],
+    "Scroll": ["classmethod", "point", "lines"],
+    "Text": ["classmethod", "text"],
+    "begin": ["def", "pid", "still_target"],
+    "check_ready": ["staticmethod", "pid", "at"],
+    "foreground_pid": ["staticmethod"],
+    "send": ["def", "pid", "still_target"]
+  },
+  "roomkit_tools.foreground.PointerHold": {
+    "from_release": ["classmethod", "point", "pid", "release"],
+    "poll": ["def"]
+  },
+  "roomkit_tools.foreground.PointerTravel": {
+    "advance": ["staticmethod", "travel", "point"]
+  },
+  "roomkit_tools.foreground.Snapshot": {
+    "__init__": ["def", "keyboard_owner", "pixels", "windows", "background", "panels"]
+  },
+  "roomkit_tools.foreground.application_exited": {
+    "__call__": ["def", "pid"]
+  },
+  "roomkit_tools.foreground.button_labels": {
+    "__call__": ["def", "point"]
+  },
+  "roomkit_tools.foreground.capture": {
+    "__call__": ["def", "pid"]
+  },
+  "roomkit_tools.foreground.close_owner": {
+    "__call__": ["def", "point"]
+  },
+  "roomkit_tools.foreground.focused_labels": {
+    "__call__": ["def"]
+  },
+  "roomkit_tools.foreground.focused_pid": {
+    "__call__": ["def"]
+  },
+  "roomkit_tools.foreground.has_modal_dialog": {
+    "__call__": ["def", "pid"]
+  },
+  "roomkit_tools.foreground.menu_bar_item": {
+    "__call__": ["def", "point"]
+  },
+  "roomkit_tools.foreground.panel_hit": {
+    "__call__": ["def", "point"]
+  },
+  "roomkit_tools.foreground.quit_menu_item": {
+    "__call__": ["def", "pid", "point"]
+  },
+  "roomkit_tools.foreground.sheet_button": {
+    "__call__": ["def", "point", "windows"]
+  },
   "roomkit_tools.home.HomeBackend": {
     "name": ["def"],
     "read": ["async def", "room=None", "device=None", "category=None", "only_on=None"]

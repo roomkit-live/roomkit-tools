@@ -86,7 +86,9 @@ applies with no setting is declared all the same:
 - properties (`[rules] properties`): a Python property is a Rust field, or a
   method of `&self` alone;
 - constants: a Python enum member or class constant is a Rust variant of
-  its name, or an associated constant of the same value, read from the
+  its name. A tuple variant can be a classmethod of the same name with
+  one required positional argument per payload. An associated constant
+  is compared by value, read from the
   literal rustdoc shows (none for an expression: a `value` finding); a Rust
   associated constant, or a variant of an enum that is neither a contract
   type nor an error, with no Python member is unmatched;
