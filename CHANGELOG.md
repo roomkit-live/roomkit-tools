@@ -4,6 +4,13 @@ User-visible changes by release.
 
 ## Unreleased
 
+- Add a [foreground adapter](adapters/foreground/README.md) in Rust to supervise
+  the visible desktop on macOS, Linux and Windows through one backend
+  interface: capture, control names, focus, pointer, keyboard and long texts
+  that can be stopped. The Linux and Windows backends come from OSKV.
+- The Cua adapter uses Cua Driver 0.84.1. `DRIVER` names the linked version, and
+  `TextInput` lets a host type a text in chunks and stop between two of them.
+
 - Add a [Rust adapter for Cua Driver](adapters/cua/README.md) with a typed
   gesture catalogue and supervised mouse and keyboard input on macOS.
 - [Cua Driver on Linux](crates/roomkit-tools-computer-use/README.md#linux)

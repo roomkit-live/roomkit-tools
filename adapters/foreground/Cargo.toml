@@ -1,0 +1,50 @@
+[package]
+name = "roomkit-tools-foreground"
+description = "Supervised capture, inspection and input on the visible desktop"
+version = "0.6.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT"
+repository = "https://github.com/roomkit-live/roomkit-tools"
+publish = false
+
+# Keep the unpublished Cua crates out of the registry workspace.
+[workspace]
+resolver = "3"
+
+[features]
+# Test hooks for a host that drives a disposable desktop session.
+fixture = []
+
+[dependencies]
+roomkit-tools-cua = { version = "0.6.0", path = "../cua" }
+image = { version = "0.25", default-features = false }
+raw-window-handle = "0.6"
+thiserror = "2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+roomkit-tools-computer-use = { version = "0.6.0", path = "../../crates/roomkit-tools-computer-use", features = ["macos-desktop"] }
+roomkit-tools-core = { version = "0.6.0", path = "../../crates/roomkit-tools-core" }
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSRunningApplication", "NSWorkspace", "libc"] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGDirectDisplay", "CGEvent", "CGEventSource", "CGEventTypes", "CGRemoteOperation", "CGWindow"] }
+objc2-foundation = "0.3"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+atspi-connection = "0.9" # still on zbus 5
+futures-util = "0.3"
+pipewire = "0.10.1"
+serde = "1"
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
+x11rb = { version = "0.13", features = ["randr"] }
+xkeysym = "0.2"
+zbus = "5.19"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Security",
+    "Win32_System_Com", "Win32_System_Ole", "Win32_System_Threading", "Win32_System_Variant",
+    "Win32_UI_Accessibility", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }

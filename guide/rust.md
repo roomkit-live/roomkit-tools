@@ -84,6 +84,14 @@ Search features `exa`, `ollama` and `openai` are off by default. Enable only the
 backends needed by the host. Agent facades own no scheduler: their backend owns
 execution, state and resource lifetimes. There is no global tool registry.
 
+## Optional foreground desktop adapter
+
+`adapters/foreground` is a separate workspace for a host that supervises the
+visible desktop. `ForegroundBackend` has an implementation for macOS, Linux and
+Windows. Depend on it through Git at a fixed revision. See
+[its README](../adapters/foreground/README.md) for the permissions and the
+responsibilities of the host.
+
 ## Optional RoomKit Rust adapter
 
 `adapters/roomkit` is a separate workspace. It pins `roomkit` and `roomkit-ai`

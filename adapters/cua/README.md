@@ -2,9 +2,13 @@
 
 Use this Rust adapter when a host supervises the foreground desktop, including the
 Dock, menu bar and system search. The adapter links
-[Cua Driver 0.82.0](https://github.com/trycua/cua/releases/tag/cua-driver-rs-v0.82.0)
+[Cua Driver 0.84.1](https://github.com/trycua/cua/releases/tag/cua-driver-rs-v0.84.1)
 directly on macOS. It starts no server and requires no Python runtime.
 The separate workspace keeps the Cua Git checkout out of the base tools.
+
+A host that also runs on Linux or Windows should use the
+[foreground adapter](../foreground/README.md). It wraps this one on macOS and
+adds capture, inspection and focus behind one interface.
 
 For a remote Space or a window identified through MCP, use
 [`CuaDriver`](../../crates/roomkit-tools-computer-use/README.md#cua-driver).
@@ -31,6 +35,8 @@ to the package that declares them.
    after cursor movement and between text chunks.
 4. Poll a returned `PointerHold` every frame. Drop it to release early. A
    mouse-up can activate a control. Check the next frame before acting again.
+   `begin` types a whole text before it returns. To let the user stop in the
+   middle, open a `TextInput` and commit one chunk at a time.
    A delivery error can follow partial input. Never retry automatically.
 
 The adapter uses Cua's desktop input and display sessions. Foreground events

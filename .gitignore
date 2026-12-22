@@ -1,5 +1,6 @@
 /target/
 /adapters/cua/target/
+/adapters/foreground/target/
 /adapters/roomkit/target/
 /bindings/python/target/
 /.venv/

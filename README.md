@@ -296,6 +296,8 @@ permissions:
 | [`python/roomkit_tools`](https://github.com/roomkit-live/roomkit-tools/tree/main/python/roomkit_tools) | The Python package and its RoomKit integration |
 | [`bindings/python`](https://github.com/roomkit-live/roomkit-tools/tree/main/bindings/python) | The PyO3 native extension |
 | [`adapters/roomkit`](https://github.com/roomkit-live/roomkit-tools/tree/main/adapters/roomkit) | Optional adapter for the RoomKit Rust engine |
+| [`adapters/cua`](https://github.com/roomkit-live/roomkit-tools/tree/main/adapters/cua) | Embedded Cua Driver for the visible macOS desktop, in Rust |
+| [`adapters/foreground`](https://github.com/roomkit-live/roomkit-tools/tree/main/adapters/foreground) | Supervised control of the visible desktop on macOS, Linux and Windows, in Rust |
 | [`examples/`](https://github.com/roomkit-live/roomkit-tools/tree/main/examples) | Links and setup instructions for the Python and Rust examples |
 | [`guide/`](https://github.com/roomkit-live/roomkit-tools/tree/main/guide) | User documentation |
 
