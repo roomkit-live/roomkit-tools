@@ -305,6 +305,7 @@
     "control_labels",
     "focused_labels",
     "focused_pid",
+    "focused_secure",
     "has_modal_dialog",
     "menu_bar_item",
     "panel_hit",

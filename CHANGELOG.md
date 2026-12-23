@@ -4,6 +4,10 @@ User-visible changes by release.
 
 ## Unreleased
 
+- The foreground adapter tells whether the control that has the keyboard hides
+  what is typed, as a password field does: `focused_labels` sets the new
+  `Labels::secure` on macOS, Linux and Windows. Rust and Python hosts on macOS
+  can also call [`focused_secure`](guide/python.md#supervised-foreground-access-on-macos).
 - The foreground adapter names the application in front with
   `application_name`. On macOS `labels_at` also names check boxes, tabs,
   pop-ups, sliders, text fields, menu titles, and Dock and launcher icons, as

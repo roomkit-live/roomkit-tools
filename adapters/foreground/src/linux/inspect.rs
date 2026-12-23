@@ -245,29 +245,27 @@ impl PortalForeground {
     }
 
     pub(super) fn keyboard_labels(&self) -> Labels {
-        let mut names = Vec::new();
+        let mut found = Labels::unanswered();
         let (bus, owner, focused, silent) = {
             let active = lock(&self.shared.active);
             if active.searching_window || active.searching_focus {
                 return Labels::unanswered();
             }
             let Some(bus) = active.connection.clone() else {
-                return Labels::known(names);
+                return Labels::known(Vec::new());
             };
             let owner = Owner::new(active.window.as_ref(), active.previous.as_ref());
             (bus, owner, active.focused.clone(), active.silent)
         };
-        let read = control::read_focused(&bus, &owner, &focused, silent, &mut names);
+        let read = control::read_focused(&bus, &owner, &focused, silent, &mut found);
         let read = self
             .runtime
             .block_on(async { tokio::time::timeout(ANSWER, read).await });
         if let (Ok(None), Owner::Active(window)) = (&read, owner) {
             self.search_focus(bus, window, focused);
         }
-        Labels {
-            names,
-            answered: matches!(read, Ok(Some(true))),
-        }
+        found.answered = matches!(read, Ok(Some(true)));
+        found
     }
 
     // A large window takes longer than an answer. The next read uses the result.
@@ -322,6 +320,9 @@ impl PortalForeground {
             .runtime
             .block_on(async { tokio::time::timeout(ANSWER, read).await })
             .unwrap_or(false);
-        Some(Labels { names, answered })
+        Some(Labels {
+            answered,
+            ..Labels::known(names)
+        })
     }
 }

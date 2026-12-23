@@ -228,6 +228,16 @@ impl Element {
             .zip(window.frame)
             .all(|(a, b)| (a - b).abs() <= 1.0))
     }
+
+    // Whether it hides its content, as a password field does.
+    fn secure(&self, role: &str) -> Result<bool> {
+        Ok(role == "AXSecureTextField"
+            || self.text("AXSubrole")?.as_deref() == Some("AXSecureTextField")
+            || self.attribute("AXProtectedContent")?.is_some_and(|flag| {
+                flag.downcast_ref::<CFBoolean>()
+                    .is_none_or(CFBoolean::as_bool)
+            }))
+    }
 }
 
 impl tree::Element for Element {
@@ -237,12 +247,7 @@ impl tree::Element for Element {
         };
         if !role.starts_with("AX")
             || !role.chars().all(|c| c.is_ascii_alphanumeric())
-            || role == "AXSecureTextField"
-            || self.text("AXSubrole")?.as_deref() == Some("AXSecureTextField")
-            || self.attribute("AXProtectedContent")?.is_some_and(|flag| {
-                flag.downcast_ref::<CFBoolean>()
-                    .is_none_or(CFBoolean::as_bool)
-            })
+            || self.secure(&role)?
         {
             return Ok(None);
         }

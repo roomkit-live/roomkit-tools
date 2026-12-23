@@ -96,6 +96,10 @@ pub struct Labels {
     /// False if an application was asked and did not finish answering. The
     /// control can then have another name than those listed.
     pub answered: bool,
+    /// The control hides what is typed, as a password field does. Only read for
+    /// the control that has the keyboard. False proves nothing: an application
+    /// can hide a text without saying so.
+    pub secure: bool,
 }
 
 impl Labels {
@@ -105,6 +109,7 @@ impl Labels {
         Self {
             names,
             answered: true,
+            secure: false,
         }
     }
 
@@ -114,6 +119,7 @@ impl Labels {
         Self {
             names: Vec::new(),
             answered: false,
+            secure: false,
         }
     }
 }

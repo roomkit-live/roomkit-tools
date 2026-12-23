@@ -26,8 +26,8 @@ use windows::Win32::{
             IUIAutomationElement, IUIAutomationTreeWalker, UIA_AutomationIdPropertyId,
             UIA_BoundingRectanglePropertyId, UIA_ButtonControlTypeId, UIA_CONTROLTYPE_ID,
             UIA_ControlTypePropertyId, UIA_HyperlinkControlTypeId, UIA_IsEnabledPropertyId,
-            UIA_MenuItemControlTypeId, UIA_NamePropertyId, UIA_ProcessIdPropertyId,
-            UIA_SplitButtonControlTypeId, UIA_WindowControlTypeId,
+            UIA_IsPasswordPropertyId, UIA_MenuItemControlTypeId, UIA_NamePropertyId,
+            UIA_ProcessIdPropertyId, UIA_SplitButtonControlTypeId, UIA_WindowControlTypeId,
         },
         WindowsAndMessaging::{
             GA_ROOT, GetAncestor, GetClassNameW, MSG, PM_NOREMOVE, PM_QS_SENDMESSAGE, PeekMessageW,
@@ -77,7 +77,7 @@ impl Query {
 }
 
 enum Answer {
-    Names(Vec<String>),
+    Control(Labels),
     // The provider failed or timed out.
     Unread,
     Item(Option<u64>),
@@ -207,6 +207,7 @@ impl Reader {
                 UIA_ControlTypePropertyId,
                 UIA_ProcessIdPropertyId,
                 UIA_IsEnabledPropertyId,
+                UIA_IsPasswordPropertyId,
                 UIA_AutomationIdPropertyId,
                 UIA_BoundingRectanglePropertyId,
             ] {
@@ -267,8 +268,10 @@ fn serve(requests: &Receiver<Request>, host: &Host) {
         let kind = query.kind();
         reader.calls.set(0);
         let answer = match query {
-            Query::Point(point) => names_at(&reader, point).map_or(Answer::Unread, Answer::Names),
-            Query::Focused => focused_name(&reader).map_or(Answer::Unread, Answer::Names),
+            Query::Point(point) => names_at(&reader, point).map_or(Answer::Unread, |names| {
+                Answer::Control(Labels::known(names))
+            }),
+            Query::Focused => focused(&reader).map_or(Answer::Unread, Answer::Control),
             Query::TaskbarButton(point) => Answer::Item(taskbar_button(&reader, point)),
         };
         let late = asked.elapsed() > ANSWER;
@@ -371,13 +374,18 @@ fn names_at(reader: &Reader, point: POINT) -> Option<Vec<String>> {
     Some(names)
 }
 
-fn focused_name(reader: &Reader) -> Option<Vec<String>> {
+fn focused(reader: &Reader) -> Option<Labels> {
     let element = reader.focused()?;
     if !external(&element)? {
-        return Some(Vec::new());
+        return Some(Labels::known(Vec::new()));
     }
     let label = name(&element)?;
-    Some((!label.is_empty()).then_some(label).into_iter().collect())
+    // SAFETY: a cached property read on a live element.
+    let secure = unsafe { element.CachedIsPassword() }.ok()?.as_bool();
+    Some(Labels {
+        secure,
+        ..Labels::known((!label.is_empty()).then_some(label).into_iter().collect())
+    })
 }
 
 fn class(window: HWND) -> String {
@@ -442,7 +450,7 @@ impl Shared {
 
     fn labels(&self, query: Query) -> Labels {
         match self.ask(query) {
-            Some(Answer::Names(names)) => Labels::known(names),
+            Some(Answer::Control(labels)) => labels,
             _ => {
                 self.host.trace(format_args!("accessibility · unanswered"));
                 Labels::unanswered()
@@ -498,12 +506,13 @@ mod tests {
     }
 
     fn answer(request: &Request, name: &str) {
-        let _ = request.reply.send(Answer::Names(vec![name.into()]));
+        let labels = Labels::known(vec![name.into()]);
+        let _ = request.reply.send(Answer::Control(labels));
     }
 
     fn named(answer: Option<Answer>) -> Option<String> {
         match answer {
-            Some(Answer::Names(names)) => names.into_iter().next(),
+            Some(Answer::Control(labels)) => labels.names.into_iter().next(),
             _ => None,
         }
     }
@@ -550,7 +559,7 @@ mod tests {
 
     // As many attempts as a gesture makes before it gives up.
     fn described(questions: &Questions, point: POINT) -> bool {
-        (0..4).any(|_| matches!(questions.ask(Query::Point(point)), Some(Answer::Names(_))))
+        (0..4).any(|_| matches!(questions.ask(Query::Point(point)), Some(Answer::Control(_))))
     }
 
     #[test]

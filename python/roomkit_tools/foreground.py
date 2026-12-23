@@ -71,6 +71,11 @@ def focused_labels() -> list[str] | None:
     return _host()._focused_labels()
 
 
+def focused_secure() -> bool:
+    """Tell whether the focused control hides what is typed, as a password field does."""
+    return _host()._focused_secure()
+
+
 def application_exited(pid: int) -> bool:
     """Check whether the previously observed process has terminated."""
     return _host()._application_exited(pid)

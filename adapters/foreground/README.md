@@ -59,7 +59,9 @@ sharing session, and on Windows the UI Automation thread.
    pixels of the last frame.
 3. Read `labels_at` or `focused_labels` before a gesture. `answered: false` means
    that the application stayed silent: treat the control as unknown, not as
-   harmless.
+   harmless. `focused_labels` also sets `secure` for a field that hides what is
+   typed, as a password field does. Refuse to type there if the user must fill it
+   in. An application can hide a text without saying so.
    `application_name` tells the user or a journal which application is in front.
    It proves nothing about a target.
 4. Call `begin` once per approved gesture. Its `still_target` callback runs again

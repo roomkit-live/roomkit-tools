@@ -129,20 +129,62 @@ pub fn has_modal_dialog(pid: i32) -> bool {
             .is_ok_and(modal)
 }
 
-/// Read labels of the focused button, link or menu item, including panels.
-#[must_use]
-pub fn focused_labels() -> Option<Vec<String>> {
-    if let Some(item) = super::super::focused_element() {
-        return labels(item, &[BUTTONS]);
-    }
-    let app = NSWorkspace::sharedWorkspace().frontmostApplication()?;
-    labels(
+fn focused() -> Option<Element> {
+    super::super::focused_element().or_else(|| {
+        let app = NSWorkspace::sharedWorkspace().frontmostApplication()?;
         application(app.processIdentifier())
             .ok()?
             .child("AXFocusedUIElement")
-            .ok()?,
-        &[BUTTONS],
-    )
+            .ok()
+    })
+}
+
+/// Read labels of the focused button, link or menu item, including panels.
+#[must_use]
+pub fn focused_labels() -> Option<Vec<String>> {
+    labels(focused()?, &[BUTTONS])
+}
+
+/// Whether the control that has the keyboard hides what is typed, as a password
+/// field does. Its content is not read. If Accessibility names no text field,
+/// this tells whether an application asked macOS to protect the keyboard, as
+/// browsers do for the password fields of a page.
+#[must_use]
+pub fn focused_secure() -> bool {
+    focused()
+        .and_then(|item| {
+            let role = item.text("AXRole").ok()??;
+            hides(&role, item.secure(&role).ok()?)
+        })
+        .unwrap_or_else(keyboard_protected)
+}
+
+// None if the control is not known to take a text. A terminal or a password
+// manager can protect the keyboard while an ordinary field has the focus.
+fn hides(role: &str, secure: bool) -> Option<bool> {
+    const TEXT: [&str; 3] = ["AXTextField", "AXTextArea", "AXComboBox"];
+    (secure || TEXT.contains(&role)).then_some(secure)
+}
+
+#[link(name = "Carbon", kind = "framework")]
+unsafe extern "C" {
+    fn IsSecureEventInputEnabled() -> u8;
+}
+
+fn keyboard_protected() -> bool {
+    // SAFETY: it takes no argument and only reads a state of the session.
+    unsafe { IsSecureEventInputEnabled() != 0 }
+}
+
+#[test]
+fn an_ordinary_field_is_not_secure_when_another_application_protects_the_keyboard() {
+    for role in ["AXTextField", "AXTextArea", "AXComboBox"] {
+        assert_eq!(hides(role, false), Some(false));
+        assert_eq!(hides(role, true), Some(true));
+    }
+    assert_eq!(hides("AXSecureTextField", true), Some(true));
+    // The page of a browser that does not describe its fields.
+    assert_eq!(hides("AXWebArea", false), None);
 }
 
 /// Identify an enabled button on a document sheet, bound to a unique matching

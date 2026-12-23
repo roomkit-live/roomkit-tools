@@ -67,6 +67,7 @@ macro_rules! query {
 
 query!(_focused_pid, inspect::focused_pid, () -> Option<i32>);
 query!(_focused_labels, inspect::focused_labels, () -> Option<Vec<String>>);
+query!(_focused_secure, inspect::focused_secure, () -> bool);
 query!(_application_exited, inspect::application_exited, (pid: i32) -> bool);
 query!(_has_modal_dialog, inspect::has_modal_dialog, (pid: i32) -> bool);
 query!(_button_labels, inspect::button_labels, (point: Point) -> Option<Vec<String>>);
@@ -217,6 +218,7 @@ pub(super) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(_sheet_button, module)?)?;
     module.add_function(wrap_pyfunction!(_focused_pid, module)?)?;
     module.add_function(wrap_pyfunction!(_focused_labels, module)?)?;
+    module.add_function(wrap_pyfunction!(_focused_secure, module)?)?;
     module.add_function(wrap_pyfunction!(_application_exited, module)?)?;
     module.add_function(wrap_pyfunction!(_has_modal_dialog, module)?)?;
     module.add_function(wrap_pyfunction!(_button_labels, module)?)?;

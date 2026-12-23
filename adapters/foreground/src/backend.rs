@@ -182,7 +182,8 @@ pub trait ForegroundBackend: Debug + Send + Sync {
     /// The names of the control at a point. Never looks for another one.
     fn labels_at(&self, point: Point) -> Labels;
 
-    /// The names of the control that has the keyboard.
+    /// The names of the control that has the keyboard, and whether it hides what
+    /// is typed.
     fn focused_labels(&self) -> Labels;
 
     /// A button of the system at this point: a menu bar item, a dock or a

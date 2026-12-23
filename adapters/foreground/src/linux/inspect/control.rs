@@ -8,6 +8,8 @@ use atspi_connection::common::{ObjectRef, Role, State};
 use futures_util::future::{join, join_all};
 use zbus::Connection;
 
+use crate::Labels;
+
 use super::accessible::{
     Bounds, Point, Space, bounds, child_at, contains, controls, name, path_at, role, states, text,
     windows,
@@ -290,17 +292,17 @@ impl Scene<'_> {
     }
 }
 
-/// Collect the names of the objects that have the keyboard. False if one of
-/// them has a name that cannot be read. None if the active window must be
-/// searched: an event can be late, and the last one of LibreOffice names a
-/// container that does not keep the keyboard. A silent window was searched
-/// already.
+/// Collect the names of the objects that have the keyboard, and whether one of
+/// them hides its text. False if one of them has a name that cannot be read.
+/// None if the active window must be searched: an event can be late, and the
+/// last one of LibreOffice names a container that does not keep the keyboard. A
+/// silent window was searched already.
 pub(super) async fn read_focused(
     bus: &Connection,
     owner: &Owner,
     focused: &[ObjectRef],
     silent: bool,
-    names: &mut Vec<String>,
+    found: &mut Labels,
 ) -> Option<bool> {
     if let Owner::Active(window) = owner
         && !silent
@@ -318,8 +320,9 @@ pub(super) async fn read_focused(
         if label.is_none() && window.is_none_or(|window| window.name != node.name) {
             continue;
         }
+        found.secure |= role == Some(Role::PasswordText);
         match displayed(bus, window.unwrap_or(node), node, label, role).await {
-            Some(label) => names.extend((!label.is_empty()).then_some(label)),
+            Some(label) => found.names.extend((!label.is_empty()).then_some(label)),
             None => complete = false,
         }
     }

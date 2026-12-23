@@ -234,7 +234,10 @@ impl ForegroundBackend for CuaForeground {
     }
 
     fn focused_labels(&self) -> Labels {
-        named(inspect::focused_labels())
+        Labels {
+            secure: inspect::focused_secure(),
+            ..named(inspect::focused_labels())
+        }
     }
 
     fn system_item(&self, point: Point) -> Option<u64> {
