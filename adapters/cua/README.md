@@ -29,6 +29,8 @@ to the package that declares them.
 2. Validate **all** returned gestures against the observed main display size
    before acting. Coordinates are logical points measured from the top left.
    A click sequence expands into individual clicks, each requiring supervision.
+   `gestures::fill_secret` adds a tool that names a saved [secret](../../guide/secrets.md).
+   `begin` refuses its gesture: the host reads the value and types it itself.
 3. Keep one input writer. Verify the target, obtain consent and recheck the
    screen. Pass the expected external foreground PID and a target check to
    `roomkit_tools_cua::begin`. The callback can run several times, including

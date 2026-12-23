@@ -228,6 +228,7 @@ impl PortalForeground {
         };
         match gesture {
             Gesture::Observe | Gesture::Move { .. } => {}
+            Gesture::Fill { .. } => return Err(Error::Refused),
             Gesture::Click { .. } => portal.click(LEFT)?,
             Gesture::RightClick { .. } => portal.click(RIGHT)?,
             Gesture::DoubleClick { .. } => {

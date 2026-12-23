@@ -1,10 +1,12 @@
 //! A text typed in short steps, so that the host can stop between two of them.
 use crate::{Error, NextKey, Permit, Result};
 use std::time::{Duration, Instant};
+use zeroize::Zeroizing;
 
 /// The rest of a text. Every key is up between two steps.
 pub(crate) struct Typing {
-    text: String,
+    // It can be a password: clear it when it is no longer needed.
+    text: Zeroizing<String>,
     typed: usize,
     // Longest part sent at once, in bytes. One character is always allowed.
     limit: usize,
@@ -21,7 +23,7 @@ fn activates(c: char) -> bool {
 impl Typing {
     pub fn new(text: &str, limit: usize) -> Self {
         Self {
-            text: text.to_owned(),
+            text: Zeroizing::new(text.to_owned()),
             typed: 0,
             limit,
             last: Instant::now(),

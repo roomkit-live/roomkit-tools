@@ -9,6 +9,10 @@ User-visible changes by release.
   which ones exist. The host checks the application, asks the person and reads
   the value from the system keychain, 1Password or its own store. The value never
   reaches the model.
+- The Cua adapter's `fill_secret` offers these references as a gesture, outside
+  `catalog`. `Gesture` has a new `Fill` variant that no backend delivers: the
+  host reads the value and types it with the foreground adapter's `Filling`,
+  which stops as soon as the keyboard leaves a field that hides its text.
 - The foreground adapter tells whether the control that has the keyboard hides
   what is typed, as a password field does: `focused_labels` sets the new
   `Labels::secure` on macOS, Linux and Windows. Rust and Python hosts on macOS

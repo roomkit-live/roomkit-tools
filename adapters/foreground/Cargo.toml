@@ -21,6 +21,7 @@ roomkit-tools-cua = { version = "0.7.0", path = "../cua" }
 image = { version = "0.25", default-features = false }
 raw-window-handle = "0.6"
 thiserror = "2"
+zeroize = "1.8"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 roomkit-tools-computer-use = { version = "0.7.0", path = "../../crates/roomkit-tools-computer-use", features = ["macos-desktop"] }

@@ -20,6 +20,7 @@ mod backend;
 mod error;
 mod frame;
 mod host;
+mod secret;
 #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
 mod typing;
 
@@ -31,6 +32,7 @@ pub use frame::{DesktopWindow, DisplayArea, Frame, FrameReader, Labels, Surfaces
 pub use host::{Host, Log};
 pub use raw_window_handle;
 pub use roomkit_tools_cua::gestures;
+pub use secret::Filling;
 
 #[cfg(target_os = "macos")]
 mod macos;

@@ -143,6 +143,9 @@ pub fn begin(
     if matches!(gesture, Gesture::Observe) {
         return Ok(None);
     }
+    if matches!(gesture, Gesture::Fill { .. }) {
+        return Err(refused());
+    }
     if let Gesture::Type { text } = gesture {
         let mut input = TextInput::open(text, pid, &still_target)?;
         type_text(text, |chunk| input.commit(chunk, &still_target))?;
@@ -165,7 +168,7 @@ pub fn begin(
     }
 
     match gesture {
-        Gesture::Observe | Gesture::Type { .. } | Gesture::Move { .. } => {}
+        Gesture::Observe | Gesture::Type { .. } | Gesture::Fill { .. } | Gesture::Move { .. } => {}
         Gesture::Press { key } => {
             let (modifiers, key) = parse_shortcut(key)?;
             let modifiers = modifiers.iter().map(String::as_str).collect::<Vec<_>>();

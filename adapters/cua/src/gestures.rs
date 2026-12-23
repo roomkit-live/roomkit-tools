@@ -32,7 +32,12 @@ pub enum Gesture {
     Type { text: String },
     /// Send one key or shortcut.
     Press { key: String },
+    /// Fill in a secret, named by its reference. The host reads the value and
+    /// delivers it itself: no backend accepts this gesture.
+    Fill { secret: String },
 }
+
+const FILL: &str = "fill_secret";
 
 fn invalid() -> ToolError {
     ToolError::InvalidInput("Invalid desktop gesture".into())
@@ -49,7 +54,7 @@ impl Gesture {
             | Self::LongPress { x, y }
             | Self::Move { x, y }
             | Self::Scroll { x, y, .. } => Some((x, y)),
-            Self::Observe | Self::Type { .. } | Self::Press { .. } => None,
+            Self::Observe | Self::Type { .. } | Self::Press { .. } | Self::Fill { .. } => None,
         }
     }
     /// Check coordinates, text, scroll limits and shortcuts before delivery.
@@ -58,7 +63,7 @@ impl Gesture {
     /// Returns an invalid input error for an unsupported gesture.
     pub fn validate(&self, (width, height): (u32, u32)) -> Result<(), ToolError> {
         match self {
-            Self::Type { text }
+            Self::Type { text } | Self::Fill { secret: text }
                 if text.trim().is_empty()
                     || text.len() > 1024
                     || text.chars().any(|c| {
@@ -80,7 +85,8 @@ impl Gesture {
             | Self::LongPress { .. }
             | Self::Move { .. }
             | Self::Scroll { .. }
-            | Self::Type { .. } => Ok(()),
+            | Self::Type { .. }
+            | Self::Fill { .. } => Ok(()),
         }
     }
     /// Whether this operation presses a pointer button.
@@ -106,6 +112,7 @@ impl Gesture {
             Self::Scroll { .. } => "scroll",
             Self::Press { .. } => "press",
             Self::Type { .. } => "type",
+            Self::Fill { .. } => FILL,
             Self::Observe => "observe",
         }
     }
@@ -238,6 +245,12 @@ struct Text {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+struct Secret {
+    secret: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct Empty {}
 
 /// Portable host-only catalogue. The driver never receives a raw tool call.
@@ -302,9 +315,62 @@ pub fn catalog() -> &'static [GestureTool] {
     &TOOLS
 }
 
+/// The tool that names a secret to fill in, for these references only. It is
+/// not in [`catalog`]: offer it when the person has set up a secret, and ask them
+/// before each use. The value never goes through a tool call.
+#[must_use]
+pub fn fill_secret(references: Vec<String>) -> GestureTool {
+    let mut tool = tool(
+        FILL,
+        "Fill in a password or another secret that the person saved, by its reference. You never see the value. Click its field first: the keyboard must be in a field that hides what is typed.",
+        |Secret { secret }| Ok(vec![Gesture::Fill { secret }]),
+    );
+    tool.definition.input_schema["properties"]["secret"]["enum"] = json!(references);
+    let decode = tool.decode;
+    tool.decode = Box::new(move |args| {
+        if references.iter().any(|known| args["secret"] == **known) {
+            decode(args)
+        } else {
+            Err(invalid())
+        }
+    });
+    tool
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_known_reference_can_be_filled_in() {
+        let known = "secret://portal/password".to_owned();
+        let tool = fill_secret(vec![known.clone()]);
+        assert_eq!(tool.definition().name, "fill_secret");
+        let schema = &tool.definition().input_schema;
+        assert_eq!(schema["properties"]["secret"]["enum"], json!([known]));
+        assert_eq!(schema["required"], json!(["secret"]));
+        assert_eq!(schema["additionalProperties"], false);
+        let gestures = tool.decode(json!({ "secret": known })).unwrap();
+        assert_eq!(
+            gestures,
+            [Gesture::Fill {
+                secret: known.clone()
+            }]
+        );
+        assert!(gestures[0].validate((1, 1)).is_ok());
+        assert_eq!(gestures[0].kind(), "fill_secret");
+        assert_eq!(gestures[0].point(), None);
+        for wrong in [
+            json!({"secret": "secret://portal/pin"}),
+            json!({"secret": [known]}),
+            json!({"secret": known, "text": "x"}),
+            json!({}),
+            json!([known]),
+        ] {
+            assert!(tool.decode(wrong).is_err());
+        }
+        assert!(catalog().iter().all(|tool| tool.definition().name != FILL));
+    }
 
     fn lookup(name: &str) -> &'static GestureTool {
         catalog()

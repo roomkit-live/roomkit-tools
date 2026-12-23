@@ -71,6 +71,10 @@ sharing session, and on Windows the UI Automation thread.
    in short parts and `permit` is asked before each one, with
    `NextKey::Activating` when the key could press a focused button. Dropping it
    stops the text and releases a held button.
+6. No backend delivers `Gesture::Fill`. Read the [secret](../../guide/secrets.md)
+   after the user approves, then type it with `Filling::begin`. It starts and
+   continues only while the keyboard is in a field that hides its text, and
+   returns `NotHidden` otherwise. Poll it like any `Ongoing`.
 
 Cua refuses keyboard input to the security prompts it recognizes on macOS. The
 Linux and Windows backends have no such list: Windows only refuses a window with

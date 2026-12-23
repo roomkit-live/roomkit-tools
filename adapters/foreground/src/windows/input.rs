@@ -463,6 +463,7 @@ impl Shared {
         let click = [mouse(MOUSEEVENTF_LEFTDOWN, 0), mouse(MOUSEEVENTF_LEFTUP, 0)];
         match gesture {
             Gesture::Observe | Gesture::Move { .. } => {}
+            Gesture::Fill { .. } => return Err(Error::Refused),
             Gesture::Click { .. } => self.send_inputs(&click)?,
             Gesture::DoubleClick { .. } => self.send_inputs(&[click, click].concat())?,
             Gesture::RightClick { .. } => self.send_inputs(&[

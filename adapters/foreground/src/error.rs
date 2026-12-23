@@ -58,4 +58,7 @@ pub enum Error {
     /// key could activate it.
     #[error("the focused control was not identified in time")]
     Unidentified,
+    /// A secret only goes to a field that hides what is typed.
+    #[error("the focused control does not hide what is typed")]
+    NotHidden,
 }
