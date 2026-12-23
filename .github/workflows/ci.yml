@@ -60,7 +60,8 @@ jobs:
 
   cua:
     name: Embedded Cua Driver
-    runs-on: macos-latest
+    # GitHub is short of Apple silicon runners. Its Intel ones start at once.
+    runs-on: macos-26-intel
     timeout-minutes: 30
     env:
       MACOSX_DEPLOYMENT_TARGET: "14.0"
@@ -69,6 +70,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions-rust-lang/setup-rust-toolchain@ecabd13d1c56bd1345c230e542e9144811ad706f # v2.0.0
+        with:
+          cache-workspaces: |
+            .
+            adapters/cua
       - run: cargo fmt --manifest-path adapters/cua/Cargo.toml -- --check
       - run: cargo clippy --locked --manifest-path adapters/cua/Cargo.toml --all-targets -- -D warnings
       - run: cargo test --locked --manifest-path adapters/cua/Cargo.toml
@@ -85,7 +90,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-24.04, windows-latest]
+        os: [macos-26-intel, ubuntu-24.04, windows-latest]
     env:
       MACOSX_DEPLOYMENT_TARGET: "14.0"
     steps:
@@ -98,6 +103,9 @@ jobs:
           sudo apt-get install --yes --no-install-recommends \
             pkg-config libpipewire-0.3-dev libspa-0.2-dev libclang-dev
       - uses: actions-rust-lang/setup-rust-toolchain@ecabd13d1c56bd1345c230e542e9144811ad706f # v2.0.0
+        with:
+          cache-workspaces: |
+            adapters/foreground
       - run: cargo fmt --manifest-path adapters/foreground/Cargo.toml -- --check
       - run: cargo clippy --locked --manifest-path adapters/foreground/Cargo.toml --all-targets --all-features -- -D warnings
       - run: cargo test --locked --manifest-path adapters/foreground/Cargo.toml --all-features
