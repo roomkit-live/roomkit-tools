@@ -2563,6 +2563,7 @@ dependencies = [
  "roomkit-tools-recipe",
  "roomkit-tools-schedule",
  "roomkit-tools-search",
+ "roomkit-tools-secrets",
  "roomkit-tools-telephony",
  "roomkit-tools-ui",
  "roomkit-tools-watches",
@@ -2601,6 +2602,18 @@ dependencies = [
  "tokio",
  "tokio-util",
  "url",
+]
+
+[[package]]
+name = "roomkit-tools-secrets"
+version = "0.7.0"
+dependencies = [
+ "roomkit-tools-core",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio-util",
+ "zeroize",
 ]
 
 [[package]]
@@ -4247,6 +4260,9 @@ name = "zeroize"
 version = "1.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e13084392c5e4bc371903e2935a5eaeed24905a7511356b883835e18a78f6879"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "zerotrie"

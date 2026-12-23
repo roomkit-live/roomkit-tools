@@ -103,6 +103,7 @@ use roomkit_tools_ocr::OcrTool;
 use roomkit_tools_pdf::PdfReadTool;
 use roomkit_tools_recipe::RecipeTool;
 use roomkit_tools_search::WebSearchTool;
+use roomkit_tools_secrets::ListSecretsTool;
 use roomkit_tools_watches::WatchTool;
 use roomkit_tools_weather::WeatherTool;
 use roomkit_tools_web::WebFetchTool;
@@ -373,6 +374,11 @@ adapter!(
 adapter!(
     /// Read current smart home device states.
     GetHomeStatus, HomeStatusTool, get_home_status, "get_home_status"
+);
+
+adapter!(
+    /// List the secrets that a model can name, without any value.
+    ListSecrets, ListSecretsTool, list_secrets, "list_secrets"
 );
 
 adapter!(

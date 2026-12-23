@@ -1,8 +1,8 @@
 {
  "rustdoc": "1.99.1 (58cf8f9c3 2026-10-13)",
  "counts": {
-  "items": 83,
-  "methods": 80,
+  "items": 84,
+  "methods": 81,
   "associated_constants": 0,
   "trait_methods": 0,
   "fields": 0,
@@ -924,6 +924,34 @@
        {
         "name": "tool",
         "type": "ListTool"
+       }
+      ],
+      "returns": "Self",
+      "where": null
+     }
+    ],
+    "constants": [],
+    "impls": [
+     "Clone",
+     "Debug",
+     "Tool"
+    ],
+    "fields": []
+   },
+   {
+    "path": "roomkit_tools_roomkit::ListSecrets",
+    "kind": "struct",
+    "decl": "pub struct ListSecrets { }",
+    "non_exhaustive": false,
+    "methods": [
+     {
+      "name": "new",
+      "async": false,
+      "receiver": null,
+      "params": [
+       {
+        "name": "tool",
+        "type": "ListSecretsTool"
        }
       ],
       "returns": "Self",

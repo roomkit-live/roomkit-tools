@@ -72,6 +72,7 @@ them from the root of `roomkit-tools`. The catalogue also works on its own.
 | Checklists | `manage_checklist` | [Checklists](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/checklist.md) |
 | Account tools | Apple Mail Inbox and five delegated Microsoft Graph services | [Accounts](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/accounts.md) |
 | Calendar and reminders | `get_agenda`, `get_reminders` | [Calendar and reminders](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/agenda.md) |
+| Secrets | `list_secrets` | [Secrets](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/secrets.md) |
 | Smart home | `get_home_status`, `control_home_device` | [Smart home](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/home.md) |
 | Recipes | `manage_recipe` | [Recipes](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/recipe.md) |
 | Clock | `get_current_time`, `get_date_info`, `convert_time` | [Clock](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/clock.md) |

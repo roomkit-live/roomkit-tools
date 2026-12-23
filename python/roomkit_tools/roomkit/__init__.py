@@ -55,6 +55,7 @@ from .network import NetworkCheck, NetworkDevices
 from .plans import PlanCreate, PlanDelete, PlanList, PlanRead, PlanUpdate
 from .recipe import ManageRecipe
 from .run_tests import RunTests
+from .secrets import ListSecrets
 from .telephony import (
     TelephonyBlindTransfer,
     TelephonyCall,
@@ -146,6 +147,7 @@ __all__ = [
     "GetDateInfo",
     "ControlHomeDevice",
     "GetHomeStatus",
+    "ListSecrets",
     "ManageRecipe",
     "GetRoute",
     "GetWeather",

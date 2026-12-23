@@ -23,6 +23,7 @@ distinguishes development builds from available previews.
 | [Checklists](checklist.md) | Shopping and packing lists with host-managed storage |
 | [Apple Mail and Microsoft Graph](accounts.md) | Scope each operation to one account and conversation |
 | [Calendar and reminders](agenda.md) | Read events and open reminders from independent providers |
+| [Secrets](secrets.md) | Let an agent use a password by reference, from the system keychain or 1Password, without its value |
 | [Smart home](home.md) | Read states and control lights and switches with separate permissions |
 | [Recipes](recipe.md) | Ingredients and step-by-step navigation with host storage |
 | [Clock](clock.md) | Offline world clocks, calendar dates and time conversions |

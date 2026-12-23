@@ -23,6 +23,7 @@ roomkit-tools-recipe.workspace = true
 roomkit-tools-automations.workspace = true
 roomkit-tools-watches.workspace = true
 roomkit-tools-home.workspace = true
+roomkit-tools-secrets = { workspace = true, features = ["keychain", "one-password"] }
 roomkit-tools-maps.workspace = true
 roomkit-tools-weather.workspace = true
 roomkit-tools-web.workspace = true

@@ -58,6 +58,7 @@ CRATES = (
     "roomkit_tools_automations",
     "roomkit_tools_watches",
     "roomkit_tools_home",
+    "roomkit_tools_secrets",
     "roomkit_tools_maps",
     "roomkit_tools_weather",
     "roomkit_tools_web",

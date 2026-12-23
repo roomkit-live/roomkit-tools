@@ -545,6 +545,18 @@
     "definition": ["property"],
     "handler": ["async def", "name", "arguments"]
   },
+  "roomkit_tools.ListSecrets": {
+    "__init__": ["def", "tool"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
+  "roomkit_tools.ListSecretsTool": {
+    "__init__": ["def", "vault"],
+    "call": ["async def", "arguments"],
+    "create": ["async classmethod", "vault"],
+    "definition": ["staticmethod"],
+    "list_secrets": ["async def"]
+  },
   "roomkit_tools.ListTool": {
     "__init__": ["def", "native"],
     "__native__": ["native", "native"],
@@ -1440,6 +1452,40 @@
   },
   "roomkit_tools.search.SearchBackend": {
     "capabilities": ["property"]
+  },
+  "roomkit_tools.secrets.KeychainBackend": {
+    "__init__": ["def", "service"],
+    "check": ["def", "locator"],
+    "name": ["def"],
+    "read": ["async def", "locator", "field"],
+    "remove": ["async def", "locator"],
+    "store": ["async def", "locator", "values"]
+  },
+  "roomkit_tools.secrets.OnePasswordBackend": {
+    "__init__": ["def", "*", "name='1password'", "program='op'", "account=None", "timeout=60.0"],
+    "check": ["def", "locator"],
+    "name": ["def"],
+    "read": ["async def", "locator", "field"]
+  },
+  "roomkit_tools.secrets.SecretBackend": {
+    "check": ["def", "locator"],
+    "name": ["def"],
+    "read": ["async def", "locator", "field"]
+  },
+  "roomkit_tools.secrets.SecretEntry": {
+    "__init__": ["def", "alias", "backend", "locator", "fields", "applications", "label=None"],
+    "references": ["def"],
+    "title": ["def"]
+  },
+  "roomkit_tools.secrets.SecretValue": {
+    "__init__": ["def", "value"],
+    "expose": ["def"]
+  },
+  "roomkit_tools.secrets.SecretVault": {
+    "__init__": ["def", "entries", "backends"],
+    "check_fill": ["def", "reference", "application"],
+    "entries": ["def"],
+    "read_for_fill": ["async def", "reference", "application"]
   },
   "roomkit_tools.watches.MemoryWatchStore": {
     "__init__": ["def"],

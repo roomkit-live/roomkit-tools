@@ -302,6 +302,13 @@ fn assistant() -> Vec<(String, Value)> {
             category,
             only_on
         ),
+        dump!(
+            roomkit_tools_secrets::OnePasswordConfig::default(),
+            name,
+            program,
+            account,
+            timeout
+        ),
         dump!(roomkit_tools_agenda::GetAgendaInput::default(), date),
         dump!(roomkit_tools_agenda::GetRemindersInput::default(), date),
     ]

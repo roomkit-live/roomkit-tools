@@ -141,6 +141,7 @@ from .roomkit import (
     Glob,
     Grep,
     List,
+    ListSecrets,
     MakeDirectory,
     ManageAutomations,
     ManageChecklist,
@@ -195,6 +196,7 @@ from .roomkit import (
 )
 from .schedule import Schedule, ScheduleEventSource
 from .search import WebSearchTool
+from .secrets import ListSecretsTool
 from .telephony import (
     TelephonyBackend,
     TelephonyBlindTransferTool,
@@ -406,6 +408,8 @@ __all__ = [
     "ControlHomeDevice",
     "HomeStatusTool",
     "GetHomeStatus",
+    "ListSecretsTool",
+    "ListSecrets",
     "RecipeTool",
     "ManageRecipe",
     "RouteTool",

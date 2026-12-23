@@ -199,6 +199,7 @@ mod process;
 mod recipe;
 mod runtime;
 mod search;
+mod secrets;
 mod ui;
 mod watches;
 mod weather;
@@ -461,6 +462,8 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<clock::PythonClockContract>()?;
     module.add_class::<home::PythonHomeControlContract>()?;
     module.add_class::<home::PythonHomeContract>()?;
+    module.add_class::<secrets::PythonSecretVault>()?;
+    module.add_class::<secrets::PythonSecretStore>()?;
     module.add_class::<recipe::PythonRecipeContract>()?;
     module.add_class::<checklist::PythonChecklistTool>()?;
     module.add_class::<ui::PythonUiSession>()?;

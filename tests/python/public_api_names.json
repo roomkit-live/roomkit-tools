@@ -92,6 +92,8 @@
     "InvalidInputError",
     "LimitExceededError",
     "List",
+    "ListSecrets",
+    "ListSecretsTool",
     "ListTool",
     "LlamaOcr",
     "LocalDesktop",
@@ -434,6 +436,7 @@
     "Glob",
     "Grep",
     "List",
+    "ListSecrets",
     "MakeDirectory",
     "ManageAutomations",
     "ManageChecklist",
@@ -606,6 +609,9 @@
   "roomkit_tools.roomkit.run_tests": [
     "RunTests"
   ],
+  "roomkit_tools.roomkit.secrets": [
+    "ListSecrets"
+  ],
   "roomkit_tools.roomkit.telephony": [
     "TelephonyBlindTransfer",
     "TelephonyCall",
@@ -646,6 +652,15 @@
     "OpenAISearch",
     "SearchBackend",
     "WebSearchTool"
+  ],
+  "roomkit_tools.secrets": [
+    "KeychainBackend",
+    "ListSecretsTool",
+    "OnePasswordBackend",
+    "SecretBackend",
+    "SecretEntry",
+    "SecretValue",
+    "SecretVault"
   ],
   "roomkit_tools.telephony": [
     "TelephonyBackend",

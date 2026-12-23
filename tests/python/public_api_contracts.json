@@ -185,6 +185,11 @@
    "input": "ListInput",
    "output": "PathPage"
   },
+  "list_secrets": {
+   "class": "roomkit_tools.ListSecretsTool",
+   "input": "ListSecretsInput",
+   "output": "ListSecretsResult"
+  },
   "make_directory": {
    "class": "roomkit_tools.MakeDirectoryTool",
    "input": "MakeDirectoryInput",
@@ -1274,6 +1279,14 @@
     "path"
    ]
   },
+  "ListSecretsInput": {
+   "fields": []
+  },
+  "ListSecretsResult": {
+   "fields": [
+    "secrets"
+   ]
+  },
   "MakeDirectoryInput": {
    "fields": [
     "path"
@@ -1996,6 +2009,13 @@
     "input_tokens",
     "output_tokens",
     "search_requests"
+   ]
+  },
+  "SecretRow": {
+   "fields": [
+    "applications",
+    "references",
+    "title"
    ]
   },
   "SelectedTextInput": {

@@ -4,6 +4,11 @@ User-visible changes by release.
 
 ## Unreleased
 
+- Add [secret references](guide/secrets.md) for Rust, Python and RoomKit. A model
+  names a password with `secret://portal/password` and `list_secrets` tells it
+  which ones exist. The host checks the application, asks the person and reads
+  the value from the system keychain, 1Password or its own store. The value never
+  reaches the model.
 - The foreground adapter tells whether the control that has the keyboard hides
   what is typed, as a password field does: `focused_labels` sets the new
   `Labels::secure` on macOS, Linux and Windows. Rust and Python hosts on macOS

@@ -74,6 +74,7 @@ from roomkit_tools.plans import (
 )
 from roomkit_tools.recipe import RecipeTool
 from roomkit_tools.search import WebSearchTool
+from roomkit_tools.secrets import ListSecretsTool
 from roomkit_tools.telephony import (
     TelephonyBlindTransferTool,
     TelephonyCallTool,
@@ -174,6 +175,7 @@ def definitions() -> list[dict]:
         DateInfoTool,
         HomeControlTool,
         HomeStatusTool,
+        ListSecretsTool,
         RecipeTool,
         RouteTool,
         WeatherTool,

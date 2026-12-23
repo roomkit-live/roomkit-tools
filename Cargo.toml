@@ -49,6 +49,7 @@ roomkit-tools-recipe = { version = "0.7.0", path = "crates/roomkit-tools-recipe"
 roomkit-tools-automations = { version = "0.7.0", path = "crates/roomkit-tools-automations" }
 roomkit-tools-watches = { version = "0.7.0", path = "crates/roomkit-tools-watches" }
 roomkit-tools-home = { version = "0.7.0", path = "crates/roomkit-tools-home" }
+roomkit-tools-secrets = { version = "0.7.0", path = "crates/roomkit-tools-secrets" }
 roomkit-tools-maps = { version = "0.7.0", path = "crates/roomkit-tools-maps" }
 roomkit-tools-weather = { version = "0.7.0", path = "crates/roomkit-tools-weather" }
 roomkit-tools-web = { version = "0.7.0", path = "crates/roomkit-tools-web" }
@@ -56,6 +57,15 @@ roomkit-tools-web = { version = "0.7.0", path = "crates/roomkit-tools-web" }
 htmlmark = "0.1"
 roomkit-tools-http = { version = "0.7.0", path = "crates/roomkit-tools-http" }
 roomkit-tools-search = { version = "0.7.0", path = "crates/roomkit-tools-search", default-features = false }
+
+# Values of the secrets crate: cleared from memory, and kept in the keychain of
+# the system. The Secret Service store is the D-Bus one in Rust, so that a wheel
+# needs no C library.
+zeroize = { version = "1.8", features = ["serde"] }
+keyring-core = "1"
+apple-native-keyring-store = { version = "1", default-features = false }
+windows-native-keyring-store = { version = "1", default-features = false }
+zbus-secret-service-keyring-store = { version = "2", default-features = false }
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

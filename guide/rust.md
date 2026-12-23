@@ -65,6 +65,7 @@ Run `cargo doc --workspace --no-deps --open` for field-level API documentation.
 | [`roomkit-tools-checklist`](checklist.md) | One local checklist per host-selected scope |
 | [`roomkit-tools-accounts`](accounts.md) | Read-only Apple Mail and delegated Microsoft Graph operations |
 | [`roomkit-tools-agenda`](agenda.md) | A daily agenda and open reminders with host-selected backends |
+| [`roomkit-tools-secrets`](secrets.md) | Name passwords by reference and read them from the system keychain or 1Password (`keychain`, `one-password`) |
 | [`roomkit-tools-home`](home.md) | Read states and authorize light or switch commands through Hubitat MCP or injected providers |
 | [`roomkit-tools-recipe`](recipe.md) | Guide a recipe and retain the current step |
 | [`roomkit-tools-clock`](clock.md) | Compare clocks, inspect calendar dates and convert wall time |

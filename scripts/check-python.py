@@ -95,6 +95,7 @@ CORE_TESTS = [
     ("test_agenda.py", None),
     ("test_clock.py", None),
     ("test_home.py", None),
+    ("test_secrets.py", None),
     ("test_recipe.py", None),
     ("test_automations.py", None),
     ("test_watches.py", None),
