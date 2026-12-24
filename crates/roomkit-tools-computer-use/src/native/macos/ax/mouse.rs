@@ -41,6 +41,11 @@ fn changed() -> ToolError {
 }
 
 fn hit(point: CGPoint) -> Result<Element> {
+    find(point)?.ok_or_else(changed)
+}
+
+// None if no element takes part in Accessibility at this point.
+fn find(point: CGPoint) -> Result<Option<Element>> {
     let bounds = CGDisplayBounds(CGMainDisplayID());
     if !(0.0..bounds.size.width).contains(&point.x) || !(0.0..bounds.size.height).contains(&point.y)
     {
@@ -58,14 +63,17 @@ fn hit(point: CGPoint) -> Result<Element> {
         )]
         let result =
             AXUIElementCopyElementAtPosition(&system, point.x as f32, point.y as f32, &mut raw);
-        if result != 0 {
-            return Err(changed());
+        match result {
+            0 => {}
+            // Unsupported, not implemented or no value.
+            -25205 | -25208 | -25212 => return Ok(None),
+            _ => return Err(changed()),
         }
         let object = CFRetained::from_raw(NonNull::new(raw).ok_or_else(changed)?);
         if AXUIElementGetPid(&object, &mut pid) != 0 || pid <= 0 {
             return Err(changed());
         }
-        Element::new(object, pid)
+        Element::new(object, pid).map(Some)
     }
 }
 

@@ -1,13 +1,21 @@
 //! Read-only inspection at a single point or the focused control.
 //! No accessibility actions, window titles or text field values.
-use super::{Element, application, hit};
-use crate::{DesktopWindow, native::tree::Element as _};
+use super::{Element, application, find};
+use crate::{
+    DesktopWindow,
+    native::{Result, tree::Element as _},
+};
 use objc2_app_kit::{NSRunningApplication, NSWorkspace};
 use objc2_core_foundation::{CFNumber, CFURL, CGPoint};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-fn at((x, y): (u32, u32)) -> Option<Element> {
-    hit(CGPoint::new(x.into(), y.into())).ok()
+fn at(point: (u32, u32)) -> Option<Element> {
+    look(point).ok()?
+}
+
+// None if no element takes part in Accessibility there.
+fn look((x, y): (u32, u32)) -> Result<Option<Element>> {
+    find(CGPoint::new(x.into(), y.into()))
 }
 
 // The controls that one press activates.
@@ -26,66 +34,85 @@ const OTHERS: &[&str] = &[
     "AXDockItem",
 ];
 
-fn labels(mut item: Element, roles: &[&[&str]]) -> Option<Vec<String>> {
+// An error means that the application did not answer, or not completely: the
+// control can then be any of those below. No label means that it answered.
+fn labels(mut item: Element, roles: &[&[&str]]) -> Result<Vec<String>> {
     // Web content can expose text or an icon below the actual control.
     for _ in 0..=2 {
-        match item.public_role().ok()??.as_str() {
+        let Some(role) = item.public_role()? else {
+            break;
+        };
+        match role.as_str() {
             role if roles.iter().any(|known| known.contains(&role)) => {
-                return Some(
-                    ["AXTitle", "AXDescription", "AXHelp"]
-                        .into_iter()
-                        .filter_map(|key| item.text(key).ok()?)
-                        .collect(),
-                );
+                let mut labels = Vec::new();
+                for key in ["AXTitle", "AXDescription", "AXHelp"] {
+                    labels.extend(item.text(key)?);
+                }
+                return Ok(labels);
             }
-            "AXStaticText" | "AXImage" | "AXGroup" => item = item.child("AXParent").ok()?,
-            _ => return None,
+            "AXStaticText" | "AXImage" | "AXGroup" => match parent(&item)? {
+                Some(parent) => item = parent,
+                None => break,
+            },
+            _ => break,
         }
     }
-    None
+    Ok(Vec::new())
+}
+
+// None at the top, or where another process hosts the content.
+fn parent(item: &Element) -> Result<Option<Element>> {
+    let parent = item.attribute("AXParent")?;
+    Ok(parent.and_then(|parent| Element::new(parent, item.pid).ok()))
 }
 
 /// Read labels of a public button, link or menu item at the requested point.
+/// Empty if there is none or if it has no label. `None` if the application did
+/// not answer: the control is then unknown, not harmless.
 #[must_use]
 pub fn button_labels(point: (u32, u32)) -> Option<Vec<String>> {
-    labels(at(point)?, &[BUTTONS])
+    let Some(item) = look(point).ok()? else {
+        return Some(Vec::new());
+    };
+    labels(item, &[BUTTONS]).ok()
 }
 
 /// Read labels of the control at the requested point. In addition to what
 /// [`button_labels`] reads: check boxes, tabs, pop-ups, sliders, text fields,
 /// menu titles, and the icons of the Dock and of a launcher. Never what a
-/// control contains or its value.
+/// control contains or its value. Empty and `None` mean the same as there.
 #[must_use]
 pub fn control_labels(point: (u32, u32)) -> Option<Vec<String>> {
-    let item = at(point)?;
-    let labels = labels(item.clone(), &[BUTTONS, OTHERS]);
-    if labels
-        .iter()
-        .flatten()
-        .any(|label| !label.trim().is_empty())
-    {
-        return labels;
+    let Some(item) = look(point).ok()? else {
+        return Some(Vec::new());
+    };
+    let labels = labels(item.clone(), &[BUTTONS, OTHERS]).ok()?;
+    if labels.iter().any(|label| !label.trim().is_empty()) {
+        return Some(labels);
     }
     // Only then: a cell can hold a button next to the label of its row.
-    icon(&item).map(|(_, label)| vec![label]).or(labels)
+    let icon = icon(&item).ok()?;
+    Some(icon.map_or(labels, |(_, label)| vec![label]))
 }
 
 /// Identifier and label of the cell that holds only this icon and its label.
-fn icon(item: &Element) -> Option<(String, String)> {
-    let cell = item.child("AXParent").ok()?;
-    if cell.public_role().ok()?? != "AXCell" {
-        return None;
-    }
-    let id = cell.text("AXIdentifier").ok()??;
-    let (children, more) = cell.elements("AXChildren", 2).ok()?;
-    let [_, label] = children.as_slice() else {
-        return None;
+fn icon(item: &Element) -> Result<Option<(String, String)>> {
+    let Some(cell) = parent(item)? else {
+        return Ok(None);
     };
-    if more || label.public_role().ok()?? != "AXStaticText" {
-        return None;
+    if cell.public_role()?.as_deref() != Some("AXCell") {
+        return Ok(None);
     }
-    let label = label.text("AXValue").ok()??;
-    (!id.is_empty() && !label.is_empty()).then_some((id, label))
+    let id = cell.text("AXIdentifier")?.unwrap_or_default();
+    let (children, more) = cell.elements("AXChildren", 2)?;
+    let [_, label] = children.as_slice() else {
+        return Ok(None);
+    };
+    if more || label.public_role()?.as_deref() != Some("AXStaticText") {
+        return Ok(None);
+    }
+    let label = label.text("AXValue")?.unwrap_or_default();
+    Ok((!id.is_empty() && !label.is_empty()).then_some((id, label)))
 }
 
 /// Process owning the system's keyboard focus, when exposed by Accessibility.
@@ -129,20 +156,30 @@ pub fn has_modal_dialog(pid: i32) -> bool {
             .is_ok_and(modal)
 }
 
-fn focused() -> Option<Element> {
-    super::super::focused_element().or_else(|| {
-        let app = NSWorkspace::sharedWorkspace().frontmostApplication()?;
-        application(app.processIdentifier())
-            .ok()?
-            .child("AXFocusedUIElement")
-            .ok()
-    })
+// None if the application in front answers that nothing has the keyboard.
+fn focused() -> Result<Option<Element>> {
+    // Some applications only answer for themselves.
+    if let Ok(Some(item)) = super::super::focused_element() {
+        return Ok(Some(item));
+    }
+    let Some(front) = NSWorkspace::sharedWorkspace().frontmostApplication() else {
+        return Ok(None);
+    };
+    let app = application(front.processIdentifier())?;
+    let focus = app.attribute("AXFocusedUIElement")?;
+    focus.map(|item| Element::new(item, app.pid)).transpose()
 }
 
 /// Read labels of the focused button, link or menu item, including panels.
+/// Empty if another control or nothing has the keyboard, or if it has no label.
+/// `None` if the application did not answer: the control is then unknown, not
+/// harmless.
 #[must_use]
 pub fn focused_labels() -> Option<Vec<String>> {
-    labels(focused()?, &[BUTTONS])
+    let Some(item) = focused().ok()? else {
+        return Some(Vec::new());
+    };
+    labels(item, &[BUTTONS]).ok()
 }
 
 /// Whether the control that has the keyboard hides what is typed, as a password
@@ -152,6 +189,8 @@ pub fn focused_labels() -> Option<Vec<String>> {
 #[must_use]
 pub fn focused_secure() -> bool {
     focused()
+        .ok()
+        .flatten()
         .and_then(|item| {
             let role = item.text("AXRole").ok()??;
             hides(&role, item.secure(&role).ok()?)
@@ -291,7 +330,7 @@ pub fn panel_hit(point: (u32, u32)) -> Option<(i32, Option<u64>)> {
                 .to_file_path()?
                 .hash(&mut hash);
         } else {
-            icon(&item)?.hash(&mut hash);
+            icon(&item).ok()??.hash(&mut hash);
         }
         Some(hash.finish())
     };

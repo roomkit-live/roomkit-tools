@@ -346,28 +346,28 @@ fn system_wide() -> Result<CFRetained<CFType>> {
 // A non-activating panel can own the keyboard while a different process
 // owns the menu bar. Read the focused element directly from the system.
 pub(super) fn focused_pid() -> Option<i32> {
-    focused_element().map(|element| element.pid)
+    focused_element().ok().flatten().map(|element| element.pid)
 }
 
-fn focused_element() -> Option<Element> {
-    let system = system_wide().ok()?;
+fn focused_element() -> Result<Option<Element>> {
+    let system = system_wide()?;
     let key = CFString::from_str("AXFocusedUIElement");
     let mut ptr = std::ptr::null_mut();
     let mut pid = 0;
     // SAFETY: Copy returns an owned attribute. Validate its type before
     // asking AX for the owning process. No text field value is read.
     unsafe {
-        if AXUIElementCopyAttributeValue(&system, &key, &mut ptr) != 0 {
-            return None;
+        if !present(AXUIElementCopyAttributeValue(&system, &key, &mut ptr))? {
+            return Ok(None);
         }
-        let value = CFRetained::from_raw(NonNull::new(ptr)?);
+        let value = CFRetained::from_raw(NonNull::new(ptr).ok_or_else(stale)?);
         if CFGetTypeID(Some(&value)) != AXUIElementGetTypeID()
             || AXUIElementGetPid(&value, &mut pid) != 0
             || pid <= 0
         {
-            return None;
+            return Err(stale());
         }
-        Element::new(value, pid).ok()
+        Element::new(value, pid).map(Some)
     }
 }
 

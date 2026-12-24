@@ -22,6 +22,11 @@ User-visible changes by release.
   pop-ups, sliders, text fields, menu titles, and Dock and launcher icons, as
   the Linux and Windows backends do. Rust and Python hosts can read the same
   names with [`control_labels`](guide/python.md#supervised-foreground-access-on-macos).
+- On macOS, `button_labels`, `control_labels` and `focused_labels` return `None`
+  only if the application did not answer, and an empty list for a control without
+  a label. The foreground adapter then sets `answered: false`, as on Linux and
+  Windows. A busy application looked like one with nothing to report, so a host
+  could click its button without asking.
 - On macOS, the foreground adapter reports `LocalInput` when a key or a mouse
   button held by the user stops an input, as on Windows. A click that stopped a
   long text was reported as a keyboard failure.

@@ -67,7 +67,12 @@ def focused_pid() -> int | None:
 
 
 def focused_labels() -> list[str] | None:
-    """Read labels of the focused control without reading text field values."""
+    """Read labels of the focused button, link or menu item.
+
+    Empty if another control or nothing has the keyboard, or if it has no label.
+    ``None`` if the application did not answer: the control is then unknown, not
+    harmless.
+    """
     return _host()._focused_labels()
 
 
@@ -87,12 +92,19 @@ def has_modal_dialog(pid: int) -> bool:
 
 
 def button_labels(point: _Point) -> list[str] | None:
-    """Read accessible button labels at a point on the main display."""
+    """Read accessible button labels at a point on the main display.
+
+    Empty if there is no button or if it has no label. ``None`` if the
+    application did not answer: the control is then unknown, not harmless.
+    """
     return _host()._button_labels(point)
 
 
 def control_labels(point: _Point) -> list[str] | None:
-    """Read accessible labels of any control at a point, never its value."""
+    """Read accessible labels of any control at a point, never its value.
+
+    Empty and ``None`` mean the same as for :func:`button_labels`.
+    """
     return _host()._control_labels(point)
 
 

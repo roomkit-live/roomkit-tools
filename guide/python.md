@@ -174,6 +174,9 @@ bounds. `right` and `bottom` are exclusive.
 `quit_menu_item`, `application_exited` and `has_modal_dialog` inspect the
 desktop without sending input. Use them to recheck the specific target the
 user approved. A PID alone cannot identify a control or a panel.
+The three functions that read labels return an empty list for a control without
+a label and `None` if the application did not answer. Treat `None` as an unknown
+control, not as a harmless one.
 Before typing, `focused_secure` tells whether the field hides its text, as a
 password field does.
 

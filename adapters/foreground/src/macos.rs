@@ -103,7 +103,9 @@ fn activate(target: &NSRunningApplication) -> bool {
 
 // AppKit gives an empty title to a button that only shows an icon.
 fn named(labels: Option<Vec<String>>) -> Labels {
-    let mut names = labels.unwrap_or_default();
+    let Some(mut names) = labels else {
+        return Labels::unanswered();
+    };
     names.retain(|name| !name.trim().is_empty());
     Labels::known(names)
 }
@@ -228,7 +230,6 @@ impl ForegroundBackend for CuaForeground {
         Box::new(Reader(self.host.clone()))
     }
 
-    // Accessibility answers in the call or not at all.
     fn labels_at(&self, point: Point) -> Labels {
         named(inspect::control_labels(point))
     }
@@ -394,7 +395,14 @@ mod tests {
     fn a_button_without_a_title_is_known_by_its_description() {
         let labels = ["", "Bold", " "].map(String::from).to_vec();
         assert_eq!(named(Some(labels)), Labels::known(vec!["Bold".into()]));
-        assert_eq!(named(None), Labels::known(Vec::new()));
+        assert_eq!(named(Some(Vec::new())), Labels::known(Vec::new()));
+    }
+
+    // A busy application can hide a button that sends or deletes.
+    #[test]
+    fn an_application_that_did_not_answer_leaves_the_control_unknown() {
+        assert_eq!(named(None), Labels::unanswered());
+        assert!(!named(None).answered);
     }
 
     #[test]
