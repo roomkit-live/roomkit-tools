@@ -1,5 +1,6 @@
 //! Paths outside the workspace are refused before the filesystem is consulted.
 
+#[cfg(unix)]
 mod support;
 
 use roomkit_tools_core::ToolError;
@@ -8,6 +9,7 @@ use roomkit_tools_fs::{
     GrepTool, ListInput, ListTool, MakeDirectoryInput, MakeDirectoryTool, MoveInput, MoveTool,
     PatchChange, PatchInput, PatchTool, ReadInput, ReadTool, WriteInput, WriteTool,
 };
+#[cfg(unix)]
 use support::content;
 use tokio_util::sync::CancellationToken;
 

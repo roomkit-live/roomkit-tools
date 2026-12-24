@@ -23,7 +23,10 @@ fn fixture() -> tempfile::TempDir {
         "src/*.txt",
         "src/x.txt",
     ] {
-        std::fs::write(root.path().join(file), "needle\n").unwrap();
+        // No name holds a `*` on Windows.
+        if cfg!(unix) || !file.contains('*') {
+            std::fs::write(root.path().join(file), "needle\n").unwrap();
+        }
     }
     root
 }
@@ -57,6 +60,7 @@ async fn recursive_filename_patterns_match_only_the_final_component() {
             &["a.pyc", "ab.pyc", ".b.pyc", "src/b.pyc", "src/b.pyc.d"],
         ),
         ("src/*.py?", &["src/b.pyc", "src/b.pyx"]),
+        #[cfg(unix)]
         ("**/\\*.txt", &["src/*.txt"]),
         ("**/*.PYC", &["src/deep/c.PYC"]),
     ] {

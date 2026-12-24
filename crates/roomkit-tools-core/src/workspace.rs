@@ -20,6 +20,8 @@ use crate::ToolError;
 pub struct WorkspaceRoot {
     canonical: PathBuf,
     alias: Option<PathBuf>,
+    /// The canonical root as hosts and models write it, where that differs.
+    plain: Option<PathBuf>,
     extra: Vec<Self>,
     excluded: Vec<PathBuf>,
 }
@@ -37,32 +39,45 @@ impl WorkspaceRoot {
         let parent = given.components().any(|c| c == Component::ParentDir);
         let given: PathBuf = given.components().collect();
         let alias = (given.is_absolute() && !parent && given != canonical).then_some(given);
+        let plain = Some(plain_path(&canonical)).filter(|plain| *plain != canonical);
         Self {
             canonical,
             alias,
+            plain,
             extra: Vec::new(),
             excluded: Vec::new(),
         }
     }
 
+    /// A canonical `path` as people and programs write it: on Windows, without
+    /// the `\\?\` it starts with, which many programs refuse.
+    #[must_use]
+    pub fn plain(path: &Path) -> PathBuf {
+        plain_path(path)
+    }
+
     /// Add host-authorized absolute roots to this scope. Each root excludes protected
     /// directories at or below it. An explicit extra root may grant a private subdirectory
-    /// of an excluded tree without granting access to its siblings.
+    /// of an excluded tree without granting access to its siblings. On Windows, these
+    /// canonical paths may come without their `\\?\` prefix.
     #[must_use]
     pub fn scoped(&self, roots: &[(PathBuf, PathBuf)], excluded: &[PathBuf]) -> Self {
+        let excluded: Vec<_> = excluded.iter().map(|dir| verbatim(dir)).collect();
         Self {
             canonical: self.canonical.clone(),
             alias: self.alias.clone(),
+            plain: self.plain.clone(),
             extra: roots
                 .iter()
                 .map(|(path, given)| {
-                    let mut root = Self::new(path.clone(), given);
-                    root.excluded
-                        .extend(excluded.iter().filter(|dir| dir.starts_with(path)).cloned());
+                    let mut root = Self::new(verbatim(path), given);
+                    let below = |dir: &&PathBuf| dir.starts_with(&root.canonical);
+                    let below: Vec<_> = excluded.iter().filter(below).cloned().collect();
+                    root.excluded = below;
                     root
                 })
                 .collect(),
-            excluded: excluded.to_vec(),
+            excluded,
         }
     }
 
@@ -128,7 +143,7 @@ impl WorkspaceRoot {
         if (!self.extra.is_empty() || !self.excluded.is_empty())
             && let ToolError::AccessRefused(reason) = &error
         {
-            return ToolError::AccessRefused(format!("{reason}: {}", path.display()));
+            return ToolError::AccessRefused(format!("{reason}: {}", plain_path(path).display()));
         }
         error
     }
@@ -150,10 +165,11 @@ impl WorkspaceRoot {
         Ok(joined)
     }
 
-    /// The part of an absolute path below the canonical root or its alias.
+    /// The part of an absolute path below the canonical root, however written.
     fn below_root<'a>(&self, input: &'a Path) -> Result<&'a Path, ToolError> {
         std::iter::once(&self.canonical)
             .chain(&self.alias)
+            .chain(&self.plain)
             .find_map(|root| input.strip_prefix(root).ok())
             .ok_or_else(outside)
     }
@@ -252,10 +268,11 @@ impl WorkspaceRoot {
         let below = resolved
             .strip_prefix(&root.canonical)
             .map_err(|_| outside())?;
+        let resolved = plain_path(resolved);
         let relative = if std::ptr::eq(root, self) {
             below
         } else {
-            resolved
+            &resolved
         };
         let relative = relative
             .to_str()
@@ -266,6 +283,74 @@ impl WorkspaceRoot {
             slashed(relative)
         })
     }
+}
+
+/// What [`WorkspaceRoot::plain`] returns.
+fn plain_path(path: &Path) -> PathBuf {
+    #[cfg(windows)]
+    {
+        use std::path::Prefix;
+        rooted(path, |prefix| match prefix {
+            Prefix::VerbatimDisk(disk) => Some(format!(r"{}:\", char::from(disk)).into()),
+            Prefix::VerbatimUNC(server, share) => Some(share_root(r"\\", server, share)),
+            Prefix::Verbatim(_) | Prefix::DeviceNS(_) | Prefix::UNC(..) | Prefix::Disk(_) => None,
+        })
+    }
+    #[cfg(not(windows))]
+    path.to_path_buf()
+}
+
+/// `path` as [`std::fs::canonicalize`] writes it.
+fn verbatim(path: &Path) -> PathBuf {
+    #[cfg(windows)]
+    {
+        use std::path::Prefix;
+        rooted(path, |prefix| match prefix {
+            Prefix::Disk(disk) => {
+                let disk = char::from(disk).to_ascii_uppercase();
+                Some(format!(r"\\?\{disk}:\").into())
+            }
+            Prefix::UNC(server, share) => Some(share_root(r"\\?\UNC\", server, share)),
+            Prefix::Verbatim(_)
+            | Prefix::VerbatimUNC(..)
+            | Prefix::VerbatimDisk(_)
+            | Prefix::DeviceNS(_) => None,
+        })
+    }
+    #[cfg(not(windows))]
+    path.to_path_buf()
+}
+
+/// An absolute `path` from the root that `written` gives for its own.
+#[cfg(windows)]
+fn rooted(
+    path: &Path,
+    written: impl Fn(std::path::Prefix<'_>) -> Option<std::ffi::OsString>,
+) -> PathBuf {
+    let mut parts = path.components();
+    let root = match parts.next() {
+        Some(Component::Prefix(prefix)) if path.is_absolute() => written(prefix.kind()),
+        _ => None,
+    };
+    let Some(root) = root else {
+        return path.to_path_buf();
+    };
+    let mut rooted = PathBuf::from(root);
+    rooted.extend(parts.filter(|part| !matches!(part, Component::RootDir)));
+    rooted
+}
+
+#[cfg(windows)]
+fn share_root(
+    start: &str,
+    server: &std::ffi::OsStr,
+    share: &std::ffi::OsStr,
+) -> std::ffi::OsString {
+    let mut root = std::ffi::OsString::from(start);
+    for part in [server, r"\".as_ref(), share, r"\".as_ref()] {
+        root.push(part);
+    }
+    root
 }
 
 /// `path` with `/` separators, as a model writes them on every system.
@@ -402,6 +487,7 @@ mod tests {
     /// A fake filesystem: `/work/root` holds `sub`, a file `sub/a.txt`,
     /// `locked`, which cannot be read, and `link`, a symbolic link to
     /// `/outside`, which holds `dir`.
+    #[cfg(unix)]
     fn canonicalize(path: &Path) -> io::Result<PathBuf> {
         let resolved = match path.to_str() {
             Some("/work/root/locked") => return Err(io::ErrorKind::PermissionDenied.into()),
@@ -491,5 +577,61 @@ mod tests {
             root.relative(Path::new("/work/other")),
             Err(ToolError::AccessRefused(_))
         ));
+    }
+
+    /// `std::fs::canonicalize` and people write a Windows path in two ways.
+    #[cfg(windows)]
+    #[test]
+    fn both_forms_of_a_windows_path_name_the_same_root() {
+        let canonical = r"\\?\C:\work";
+        let root = WorkspaceRoot::new(canonical.into(), Path::new("c:/work"));
+        for (extra, private) in [
+            (r"D:\shared", r"D:\shared\private"),
+            (r"\\?\D:\shared", r"\\?\D:\shared\private"),
+        ] {
+            let grants = [(PathBuf::from(extra), PathBuf::from(r"D:\link"))];
+            let scope = root.scoped(&grants, &[r"C:\work\state".into(), private.into()]);
+            let note = Path::new(r"\\?\D:\shared\note");
+            for spelled in [
+                r"D:\shared\note",
+                "D:/shared/note",
+                r"D:\link\note",
+                r"\\?\D:\shared\note",
+            ] {
+                assert_eq!(scope.join(spelled).unwrap(), note, "{spelled}");
+            }
+            assert_eq!(scope.relative(note).unwrap(), "D:/shared/note");
+            let same = |path: &Path| Ok(path.to_path_buf());
+            assert_eq!(scope.resolve(note, "read", same).unwrap(), note);
+            for refused in [
+                r"D:\shared\private\key",
+                r"C:\work\state\key",
+                "state/key",
+                r"D:\other",
+            ] {
+                let error = scope.join(refused).unwrap_err().to_string();
+                assert!(error.contains("outside") && !error.contains('?'), "{error}");
+            }
+        }
+        assert_eq!(root.join("C:/work/a").unwrap(), root.join("a").unwrap());
+        assert_eq!(root.relative(&root.join("a/b").unwrap()).unwrap(), "a/b");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn canonical_paths_have_a_plain_form_and_back() {
+        for (canonical, shown) in [
+            (r"\\?\C:\work\a", r"C:\work\a"),
+            (r"\\?\C:\", r"C:\"),
+            (r"\\?\UNC\host\share\a", r"\\host\share\a"),
+        ] {
+            assert_eq!(plain_path(Path::new(canonical)).as_os_str(), shown);
+            assert_eq!(verbatim(Path::new(shown)).as_os_str(), canonical);
+            assert_eq!(plain_path(Path::new(shown)).as_os_str(), shown);
+        }
+        for kept in [r"\\?\Volume{1}\a", r"a\b", r"C:a"] {
+            assert_eq!(plain_path(Path::new(kept)).as_os_str(), kept);
+            assert_eq!(verbatim(Path::new(kept)).as_os_str(), kept);
+        }
     }
 }

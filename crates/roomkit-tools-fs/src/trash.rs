@@ -336,7 +336,8 @@ mod tests {
         assert!(private.join("key").exists());
         assert!(base.join("outside.txt").exists());
         // An entry of an added root is reported by its absolute path.
-        let shared = extra.join("shared.txt").display().to_string();
+        let shared = roomkit_tools_core::WorkspaceRoot::plain(&extra.join("shared.txt"));
+        let shared = shared.display().to_string().replace('\\', "/");
         assert_eq!(trash(&tool, &shared).await.unwrap().data.path, shared);
         assert_eq!(*received.lock().unwrap(), [extra.join("shared.txt")]);
     }

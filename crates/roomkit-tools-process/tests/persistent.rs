@@ -614,9 +614,11 @@ async fn at_its_quota_the_process_that_finished_first_makes_room() {
     let start =
         |command: &'static str| manager.start(Some("a"), ProcessStartInput::new(command), &token);
     // Started first, it ends last: the end a model was just told to read.
-    let server = start("sleep 0.4; echo server crashed").await.unwrap().data;
+    let server = start("until [ -e crash ]; do sleep 0.05; done; echo server crashed");
+    let server = server.await.unwrap().data;
     let build = start("echo built").await.unwrap().data;
     finished(&manager, "a", &build.process_id).await;
+    std::fs::write(root.path().join("crash"), "").unwrap();
     finished(&manager, "a", &server.process_id).await;
     let next = start("true").await.unwrap().data.process_id;
     assert_eq!(retained(&manager, "a").await, [server.process_id, next]);

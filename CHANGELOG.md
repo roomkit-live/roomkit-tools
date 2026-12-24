@@ -8,6 +8,10 @@ User-visible changes by release.
   returned an unsupported error. Commands run in the `sh` of
   [Git for Windows](guide/processes.md#windows), without a window. A timeout, a
   cancellation or a stop ends every process a command started.
+- On Windows, the file tools name an added folder as `C:/Users/you/shared`, where
+  they wrote `//?/C:/Users/you/shared`. `WorkspaceRoot::scoped` recognizes folders
+  written with or without the `\\?\` of canonical paths. An excluded folder
+  written without it was not excluded.
 
 ## 0.8.0
 

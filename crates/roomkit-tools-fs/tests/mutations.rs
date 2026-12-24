@@ -2,9 +2,11 @@
 
 use roomkit_tools_core::ToolError;
 use roomkit_tools_fs::{
-    EditInput, EditLimits, EditTool, PatchChange, PatchInput, PatchTool, ReadInput, ReadTool,
-    Workspace, WriteInput, WriteLimits, WriteTool,
+    EditInput, EditLimits, EditTool, ReadInput, ReadTool, Workspace, WriteInput, WriteLimits,
+    WriteTool,
 };
+#[cfg(unix)]
+use roomkit_tools_fs::{PatchChange, PatchInput, PatchTool};
 use tokio_util::sync::CancellationToken;
 
 #[tokio::test]
@@ -284,10 +286,12 @@ async fn missing_parents_are_created_and_non_files_are_not_replaced() {
         Err(ToolError::UnsupportedResource(_))
     ));
     for path in ["", ".", "directory/.", "directory/", "directory/.."] {
-        assert!(matches!(
-            write.write(WriteInput::new(path, "a"), &cancel).await,
-            Err(ToolError::InvalidInput(_))
-        ));
+        let result = write.write(WriteInput::new(path, "a"), &cancel).await;
+        // Windows resolves the path first, to the directory it is refused for.
+        assert!(
+            matches!(result, Err(ToolError::InvalidInput(_))) || cfg!(windows) && result.is_err(),
+            "{path}: {result:?}"
+        );
     }
     assert!(root.path().join("directory").is_dir());
 }

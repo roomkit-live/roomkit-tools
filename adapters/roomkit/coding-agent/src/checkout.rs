@@ -101,8 +101,12 @@ impl TestCheckout {
         let workspace = tokio::fs::canonicalize(workspace)
             .await
             .map_err(|e| e.to_string())?;
+        // Git writes the path its own way on Windows.
+        let resolved = tokio::fs::canonicalize(&repository)
+            .await
+            .map_err(|e| e.to_string())?;
         let prefix = workspace
-            .strip_prefix(&repository)
+            .strip_prefix(&resolved)
             .map_err(|_| "Cannot locate the worker workspace within its Git repository")?;
         let (directory, tree) = Self::clone_at(&repository, sha).await?;
         let head = value(&tree, &["rev-parse", "HEAD"])

@@ -88,7 +88,7 @@ jobs:
           python3 scripts/rs-surface.py --doc target/doc --macos-desktop --check api/macos-desktop-surface.json
 
   windows:
-    name: Commands and processes on Windows
+    name: Commands and file tools on Windows
     # Its image has Git for Windows, whose sh runs the commands.
     runs-on: windows-latest
     timeout-minutes: 30
@@ -99,8 +99,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions-rust-lang/setup-rust-toolchain@ecabd13d1c56bd1345c230e542e9144811ad706f # v2.0.0
-      - run: cargo clippy --locked -p roomkit-tools-process --all-targets -- -D warnings
-      - run: cargo test --locked -p roomkit-tools-process --no-fail-fast
+      - run: cargo clippy --locked -p roomkit-tools-core -p roomkit-tools-process -p roomkit-tools-fs --all-targets -- -D warnings
+      - run: cargo test --locked -p roomkit-tools-core -p roomkit-tools-process -p roomkit-tools-fs --no-fail-fast
 
   foreground:
     name: Foreground desktop on ${{ matrix.os }}

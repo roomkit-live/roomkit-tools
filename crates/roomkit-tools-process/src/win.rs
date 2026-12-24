@@ -4,14 +4,14 @@ use std::ffi::OsString;
 use std::fs::File;
 use std::hash::{BuildHasher as _, Hasher as _, RandomState};
 use std::os::windows::io::{AsHandle as _, OwnedHandle};
-use std::path::{Component, Path, PathBuf, Prefix};
+use std::path::{Path, PathBuf};
 use std::pin::{Pin, pin};
 use std::process::{ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::task::{Context, Poll, Waker};
 use std::time::{Duration, Instant};
 
-use roomkit_tools_core::ToolError;
+use roomkit_tools_core::{ToolError, WorkspaceRoot};
 use tokio::io::{AsyncRead, ReadBuf};
 use tokio::net::windows::named_pipe::{NamedPipeServer, ServerOptions};
 use tokio::process::{Child, Command};
@@ -82,7 +82,7 @@ pub(crate) fn launch(
     shell
         .args(["-c", RUN_COMMAND])
         .env(COMMAND_VARIABLE, command)
-        .current_dir(plain(cwd))
+        .current_dir(WorkspaceRoot::plain(cwd))
         .stdin(stdin_end)
         .stdout(stdout_end)
         .stderr(stderr_end)
@@ -160,33 +160,6 @@ fn find_shell(
         .map(|root| root.join(r"bin\sh.exe"))
         .chain(folders.iter().map(|folder| folder.join("sh.exe")))
         .find(|shell| shell.is_file())
-}
-
-/// `path` without the `\\?\` that canonical paths start with, which many
-/// programs refuse as a working directory.
-fn plain(path: &Path) -> PathBuf {
-    let mut parts = path.components();
-    let Some(Component::Prefix(prefix)) = parts.next() else {
-        return path.to_path_buf();
-    };
-    let root = match prefix.kind() {
-        Prefix::VerbatimDisk(disk) => format!(r"{}:\", char::from(disk)).into(),
-        Prefix::VerbatimUNC(server, share) => {
-            let mut root = OsString::from(r"\\");
-            root.push(server);
-            root.push(r"\");
-            root.push(share);
-            root.push(r"\");
-            root
-        }
-        Prefix::Verbatim(_) | Prefix::DeviceNS(_) | Prefix::UNC(..) | Prefix::Disk(_) => {
-            return path.to_path_buf();
-        }
-    };
-    let rest = parts.filter(|part| !matches!(part, Component::RootDir));
-    std::iter::once(Component::Normal(&root))
-        .chain(rest)
-        .collect()
 }
 
 /// A command's job object, stopped on drop.
@@ -351,19 +324,6 @@ fn drain_away(pipe: OwnedHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn canonical_paths_lose_their_prefix_and_others_stay() {
-        for (canonical, shown) in [
-            (r"\\?\C:\work\a b", r"C:\work\a b"),
-            (r"\\?\C:\", r"C:\"),
-            (r"\\?\UNC\server\share\work", r"\\server\share\work"),
-            (r"C:\work", r"C:\work"),
-            (r"\\server\share\work", r"\\server\share\work"),
-        ] {
-            assert_eq!(plain(Path::new(canonical)).as_os_str(), shown);
-        }
-    }
 
     #[test]
     fn git_is_found_from_its_path_then_where_it_installs_then_any_sh() {
