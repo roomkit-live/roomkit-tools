@@ -23,6 +23,19 @@ tempfile.workspace = true
 [target.'cfg(unix)'.dependencies]
 rustix.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+# Output pipes whose reads can be cancelled.
+tokio = { workspace = true, features = ["net"] }
+# Job objects, through the crate's one unsafe module.
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+    "std",
+] }
+
 [dev-dependencies]
 serde_json.workspace = true
 

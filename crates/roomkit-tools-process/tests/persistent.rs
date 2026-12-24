@@ -1,5 +1,4 @@
 //! Real process ownership, incremental I/O and lifecycle tests.
-#![cfg(unix)]
 
 use std::num::{NonZeroU64, NonZeroUsize};
 use std::path::Path;
@@ -382,7 +381,9 @@ async fn isolation_quotas_forget_and_shutdown_are_explicit() {
         .unwrap()
         .data;
     assert_eq!(stopped.status.end, Some(ProcessEnd::Stopped));
-    assert_eq!(stopped.status.signal, Some(9));
+    // Windows has no signals: a process it stopped has no exit code either.
+    assert_eq!(stopped.status.signal, cfg!(unix).then_some(9));
+    assert_eq!(stopped.status.exit_code, None);
     assert!(!stopped.forgotten);
     assert!(
         manager
@@ -942,6 +943,7 @@ async fn bounded_retention_exposes_every_gap_and_keeps_draining() {
     manager.close().await;
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn lifetime_timeout_refuses_requests_above_the_maximum_and_retains_output() {
     let root = tempfile::tempdir().unwrap();

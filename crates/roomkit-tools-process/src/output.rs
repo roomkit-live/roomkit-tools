@@ -14,7 +14,6 @@ use std::time::Duration;
 
 use roomkit_tools_core::{Definition, Output, ToolError};
 use tempfile::TempDir;
-#[cfg(unix)]
 use tokio::sync::mpsc;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
@@ -22,7 +21,6 @@ use tokio_util::sync::CancellationToken;
 pub use types::{
     OutputArchive, OutputForgetInput, OutputForgetResult, OutputLimits, OutputPage, OutputReadInput,
 };
-#[cfg(unix)]
 pub(crate) use writer::Sink;
 pub(crate) use writer::View;
 
@@ -32,7 +30,6 @@ struct Record {
     owner: Option<String>,
     state: Mutex<OutputArchive>,
     file: Mutex<Option<Arc<File>>>,
-    #[cfg(unix)]
     directory: Arc<TempDir>,
     reserved: AtomicU64,
     capture_done: AtomicBool,
@@ -40,7 +37,6 @@ struct Record {
     /// go, so its result no longer names it as the call's own.
     writer_gone: AtomicBool,
     budget: Arc<AtomicU64>,
-    #[cfg(unix)]
     closed: CancellationToken,
     done: watch::Sender<bool>,
 }
@@ -93,7 +89,6 @@ impl Record {
 
 #[derive(Debug, Default)]
 struct Registry {
-    #[cfg(unix)]
     next: u64,
     entries: BTreeMap<String, Arc<Record>>,
 }
@@ -102,7 +97,6 @@ struct Registry {
 struct Inner {
     directory: Arc<TempDir>,
     limits: OutputLimits,
-    #[cfg(unix)]
     budget: Arc<AtomicU64>,
     registry: Mutex<Registry>,
     closed: CancellationToken,
@@ -146,7 +140,6 @@ fn private_directory(parent: &Path) -> std::io::Result<TempDir> {
 
 /// The creation order of an archive id `o<n>`, which its text does not sort
 /// by past `o9`.
-#[cfg(unix)]
 fn sequence(id: &str) -> u64 {
     id.strip_prefix('o')
         .and_then(|n| n.parse().ok())
@@ -203,7 +196,6 @@ pub(crate) fn nullable<T: std::fmt::Display>(value: Option<T>) -> String {
 
 /// Append `label` and `body`, the bytes of a stream, on lines of their own;
 /// nothing for an empty stream.
-#[cfg(unix)]
 pub(crate) fn push_stream(text: &mut String, label: &str, body: &str) {
     if body.is_empty() {
         return;
@@ -217,20 +209,16 @@ pub(crate) fn push_stream(text: &mut String, label: &str, body: &str) {
 }
 
 impl OutputStore {
-    /// Create a private temporary subdirectory (mode 0700) beneath a host-selected
-    /// parent, or, for `None`, beneath [`std::env::temp_dir`]: `TMPDIR` on Unix,
-    /// else `/tmp`. Python's `OutputStore(parent=None)` passes the directory
+    /// Create a private temporary subdirectory (mode 0700; on Windows, with the
+    /// rights its parent gives) beneath a host-selected parent, or, for `None`,
+    /// beneath [`std::env::temp_dir`]: `TMPDIR` on Unix, else `/tmp`, and the
+    /// user's own temporary folder on Windows. Python's `OutputStore(parent=None)` passes the directory
     /// `tempfile.gettempdir()` names, which also reads `TEMP` and `TMP` and
     /// skips a directory it cannot write to.
     ///
     /// # Errors
-    /// Rejects invalid bounds, inaccessible parents and unsupported platforms.
+    /// Rejects invalid bounds and inaccessible parents.
     pub async fn new(parent: Option<&Path>, limits: OutputLimits) -> Result<Self, ToolError> {
-        if !cfg!(unix) {
-            return Err(ToolError::UnsupportedResource(
-                "output archives currently require Unix".into(),
-            ));
-        }
         if limits.max_archives == 0
             || limits.max_archives_per_owner == 0
             || limits.max_archives_per_owner > limits.max_archives
@@ -259,7 +247,6 @@ impl OutputStore {
             inner: Arc::new(Inner {
                 directory: Arc::new(directory),
                 limits,
-                #[cfg(unix)]
                 budget: Arc::new(AtomicU64::new(0)),
                 registry: Mutex::new(Registry::default()),
                 closed: CancellationToken::new(),
@@ -272,7 +259,6 @@ impl OutputStore {
         self.inner.closed.is_cancelled()
     }
 
-    #[cfg(unix)]
     pub(crate) fn write_timeout_ms(&self) -> u64 {
         self.inner.limits.write_timeout_ms
     }
@@ -484,7 +470,6 @@ impl OutputStore {
 
     /// Release the archive `sink` wrote, once finished, when it holds nothing
     /// its command's result lacks: an output kept whole.
-    #[cfg(unix)]
     pub(crate) fn discard(&self, sink: Sink) {
         let id = sink.snapshot().archive_id;
         drop(sink);
@@ -502,7 +487,6 @@ impl OutputStore {
     /// owners never keep an output from being kept. The most recent output
     /// is the one a model goes back to. An archive still being written is
     /// never released.
-    #[cfg(unix)]
     fn make_room(&self, registry: &mut Registry, owner: Option<&str>) {
         let limits = &self.inner.limits;
         loop {
@@ -529,7 +513,6 @@ impl OutputStore {
         }
     }
 
-    #[cfg(unix)]
     pub(crate) fn begin(&self, owner: Option<&str>) -> Sink {
         let mut registry = lock(&self.inner.registry);
         if !self.closed() {

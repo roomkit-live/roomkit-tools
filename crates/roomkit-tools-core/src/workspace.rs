@@ -209,7 +209,8 @@ impl WorkspaceRoot {
     /// written below the root, so a model reads which path to correct.
     pub fn missing(&self, path: &Path) -> ToolError {
         let below = path.strip_prefix(&self.canonical).unwrap_or(path);
-        ToolError::InvalidInput(format!("no such file or directory: {}", below.display()))
+        let below = below.display().to_string();
+        ToolError::InvalidInput(format!("no such file or directory: {}", slashed(&below)))
     }
 
     fn contain(&self, resolved: PathBuf) -> Result<PathBuf, ToolError> {
@@ -262,9 +263,14 @@ impl WorkspaceRoot {
         Ok(if relative.is_empty() {
             ".".into()
         } else {
-            relative.replace(std::path::MAIN_SEPARATOR, "/")
+            slashed(relative)
         })
     }
+}
+
+/// `path` with `/` separators, as a model writes them on every system.
+fn slashed(path: &str) -> String {
+    path.replace(std::path::MAIN_SEPARATOR, "/")
 }
 
 fn outside() -> ToolError {

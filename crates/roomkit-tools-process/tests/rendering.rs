@@ -2,7 +2,9 @@
 
 #![expect(clippy::unwrap_used, reason = "a broken fixture must fail the test")]
 
-use std::num::{NonZeroU64, NonZeroUsize};
+#[cfg(unix)]
+use std::num::NonZeroU64;
+use std::num::NonZeroUsize;
 use std::path::Path;
 use std::time::Duration;
 
@@ -58,6 +60,7 @@ async fn a_command_reads_as_how_it_ended_and_the_streams_it_wrote() {
     );
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn a_silent_command_says_so_and_a_killed_one_names_its_signal() {
     assert_eq!(text_of("true").await, "exit_code=0 (no output)\n");
@@ -67,6 +70,7 @@ async fn a_silent_command_says_so_and_a_killed_one_names_its_signal() {
     );
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn a_timeout_and_pipes_left_open_are_said() {
     let root = tempfile::tempdir().unwrap();
@@ -304,9 +308,10 @@ async fn a_process_reads_under_the_names_its_tools_describe() {
         .stop(None, ProcessStopInput::new(id.clone()), &token)
         .await
         .unwrap();
+    let signal = if cfg!(unix) { "9" } else { "null" };
     assert!(
         stopped.text.starts_with(&format!(
-            "{id}: state=finished, end=stopped, exit_code=null, signal=9, forgotten=false\n"
+            "{id}: state=finished, end=stopped, exit_code=null, signal={signal}, forgotten=false\n"
         )),
         "{}",
         stopped.text
@@ -315,6 +320,7 @@ async fn a_process_reads_under_the_names_its_tools_describe() {
     store.close().await;
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn a_process_whose_pipes_stay_open_says_so() {
     let root = tempfile::tempdir().unwrap();

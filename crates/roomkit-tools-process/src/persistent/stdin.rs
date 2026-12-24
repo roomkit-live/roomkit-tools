@@ -75,6 +75,8 @@ async fn send_input(
             .as_bytes()
             .get(data.bytes_written..)
             .ok_or("invalid stdin offset")?;
+        // At most what the pipe takes at once is counted before it is read.
+        let bytes = bytes.get(..crate::platform::MAX_WRITE).unwrap_or(bytes);
         match stdin.write(bytes).await {
             Ok(0) | Err(_) => {
                 let mut record = entry.record.lock().await;

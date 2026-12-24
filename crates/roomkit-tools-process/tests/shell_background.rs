@@ -1,5 +1,7 @@
 //! A shell command runs on in the background as one of a process session's
 //! jobs: started there, or moved there when it reaches its timeout.
+// The times below leave a shell of Windows no room to start: `windows.rs` has
+// its own.
 #![cfg(unix)]
 #![expect(clippy::unwrap_used, reason = "a broken fixture must fail the test")]
 

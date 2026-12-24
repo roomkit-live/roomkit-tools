@@ -96,10 +96,35 @@ grace period, so a command cannot save state or remove its own temporary files
 when stopped. Cancelling a Python task raises `CancelledError` and requests
 cleanup in the owned Rust worker; cleanup can finish after that exception is
 delivered. Keep the host process/native runtime alive for cleanup;
-already-performed effects are not rolled back. Linux is validated. The existing
-Rust implementation returns an unsupported error on non-Unix platforms.
+already-performed effects are not rolled back. Linux is validated;
+[Windows](#windows) differs as described below.
 See [the standalone shell example](https://github.com/roomkit-live/roomkit-examples/blob/main/python/tools/processes/run_shell.py):
 `.venv/bin/python ../roomkit-examples/python/tools/processes/run_shell.py`.
+
+### Windows
+
+Commands run in the `sh` of [Git for Windows](https://git-scm.com/download/win),
+so that an agent writes the same commands on every system. It is found from the
+`git` of the host's `PATH`, then where its installers put it (Program Files, the
+user's programs, Scoop); any other `sh.exe` of that `PATH` serves otherwise.
+Without one, a call raises the unsupported-resource error and says what to
+install. The shell of WSL is never used: its commands would run in Linux.
+
+- A command has a console of its own that is never shown. A program that asks a
+  question there waits until the timeout.
+- A command and everything it starts are in one job object, which a timeout, a
+  cancellation, a stop or a normal shell exit ends. No process leaves it by
+  itself, not even with `setsid`. What Windows starts on a command's behalf, a
+  service or an elevated program, is outside.
+- If the host itself ends abruptly, its commands end with it, except the jobs
+  it kept or detached.
+- Windows has no signals: `signal` is always null, and so is the `exit_code` of
+  a command that was stopped.
+- A command is limited to 32,000 characters, whatever `max_command_bytes` says.
+- `DEFAULT_INHERITED_ENV` also names the variables of the system's and the
+  user's folders, such as `SYSTEMROOT`, `TEMP`, `USERPROFILE` and
+  `PROGRAMFILES`. `SYSTEMROOT` is always passed: many programs do not start
+  without it.
 
 ## Persistent processes
 
@@ -206,8 +231,8 @@ A record released at a quota or forgotten is refused to its owner as such
 (`p1 was released: a finished process makes room at the quota or when
 forgotten; its archives, if any, remain readable with output_read`); to any
 other owner, and after `close_owner`, its ID reads as unknown.
-`stop` sends SIGKILL to the Unix process group at once,
-without a graceful phase, waits up to two seconds and reports `forgotten=False`
+`stop` sends SIGKILL to the Unix process group, or ends the job object on
+Windows, at once, without a graceful phase, waits up to two seconds and reports `forgotten=False`
 if cleanup is still pending. Lifetime expiry and `close()` stop jobs the same way.
 A job whose shell runs under other credentials and refuses SIGKILL finishes
 250 ms later with `end` `failed`, no exit code or signal, and the error
@@ -428,7 +453,8 @@ only requests shutdown. Keep the host runtime alive for explicit cleanup.
 
 The store creates a private temporary directory (mode 0700) beneath an optional
 host `parent` (default: system temporary directory in Python), using anonymous
-files on Unix.
+files on Unix. On Windows the directory has the rights of its parent, and the
+files are deleted when they are closed.
 It is ephemeral: no fsync durability, restart recovery or export API is promised.
 Linux is validated; this does not add a sandbox or PTY.
 

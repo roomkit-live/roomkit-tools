@@ -1,5 +1,4 @@
 //! Real disk copies are independent of bounded process previews and model output.
-#![cfg(unix)]
 
 use std::num::NonZeroUsize;
 use std::time::Duration;
@@ -221,6 +220,8 @@ async fn no_parent_keeps_the_store_in_the_system_temporary_directory() {
     let child = std::process::Command::new(std::env::current_exe().unwrap())
         .args(["--exact", name, "--test-threads", "1"])
         .env("TMPDIR", temporary.path())
+        // Windows asks for this one.
+        .env("TMP", temporary.path())
         .env(TEMPORARY_CHILD, "1")
         .output()
         .unwrap();
@@ -229,6 +230,7 @@ async fn no_parent_keeps_the_store_in_the_system_temporary_directory() {
     assert!(report.contains("1 passed"), "{report}");
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn store_directory_is_private_to_the_host_user() {
     use std::os::unix::fs::PermissionsExt;

@@ -97,7 +97,7 @@ pub struct ShellResult {
     /// itself runs under other credentials and refused SIGKILL: it was left
     /// running, outside cleanup.
     pub exit_code: Option<i32>,
-    /// Unix signal number when terminated by a signal.
+    /// Unix signal number when terminated by a signal; null on Windows.
     pub signal: Option<i32>,
     /// Whether the tool's runtime deadline initiated termination.
     pub timed_out: bool,
@@ -129,6 +129,10 @@ pub struct ShellResult {
 /// [`ShellLimits::keep_background_jobs`] keeps them. Members
 /// the host cannot signal, such as ones running under other credentials, stay
 /// outside cleanup and the result is still returned. It is not an OS sandbox.
+///
+/// On Windows the shell is the `sh` of Git for Windows, without a window, and
+/// a job object holds the command and all it starts. There are no signals: a
+/// command that was stopped has neither an exit code nor a signal.
 #[derive(Clone, Debug)]
 pub struct ShellTool {
     root: PathBuf,
@@ -290,7 +294,7 @@ impl ShellTool {
     ///
     /// # Errors
     /// Rejects invalid arguments and starting directories outside the root.
-    /// Returns cancellation, unsupported-platform or safe I/O failures.
+    /// Returns cancellation, a missing Windows shell or safe I/O failures.
     pub async fn shell(
         &self,
         input: ShellInput,
@@ -345,42 +349,32 @@ impl ShellTool {
         .await?;
         let child_cancel = cancel.child_token();
         let _cancel_on_drop = child_cancel.clone().drop_guard();
-        #[cfg(unix)]
-        {
-            let foreground = crate::unix::Foreground {
-                command: input.command,
-                shown_cwd: crate::relative_cwd(&self.root, &cwd)?,
-                cwd,
-                env: Arc::clone(&self.env),
-                limits: self.limits,
-                timeout_ms,
-                capped_from,
-                outputs: self
-                    .outputs
-                    .as_ref()
-                    .map(|store| (store.clone(), owner.map(str::to_owned))),
-                owner: owner.map(str::to_owned),
-                jobs: Arc::clone(&self.jobs),
-                started: std::time::Instant::now(),
-                processes: self
-                    .processes
-                    .clone()
-                    .filter(|_| self.limits.background_on_timeout),
-            };
-            tokio::spawn(crate::unix::run(foreground, child_cancel))
-                .await
-                .map_err(|error| ToolError::Io {
-                    operation: "join shell worker",
-                    source: std::io::Error::other(error),
-                })?
-        }
-        #[cfg(not(unix))]
-        {
-            drop((cwd, timeout_ms, capped_from));
-            Err(ToolError::UnsupportedResource(
-                "shell process-group cleanup currently requires Unix".into(),
-            ))
-        }
+        let foreground = crate::foreground::Foreground {
+            command: input.command,
+            shown_cwd: crate::relative_cwd(&self.root, &cwd)?,
+            cwd,
+            env: Arc::clone(&self.env),
+            limits: self.limits,
+            timeout_ms,
+            capped_from,
+            outputs: self
+                .outputs
+                .as_ref()
+                .map(|store| (store.clone(), owner.map(str::to_owned))),
+            owner: owner.map(str::to_owned),
+            jobs: Arc::clone(&self.jobs),
+            started: std::time::Instant::now(),
+            processes: self
+                .processes
+                .clone()
+                .filter(|_| self.limits.background_on_timeout),
+        };
+        tokio::spawn(crate::foreground::run(foreground, child_cancel))
+            .await
+            .map_err(|error| ToolError::Io {
+                operation: "join shell worker",
+                source: std::io::Error::other(error),
+            })?
     }
 
     /// The runtime a foreground call asks for, or the default, and what it
@@ -428,28 +422,18 @@ impl ShellTool {
         )
         .await?;
         let shown_cwd = crate::relative_cwd(&self.root, &cwd)?;
-        #[cfg(unix)]
-        {
-            let job = crate::persistent::ShellJob {
-                owner,
-                command: &input.command,
-                cwd: &cwd,
-                shown_cwd: &shown_cwd,
-                env: &self.env,
-                // Started as a process, it stops its jobs as process_start's do.
-                kept: None,
-            };
-            let status = processes
-                .start_shell(&job, input.timeout_ms, cancel)
-                .await?;
-            Ok(crate::shell_handover::started(status))
-        }
-        #[cfg(not(unix))]
-        {
-            drop((processes, owner, shown_cwd));
-            Err(ToolError::UnsupportedResource(
-                "background shell commands require Unix".into(),
-            ))
-        }
+        let job = crate::persistent::ShellJob {
+            owner,
+            command: &input.command,
+            cwd: &cwd,
+            shown_cwd: &shown_cwd,
+            env: &self.env,
+            // Started as a process, it stops its jobs as process_start's do.
+            kept: None,
+        };
+        let status = processes
+            .start_shell(&job, input.timeout_ms, cancel)
+            .await?;
+        Ok(crate::shell_handover::started(status))
     }
 }

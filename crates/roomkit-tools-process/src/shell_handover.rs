@@ -5,8 +5,8 @@ use roomkit_tools_core::{Output, ToolError};
 use tokio_util::sync::CancellationToken;
 
 use crate::capture::Capture;
-use crate::persistent_unix::Spawned;
-use crate::unix::{Foreground, Notes, render};
+use crate::foreground::{Foreground, Notes, render};
+use crate::job::Spawned;
 use crate::{CapturedOutput, ProcessSession, ProcessStatus, ShellResult};
 
 /// Hand `command`, `foreground`'s command at its timeout, to `processes`,

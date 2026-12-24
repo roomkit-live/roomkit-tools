@@ -1,22 +1,66 @@
-use std::fmt::Write as _;
+//! Commands on Unix: `/bin/sh`, sessions and process groups.
+
 use std::os::unix::process::ExitStatusExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{ExitStatus, Stdio};
-use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use roomkit_tools_core::{Output, ToolError};
-use rustix::process::{Pid, Signal, kill_process_group};
-use tokio::process::{Child, ChildStderr, ChildStdout, Command};
-use tokio_util::sync::CancellationToken;
+use roomkit_tools_core::ToolError;
+use rustix::process::{Pid, Signal, kill_process_group, test_kill_process_group};
+use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command};
 
-use crate::capture::Capture;
-use crate::persistent_unix::Spawned;
-use crate::{CommandEnv, ShellLimits, ShellResult};
+use crate::CommandEnv;
+use crate::job::Spawned;
+
+/// The most bytes given to a command's stdin at once: the pipe takes what it
+/// has room for.
+pub(crate) const MAX_WRITE: usize = usize::MAX;
+
+pub(crate) type Stdin = ChildStdin;
+pub(crate) type Stdout = ChildStdout;
+pub(crate) type Stderr = ChildStderr;
+
+/// The exit code of a command, or the signal that ended it.
+pub(crate) fn exit(status: ExitStatus) -> (Option<i32>, Option<i32>) {
+    (status.code(), status.signal())
+}
+
+/// Start `command` in `cwd` with `env`, as [`spawn`] does, its output piped
+/// and its stdin piped or closed.
+pub(crate) fn launch(
+    command: &str,
+    (cwd, env): (&Path, &CommandEnv),
+    piped_stdin: bool,
+    kill_on_drop: bool,
+    operation: &'static str,
+) -> Result<Spawned, ToolError> {
+    let stdin = if piped_stdin {
+        Stdio::piped()
+    } else {
+        Stdio::null()
+    };
+    let mut shell = shell_command(command, cwd, env, stdin);
+    shell.kill_on_drop(kill_on_drop);
+    let (mut child, group) = spawn(shell, operation)?;
+    let missing = || ToolError::Io {
+        operation: "open command pipe",
+        source: std::io::Error::other("missing pipe"),
+    };
+    let stdout = child.stdout.take().ok_or_else(missing)?;
+    let stderr = child.stderr.take().ok_or_else(missing)?;
+    Ok(Spawned {
+        stdin: child.stdin.take(),
+        child,
+        group,
+        stdout,
+        stderr,
+        started: Instant::now(),
+    })
+}
 
 /// `/bin/sh -c command` started in `cwd` with the host-selected environment,
 /// and with piped stdout and stderr.
-pub(crate) fn shell_command(command: &str, cwd: &Path, env: &CommandEnv, stdin: Stdio) -> Command {
+fn shell_command(command: &str, cwd: &Path, env: &CommandEnv, stdin: Stdio) -> Command {
     let mut shell = Command::new("/bin/sh");
     env.apply(&mut shell);
     shell
@@ -25,8 +69,7 @@ pub(crate) fn shell_command(command: &str, cwd: &Path, env: &CommandEnv, stdin: 
         .current_dir(cwd)
         .stdin(stdin)
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
+        .stderr(Stdio::piped());
     shell
 }
 
@@ -35,10 +78,7 @@ pub(crate) fn shell_command(command: &str, cwd: &Path, env: &CommandEnv, stdin: 
 /// The new session has no controlling terminal: a command that opens
 /// `/dev/tty` fails instead of writing into the host's terminal or being
 /// stopped by its job control. The group id is the child's pid.
-pub(crate) fn spawn(
-    mut command: Command,
-    operation: &'static str,
-) -> Result<(Child, Group), ToolError> {
+fn spawn(mut command: Command, operation: &'static str) -> Result<(Child, Group), ToolError> {
     new_session(&mut command);
     let child = command
         .spawn()
@@ -131,7 +171,7 @@ impl Group {
         #[cfg(not(target_os = "macos"))]
         self.release();
         #[cfg(target_os = "macos")]
-        let verify = self.release().filter(|&pid| {
+        let verify = self.pid.take().filter(|&pid| {
             stopped
                 .as_ref()
                 .is_err_and(|error| error.kind() == std::io::ErrorKind::PermissionDenied)
@@ -165,13 +205,13 @@ impl Group {
     }
 
     /// Leave every member running: the group is no longer stopped, by
-    /// [`Self::stop`] or on drop. Returns its id, unless already stopped.
-    pub(crate) fn release(&mut self) -> Option<Pid> {
-        self.pid.take()
+    /// [`Self::stop`] or on drop. Returns it, unless already stopped.
+    pub(crate) fn release(&mut self) -> Option<Jobs> {
+        self.pid.take().map(Jobs)
     }
 
     /// Send SIGKILL to every member at once; there is no graceful phase.
-    pub(crate) fn stop(&mut self) -> std::io::Result<()> {
+    fn stop(&mut self) -> std::io::Result<()> {
         if let Some(pid) = self.pid {
             match (self.kill)(pid, Signal::KILL) {
                 Ok(()) | Err(rustix::io::Errno::SRCH) => self.pid = None,
@@ -198,7 +238,7 @@ async fn group_disappeared(pid: Pid) -> bool {
     // the leader, only ESRCH clears that error. Probe without sending a signal.
     let deadline = tokio::time::Instant::now() + REAP_GRACE;
     loop {
-        if rustix::process::test_kill_process_group(pid) == Err(rustix::io::Errno::SRCH) {
+        if test_kill_process_group(pid) == Err(rustix::io::Errno::SRCH) {
             return true;
         }
         if tokio::time::Instant::now() >= deadline {
@@ -214,220 +254,23 @@ impl Drop for Group {
     }
 }
 
-fn io(operation: &'static str, source: std::io::Error) -> ToolError {
-    ToolError::Io { operation, source }
-}
+/// The process group a command left running once its shell exited.
+pub(crate) struct Jobs(Pid);
 
-fn missing_pipe(operation: &'static str) -> ToolError {
-    io(operation, std::io::Error::other("missing pipe"))
-}
-
-/// One foreground command and the host settings it runs with.
-pub(crate) struct Foreground {
-    pub(crate) command: String,
-    pub(crate) cwd: PathBuf,
-    /// The working directory relative to the workspace, as the result names it.
-    pub(crate) shown_cwd: String,
-    pub(crate) env: Arc<CommandEnv>,
-    pub(crate) limits: ShellLimits,
-    pub(crate) timeout_ms: u64,
-    /// The `timeout_ms` the call asked for, when the host maximum capped it.
-    pub(crate) capped_from: Option<u64>,
-    /// The store and the archives' owner, `None` for the standalone one.
-    pub(crate) outputs: Option<(crate::OutputStore, Option<String>)>,
-    /// The caller's trusted owner, `None` for the standalone one.
-    pub(crate) owner: Option<String>,
-    /// Who follows the jobs the command leaves running.
-    pub(crate) jobs: Arc<crate::shell_jobs::ShellJobs>,
-    /// When the command started: its jobs' ends count from it.
-    pub(crate) started: std::time::Instant,
-    /// The session the command moves to at its timeout, if it moves.
-    pub(crate) processes: Option<crate::ProcessSession>,
-}
-
-pub(crate) async fn run(
-    foreground: Foreground,
-    cancel: CancellationToken,
-) -> Result<Output<ShellResult>, ToolError> {
-    if cancel.is_cancelled() {
-        return Err(ToolError::Cancelled);
+impl Jobs {
+    /// Whether the group has a member left. One the host may not signal
+    /// still runs.
+    pub(crate) fn running(&self) -> bool {
+        !matches!(
+            test_kill_process_group(self.0),
+            Err(rustix::io::Errno::SRCH)
+        )
     }
-    let mut command = shell_command(
-        &foreground.command,
-        &foreground.cwd,
-        &foreground.env,
-        Stdio::null(),
-    );
-    // A command that may move to the background must outlive its handle once
-    // its session lets it go; its group stops it on every other path.
-    command.kill_on_drop(foreground.processes.is_none());
-    let (child, group) = spawn(command, "spawn shell")?;
-    supervise(child, group, foreground, &cancel).await
-}
 
-/// How the wait for a foreground command ended.
-enum Waited {
-    /// The shell exited on its own.
-    Exited,
-    TimedOut,
-    Cancelled,
-}
-
-/// Capture `command`'s output until it exits, times out or is cancelled. A
-/// read cut short loses no byte: each one read is captured before the next
-/// await, so capture can go on from the same pipes.
-async fn wait(
-    command: &mut Spawned,
-    (out, err): (&mut Capture, &mut Capture),
-    timeout_ms: u64,
-    cancel: &CancellationToken,
-) -> std::io::Result<Waited> {
-    let Spawned {
-        child,
-        group,
-        stdout,
-        stderr,
-        ..
-    } = command;
-    tokio::select! {
-        biased;
-        () = cancel.cancelled() => Ok(Waited::Cancelled),
-        () = tokio::time::sleep(Duration::from_millis(timeout_ms)) => Ok(Waited::TimedOut),
-        status = group.wait_exit(child) => status.map(|()| Waited::Exited),
-        error = async {
-            tokio::try_join!(out.drain(stdout), err.drain(stderr))?;
-            // EOF is not process exit: a command can close both streams and run on.
-            std::future::pending::<std::io::Result<Waited>>().await
-        } => error,
+    /// Send SIGKILL to every member the host may signal.
+    pub(crate) fn stop(&self) {
+        let _ = kill_process_group(self.0, Signal::KILL);
     }
-}
-
-/// Capture a spawned command until it exits, times out or is cancelled, then
-/// stop its group, reap it and drain what its pipes still hold. One still
-/// running at its timeout moves to the background instead, when it may.
-async fn supervise(
-    mut child: Child,
-    group: Group,
-    foreground: Foreground,
-    cancel: &CancellationToken,
-) -> Result<Output<ShellResult>, ToolError> {
-    let stdout = child
-        .stdout
-        .take()
-        .ok_or_else(|| missing_pipe("open shell stdout"))?;
-    let stderr = child
-        .stderr
-        .take()
-        .ok_or_else(|| missing_pipe("open shell stderr"))?;
-    let mut command = Spawned {
-        child,
-        group,
-        stdout,
-        stderr,
-        started: foreground.started,
-    };
-    let mut out = Capture::new(foreground.limits.max_output_bytes);
-    let mut err = Capture::new(foreground.limits.max_output_bytes);
-    if let Some((store, owner)) = &foreground.outputs {
-        out.archive(Some(store.begin(owner.as_deref())));
-        err.archive(Some(store.begin(owner.as_deref())));
-    }
-    let captures = (&mut out, &mut err);
-    let waited = wait(&mut command, captures, foreground.timeout_ms, cancel).await;
-    let mut refused = None;
-    if let (Ok(Waited::TimedOut), Some(processes)) = (&waited, &foreground.processes) {
-        let captures = (&mut out, &mut err);
-        match crate::shell_handover::take_over(processes, &foreground, command, captures, cancel)
-            .await
-        {
-            Ok(status) => {
-                return Ok(crate::shell_handover::moved((out, err), status, &foreground).await);
-            }
-            Err((error, back)) => {
-                command = *back;
-                refused = Some(error);
-            }
-        }
-    }
-    let result = stop(command, (out, err), waited, &foreground, cancel).await?;
-    let notes = Notes {
-        refused: refused.as_ref(),
-        capped_from: foreground.capped_from,
-        ..Notes::default()
-    };
-    Ok(render(result, &notes))
-}
-
-/// Stop the group of a command that ended its wait, unless it exited on its
-/// own leaving jobs to keep, reap it and drain what its pipes still hold.
-async fn stop(
-    mut command: Spawned,
-    (mut out, mut err): (Capture, Capture),
-    waited: std::io::Result<Waited>,
-    foreground: &Foreground,
-    cancel: &CancellationToken,
-) -> Result<ShellResult, ToolError> {
-    let timed_out = matches!(waited, Ok(Waited::TimedOut));
-    let cancelled = matches!(waited, Ok(Waited::Cancelled));
-    // A shell that ended on its own may leave its background jobs running.
-    let kept = foreground.limits.keep_background_jobs && matches!(waited, Ok(Waited::Exited));
-    let mut status = if kept {
-        None
-    } else {
-        stop_and_reap(&mut command.group, &mut command.child).await?
-    };
-    waited.map_err(|source| io("capture shell output", source))?;
-    let (stdout, stderr) = (&mut command.stdout, &mut command.stderr);
-    let output_complete = drain_rest(&mut out, &mut err, stdout, stderr).await?;
-    tokio::join!(out.finish_archive(), err.finish_archive());
-    // A cancelled call returns no result: its archives are all that is left.
-    // Its kept jobs stop with it, the group not being released.
-    if cancelled || cancel.is_cancelled() {
-        return Err(ToolError::Cancelled);
-    }
-    if kept {
-        let pgid = command.group.release();
-        status = Some(
-            command
-                .child
-                .wait()
-                .await
-                .map_err(|source| io("reap shell", source))?,
-        );
-        if let Some(pgid) = pgid {
-            follow(foreground, pgid);
-        }
-        // A job still holding a pipe writes to a drainer from now on.
-        if !output_complete {
-            hand_off(command.stdout, command.stderr);
-        }
-    }
-    if let Some((store, _)) = &foreground.outputs {
-        out.discard_whole_archive(store);
-        err.discard_whole_archive(store);
-    }
-    Ok(ShellResult {
-        cwd: foreground.shown_cwd.clone(),
-        exit_code: status.and_then(|status| status.code()),
-        signal: status.and_then(|status| status.signal()),
-        timed_out,
-        timeout_ms: foreground.timeout_ms,
-        output_complete,
-        stdout: out.finish(),
-        stderr: err.finish(),
-        process_id: None,
-    })
-}
-
-/// Follow the group `pgid` that `foreground` left running, if any job is left
-/// in it, so that its end is told.
-fn follow(foreground: &Foreground, pgid: Pid) {
-    let end = crate::shell_jobs::left_running(
-        foreground.owner.clone(),
-        foreground.command.clone(),
-        foreground.shown_cwd.clone(),
-    );
-    foreground.jobs.follow(pgid, end, foreground.started);
 }
 
 /// Hand the pipes of a command whose jobs run on to drainers that outlive the
@@ -467,119 +310,6 @@ fn drain_away(pipe: std::os::fd::OwnedFd) {
     }
 }
 
-/// Stop the whole group, which also ends background jobs after a normal exit,
-/// then stop and reap the shell.
-///
-/// The group signal fails only when no member can be signalled, such as
-/// members left running under other credentials (`sudo -b`); those stay
-/// outside cleanup. A shell that runs under other credentials itself cannot be
-/// stopped either: past a short grace it is left running and `None` is
-/// returned, so the call still ends with its timeout or cancellation.
-async fn stop_and_reap(
-    group: &mut Group,
-    child: &mut Child,
-) -> Result<Option<ExitStatus>, ToolError> {
-    let (_, reaped) = group.stop_and_reap(child).await;
-    reaped
-        .transpose()
-        .map_err(|source| io("reap shell", source))
-}
-
-/// Drain the bytes still in the pipes once the group is stopped. Escaped
-/// children can keep inherited pipes open, so this waits at most 250 ms and
-/// returns whether both pipes reached EOF.
-async fn drain_rest(
-    out: &mut Capture,
-    err: &mut Capture,
-    stdout: &mut ChildStdout,
-    stderr: &mut ChildStderr,
-) -> Result<bool, ToolError> {
-    let drained = tokio::time::timeout(Duration::from_millis(250), async {
-        tokio::try_join!(out.drain(stdout), err.drain(stderr))
-    })
-    .await;
-    match drained {
-        Ok(result) => result
-            .map(|_| true)
-            .map_err(|source| io("drain shell output", source)),
-        Err(_) => Ok(false),
-    }
-}
-
-/// What a shell result's text says besides its data.
-#[derive(Default)]
-pub(crate) struct Notes<'a> {
-    /// Why the command was not moved to the background.
-    pub(crate) refused: Option<&'a ToolError>,
-    /// The `timeout_ms` the call asked for, when the host maximum capped it.
-    pub(crate) capped_from: Option<u64>,
-    /// The lifetime of the process the command moved to, from its start.
-    pub(crate) lifetime_ms: Option<u64>,
-}
-
-/// The text of `data`, with what `notes` adds.
-pub(crate) fn render(data: ShellResult, notes: &Notes<'_>) -> Output<ShellResult> {
-    let mut text = head(&data, notes.lifetime_ms);
-    text.push('\n');
-    if let Some(asked) = notes.capped_from {
-        let _written = writeln!(
-            text,
-            "timeout_ms {asked} capped to the host maximum of {} ms",
-            data.timeout_ms
-        );
-    }
-    if let Some(error) = notes.refused {
-        let _written = writeln!(text, "not moved to the background: {error}");
-    }
-    // Before what the command wrote, which could imitate these lines.
-    crate::output::append_metadata(
-        &mut text,
-        data.stdout.archive.as_ref(),
-        data.stderr.archive.as_ref(),
-    );
-    crate::output::push_stream(&mut text, "stdout:", &data.stdout.text);
-    crate::output::push_stream(&mut text, "stderr:", &data.stderr.text);
-    Output::new(data, text)
-}
-
-/// The first line of `data`'s text: how the command ended, or where it
-/// moved and how long it may run there.
-fn head(data: &ShellResult, lifetime_ms: Option<u64>) -> String {
-    let mut text = match &data.process_id {
-        Some(_) => format!("still running after {} ms", data.timeout_ms),
-        None => outcome(data),
-    };
-    if data.stdout.text.is_empty() && data.stderr.text.is_empty() {
-        text.push_str(" (no output)");
-    }
-    if let Some(id) = &data.process_id {
-        let _written = write!(text, ": moved to the background as {id}");
-        if let Some(lifetime_ms) = lifetime_ms {
-            let _written = write!(text, "; {}", crate::persistent::lifetime(lifetime_ms));
-        }
-        // Its process's offsets count from the move, not from the command's start.
-        text.push_str(
-            "; process_read reads what it writes after the move, each stream from offset 0",
-        );
-    }
-    text
-}
-
-/// How a command ended, under the names of its result.
-fn outcome(data: &ShellResult) -> String {
-    let mut text = format!("exit_code={}", crate::output::nullable(data.exit_code));
-    if let Some(signal) = data.signal {
-        let _written = write!(text, ", signal={signal}");
-    }
-    if data.timed_out {
-        text.push_str(", timed_out=true");
-    }
-    if !data.output_complete {
-        text.push_str(", output_complete=false");
-    }
-    text
-}
-
 #[cfg(test)]
 impl Group {
     /// The group id, for a test that stops the command itself.
@@ -597,7 +327,14 @@ impl Group {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
+    use roomkit_tools_core::Output;
+    use tokio_util::sync::CancellationToken;
+
     use super::*;
+    use crate::foreground::{Foreground, supervise};
+    use crate::{ShellLimits, ShellResult};
 
     pub(super) fn refuse(_: Pid, _: Signal) -> rustix::io::Result<()> {
         Err(rustix::io::Errno::PERM)
@@ -641,6 +378,17 @@ mod tests {
         );
     }
 
+    fn started(foreground: &Foreground) -> Spawned {
+        launch(
+            &foreground.command,
+            (&foreground.cwd, &foreground.env),
+            false,
+            true,
+            "spawn shell",
+        )
+        .unwrap()
+    }
+
     #[tokio::test]
     async fn refused_group_signal_keeps_a_finished_command_result() {
         let root = tempfile::tempdir().unwrap();
@@ -655,19 +403,13 @@ mod tests {
             outputs: None,
             owner: None,
             jobs: Arc::default(),
-            started: std::time::Instant::now(),
+            started: Instant::now(),
             processes: None,
         };
-        let command = shell_command(
-            &foreground.command,
-            &foreground.cwd,
-            &foreground.env,
-            Stdio::null(),
-        );
-        let (child, mut group) = spawn(command, "spawn shell").unwrap();
+        let mut command = started(&foreground);
         // A member running under other credentials refuses the group signal.
-        group.kill = refuse;
-        let result = supervise(child, group, foreground, &CancellationToken::new())
+        command.group.kill = refuse;
+        let result = supervise(command, foreground, &CancellationToken::new())
             .await
             .unwrap()
             .data;
@@ -696,21 +438,15 @@ mod tests {
             outputs: None,
             owner: None,
             jobs: Arc::default(),
-            started: std::time::Instant::now(),
+            started: Instant::now(),
             processes: None,
         };
-        let shell = shell_command(
-            &foreground.command,
-            &foreground.cwd,
-            &foreground.env,
-            Stdio::null(),
-        );
-        let (child, mut group) = spawn(shell, "spawn shell").unwrap();
-        let pid = group.pid.unwrap();
-        group.refuse_all();
+        let mut command = started(&foreground);
+        let pid = command.group.pid.unwrap();
+        command.group.refuse_all();
         let result = tokio::time::timeout(
             Duration::from_secs(5),
-            supervise(child, group, foreground, cancel),
+            supervise(command, foreground, cancel),
         )
         .await;
         let _killed = kill_process_group(pid, Signal::KILL);

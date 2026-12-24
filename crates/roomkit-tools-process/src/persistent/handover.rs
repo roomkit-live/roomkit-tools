@@ -11,7 +11,7 @@ use tokio::sync::MutexGuard;
 use tokio_util::sync::CancellationToken;
 
 use super::{ProcessSession, Registry, initial_status, notify_finished};
-use crate::persistent_unix::{Host, Spawned};
+use crate::job::{Host, Spawned};
 use crate::shell_jobs::ShellJobs;
 use crate::{CommandEnv, ProcessStatus};
 
@@ -82,8 +82,7 @@ impl ProcessSession {
             detach: self.inner.detached.clone(),
             kept,
         };
-        let (entry, status) =
-            crate::persistent_unix::adopt(spawned, (owner, command), status, host);
+        let (entry, status) = crate::job::adopt(spawned, (owner, command), status, host);
         reserved.registry.next_id = reserved.next;
         for id in &reserved.releasing {
             reserved.registry.release(id);
@@ -112,12 +111,7 @@ impl ProcessSession {
             crate::requested_timeout(timeout_ms, limits.default_timeout_ms, limits.max_timeout_ms)?;
         let reserved = self.reserve(job.owner, cancel).await?;
         let status = initial_status(reserved.process_id(), job.shown_cwd.into(), timeout_ms);
-        let spawned = crate::persistent_unix::launch(
-            job.command,
-            job.cwd,
-            job.env,
-            std::process::Stdio::null(),
-        )?;
+        let spawned = crate::job::launch(job.command, job.cwd, job.env, false)?;
         let kept = job.kept.cloned();
         Ok(self.commit(reserved, (job.owner, job.command), status, spawned, kept))
     }

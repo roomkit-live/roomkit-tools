@@ -44,7 +44,8 @@ class ShellTool:
     filesystem/network access. No sandbox, mutation lock, login shell, PTY,
     interactive stdin or persistent session is provided.
     Stdin is closed. Each command leads a new Unix session without a controlling
-    terminal, so opening /dev/tty fails. Unix is implemented; Linux is validated.
+    terminal, so opening /dev/tty fails. On Windows, commands run in the sh of
+    Git for Windows, without a window, and signal is always None.
     With a ProcessSession, a command runs on in the background as one of its
     processes when started with run_in_background, or when background_on_timeout
     moves it there at its timeout.

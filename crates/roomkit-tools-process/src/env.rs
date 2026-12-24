@@ -5,8 +5,53 @@ use std::collections::BTreeMap;
 use roomkit_tools_core::ToolError;
 
 /// Host variables passed to commands by default, when the host has them set.
+#[cfg(not(windows))]
 pub const DEFAULT_INHERITED_ENV: &[&str] = &[
     "PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "TMPDIR",
+];
+
+/// Host variables passed to commands by default, when the host has them set:
+/// besides Unix's, those that name the system's and the user's folders, which
+/// Windows programs expect.
+#[cfg(windows)]
+pub const DEFAULT_INHERITED_ENV: &[&str] = &[
+    "PATH",
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "SHELL",
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    "TZ",
+    "TMPDIR",
+    "ALLUSERSPROFILE",
+    "APPDATA",
+    "COMMONPROGRAMFILES",
+    "COMMONPROGRAMFILES(X86)",
+    "COMMONPROGRAMW6432",
+    "COMPUTERNAME",
+    "COMSPEC",
+    "HOMEDRIVE",
+    "HOMEPATH",
+    "LOCALAPPDATA",
+    "NUMBER_OF_PROCESSORS",
+    "OS",
+    "PATHEXT",
+    "PROCESSOR_ARCHITECTURE",
+    "PROGRAMDATA",
+    "PROGRAMFILES",
+    "PROGRAMFILES(X86)",
+    "PROGRAMW6432",
+    "PUBLIC",
+    "SYSTEMDRIVE",
+    "SYSTEMROOT",
+    "TEMP",
+    "TMP",
+    "USERDOMAIN",
+    "USERNAME",
+    "USERPROFILE",
+    "WINDIR",
 ];
 
 /// Host configuration of the environment a command starts with.
@@ -60,9 +105,13 @@ impl CommandEnv {
 
     /// Replace the command's environment with the configured one, reading the
     /// listed host variables now.
-    #[cfg(unix)]
     pub(crate) fn apply(&self, command: &mut tokio::process::Command) {
         command.env_clear();
+        // Many Windows programs do not start without it.
+        #[cfg(windows)]
+        if let Some(root) = std::env::var_os("SYSTEMROOT") {
+            command.env("SYSTEMROOT", root);
+        }
         for name in &self.inherit_env {
             if let Some(value) = std::env::var_os(name) {
                 command.env(name, value);

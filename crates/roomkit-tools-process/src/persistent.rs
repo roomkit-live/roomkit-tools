@@ -1,5 +1,4 @@
 mod definitions;
-#[cfg(unix)]
 mod handover;
 mod read;
 mod registry;
@@ -15,11 +14,9 @@ use tokio::sync::{Mutex, watch};
 use tokio_util::sync::CancellationToken;
 
 use crate::output::nullable;
-#[cfg(unix)]
 pub(crate) use handover::ShellJob;
 pub(crate) use registry::Entry;
 use registry::Registry;
-#[cfg(unix)]
 pub(crate) use registry::{Record, initial_status};
 
 use crate::{
@@ -296,7 +293,7 @@ impl ProcessSession {
     /// # Errors
     /// Rejects invalid commands, escaping initial paths, quotas and cancellation
     /// before spawn. Once spawned, success wins cancellation; use status to recover
-    /// a lost response. Non-Unix platforms are unsupported.
+    /// a lost response. On Windows, a missing `sh` is an unsupported resource.
     pub async fn start(
         &self,
         owner: Option<&str>,
@@ -312,37 +309,22 @@ impl ProcessSession {
         )?;
         let cwd = self.start_directory(&input, cancel).await?;
         let shown = crate::relative_cwd(&self.inner.root, &cwd)?;
-        #[cfg(unix)]
-        {
-            let reserved = self.reserve(owner, cancel).await?;
-            let status = initial_status(reserved.process_id(), shown, timeout_ms);
-            let spawned = crate::persistent_unix::launch(
-                &input.command,
-                &cwd,
-                &self.inner.env,
-                std::process::Stdio::piped(),
-            )?;
-            // No await after spawn: ownership and the recoverable ID are committed together.
-            let status = self.commit(reserved, (owner, &input.command), status, spawned, None);
-            let mut text = format!(
-                "{} started; {}; use process_read for output\n",
-                status.process_id,
-                lifetime(status.timeout_ms)
-            );
-            crate::output::append_metadata(
-                &mut text,
-                status.stdout_archive.as_ref(),
-                status.stderr_archive.as_ref(),
-            );
-            Ok(Output::new(status, text))
-        }
-        #[cfg(not(unix))]
-        {
-            drop((shown, timeout_ms));
-            Err(ToolError::UnsupportedResource(
-                "persistent process groups require Unix".into(),
-            ))
-        }
+        let reserved = self.reserve(owner, cancel).await?;
+        let status = initial_status(reserved.process_id(), shown, timeout_ms);
+        let spawned = crate::job::launch(&input.command, &cwd, &self.inner.env, true)?;
+        // No await after spawn: ownership and the recoverable ID are committed together.
+        let status = self.commit(reserved, (owner, &input.command), status, spawned, None);
+        let mut text = format!(
+            "{} started; {}; use process_read for output\n",
+            status.process_id,
+            lifetime(status.timeout_ms)
+        );
+        crate::output::append_metadata(
+            &mut text,
+            status.stdout_archive.as_ref(),
+            status.stderr_archive.as_ref(),
+        );
+        Ok(Output::new(status, text))
     }
 
     /// Inspect or list this owner's records, in creation order, without consuming output.
@@ -526,7 +508,59 @@ async fn wait_done(entry: &Entry, deadline: tokio::time::Instant) {
     let _result = tokio::time::timeout_at(deadline, done.wait_for(|done| *done)).await;
 }
 
-#[cfg(all(test, unix))]
+/// One process as a model reads it, under the names its tools describe.
+fn status_line(status: &ProcessStatus) -> String {
+    let state = match status.state {
+        ProcessState::Running => "running",
+        ProcessState::Finished => "finished",
+    };
+    let mut line = format!("{}: state={state}", status.process_id);
+    if status.state == ProcessState::Finished {
+        let _written = write!(
+            line,
+            ", end={}, exit_code={}, signal={}",
+            nullable(status.end.map(end_name)),
+            nullable(status.exit_code),
+            nullable(status.signal)
+        );
+        if !status.output_complete {
+            line.push_str(", output_complete=false");
+        }
+    }
+    if let Some(error) = &status.error {
+        let _written = write!(line, ", error={error:?}");
+    }
+    line
+}
+
+/// How long a process may run, `timeout_ms` from its start, as its start
+/// or a shell command's move says it.
+pub(crate) fn lifetime(timeout_ms: u64) -> String {
+    format!("stopped after {timeout_ms} ms unless it ends first")
+}
+
+/// How a process ended, under its name in the structured result.
+fn end_name(end: ProcessEnd) -> &'static str {
+    match end {
+        ProcessEnd::Exited => "exited",
+        ProcessEnd::Stopped => "stopped",
+        ProcessEnd::TimedOut => "timed_out",
+        ProcessEnd::Failed => "failed",
+    }
+}
+
+// Wait on the existing worker signal, without polling output or retaining the
+// session itself past its owning host.
+fn notify_finished(mut done: watch::Receiver<bool>, changes: watch::Sender<()>) {
+    tokio::spawn(async move {
+        if !*done.borrow_and_update() {
+            let _ = done.changed().await;
+        }
+        changes.send_replace(());
+    });
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -573,58 +607,4 @@ mod tests {
             .unwrap();
         assert!(manager.close().await);
     }
-}
-
-/// One process as a model reads it, under the names its tools describe.
-fn status_line(status: &ProcessStatus) -> String {
-    let state = match status.state {
-        ProcessState::Running => "running",
-        ProcessState::Finished => "finished",
-    };
-    let mut line = format!("{}: state={state}", status.process_id);
-    if status.state == ProcessState::Finished {
-        let _written = write!(
-            line,
-            ", end={}, exit_code={}, signal={}",
-            nullable(status.end.map(end_name)),
-            nullable(status.exit_code),
-            nullable(status.signal)
-        );
-        if !status.output_complete {
-            line.push_str(", output_complete=false");
-        }
-    }
-    if let Some(error) = &status.error {
-        let _written = write!(line, ", error={error:?}");
-    }
-    line
-}
-
-/// How long a process may run, `timeout_ms` from its start, as its start
-/// or a shell command's move says it.
-#[cfg(unix)]
-pub(crate) fn lifetime(timeout_ms: u64) -> String {
-    format!("stopped after {timeout_ms} ms unless it ends first")
-}
-
-/// How a process ended, under its name in the structured result.
-fn end_name(end: ProcessEnd) -> &'static str {
-    match end {
-        ProcessEnd::Exited => "exited",
-        ProcessEnd::Stopped => "stopped",
-        ProcessEnd::TimedOut => "timed_out",
-        ProcessEnd::Failed => "failed",
-    }
-}
-
-// Wait on the existing worker signal, without polling output or retaining the
-// session itself past its owning host.
-#[cfg(unix)]
-fn notify_finished(mut done: watch::Receiver<bool>, changes: watch::Sender<()>) {
-    tokio::spawn(async move {
-        if !*done.borrow_and_update() {
-            let _ = done.changed().await;
-        }
-        changes.send_replace(());
-    });
 }

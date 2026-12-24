@@ -1,5 +1,4 @@
 //! Observable process, output, boundary and cleanup contracts.
-#![cfg(unix)]
 
 use std::path::Path;
 #[cfg(target_os = "linux")]
@@ -50,10 +49,14 @@ async fn cwd_is_per_call_canonical_and_does_not_change_the_host_directory() {
         .await
         .unwrap()
         .data;
-    assert_eq!(
-        result.stdout.text.trim(),
-        root.path().join("menus").to_str().unwrap()
-    );
+    if cfg!(unix) {
+        assert_eq!(
+            result.stdout.text.trim(),
+            root.path().join("menus").to_str().unwrap()
+        );
+    }
+    // The shells of Windows spell the drive in their own ways.
+    assert!(result.stdout.text.ends_with("/menus\n"));
     // The model sees the directory relative to the workspace, never the host's.
     assert_eq!(result.cwd, "menus");
     assert_eq!(std::env::current_dir().unwrap(), before);
@@ -84,12 +87,15 @@ async fn validates_inputs_limits_and_initial_cwd_before_spawning() {
         tool.shell(input.clone(), &token).await,
         Err(ToolError::AccessRefused(_))
     ));
-    std::os::unix::fs::symlink(outside.path(), root.path().join("escape")).unwrap();
-    input.cwd = Some("escape".into());
-    assert!(matches!(
-        tool.shell(input, &token).await,
-        Err(ToolError::AccessRefused(_))
-    ));
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(outside.path(), root.path().join("escape")).unwrap();
+        input.cwd = Some("escape".into());
+        assert!(matches!(
+            tool.shell(input, &token).await,
+            Err(ToolError::AccessRefused(_))
+        ));
+    }
     assert!(!outside.path().join("must-not-exist").exists());
     let mut limits = ShellLimits {
         max_command_bytes: 2,
@@ -183,15 +189,22 @@ async fn utf8_binary_and_single_byte_budget_have_explicit_lossy_views() {
 }
 
 #[tokio::test]
-async fn stdin_is_eof_and_signal_exit_is_distinct_from_an_exit_code() {
+async fn stdin_is_eof() {
     let root = tempfile::tempdir().unwrap();
     assert_eq!(execute(root.path(), "cat").await.exit_code, Some(0));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn signal_exit_is_distinct_from_an_exit_code() {
+    let root = tempfile::tempdir().unwrap();
     let result = execute(root.path(), "kill -TERM $$").await;
     assert_eq!(result.exit_code, None);
     assert_eq!(result.signal, Some(15));
     assert!(!result.timed_out);
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn timeout_keeps_partial_output_and_refuses_a_duration_above_the_maximum() {
     let root = tempfile::tempdir().unwrap();
@@ -486,7 +499,14 @@ async fn host_lists_inherited_variables_and_sets_explicit_values() {
         .await
         .unwrap()
         .data;
-    assert_eq!(result.stdout.text, "hello world|explicit wins|path|unset");
+    // The shell of Git for Windows sets HOME by itself.
+    let home = if cfg!(unix) { "|unset" } else { "|" };
+    let expected = format!("hello world|explicit wins|path{home}");
+    assert!(
+        result.stdout.text.starts_with(&expected),
+        "{}",
+        result.stdout.text
+    );
     let mut listed = CommandEnv::default();
     listed.inherit_env.push("CARGO_PKG_NAME".into());
     let result = ShellTool::new(root.path())
@@ -528,6 +548,7 @@ async fn invalid_environment_names_and_values_are_refused() {
         tool.with_env(value),
         Err(ToolError::InvalidInput(_))
     ));
+    #[cfg(unix)]
     assert_eq!(
         CommandEnv::default().inherit_env,
         [

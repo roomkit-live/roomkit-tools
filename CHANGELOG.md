@@ -4,6 +4,11 @@ User-visible changes by release.
 
 ## Unreleased
 
+- `ShellTool`, `ProcessSession` and `OutputStore` work on Windows, where they
+  returned an unsupported error. Commands run in the `sh` of
+  [Git for Windows](guide/processes.md#windows), without a window. A timeout, a
+  cancellation or a stop ends every process a command started.
+
 ## 0.8.0
 
 - Add [secret references](guide/secrets.md) for Rust, Python and RoomKit. A model

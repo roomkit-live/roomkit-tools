@@ -1,9 +1,7 @@
-#[cfg(unix)]
 use std::collections::VecDeque;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-#[cfg(unix)]
 use tokio::io::{AsyncRead, AsyncReadExt};
 
 /// One stream, retaining its most recent bytes: where a command reports how it
@@ -23,7 +21,6 @@ pub struct CapturedOutput {
     pub archive: Option<crate::OutputArchive>,
 }
 
-#[cfg(unix)]
 pub(crate) struct Capture {
     tail: VecDeque<u8>,
     limit: usize,
@@ -31,7 +28,6 @@ pub(crate) struct Capture {
     archive: Option<crate::output::Sink>,
 }
 
-#[cfg(unix)]
 impl Capture {
     pub(crate) fn new(limit: usize) -> Self {
         Self {

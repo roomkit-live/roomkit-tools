@@ -1,5 +1,4 @@
 //! A host is told when a background job ends, without polling it.
-#![cfg(unix)]
 
 use std::num::NonZeroU64;
 use std::time::Duration;

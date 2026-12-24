@@ -1,5 +1,4 @@
 //! A host can follow actual lifecycle changes without model calls or polling.
-#![cfg(unix)]
 
 use roomkit_tools_process::{
     ProcessSession, ProcessStartInput, ProcessState, ProcessStopInput, ProcessWriteInput,

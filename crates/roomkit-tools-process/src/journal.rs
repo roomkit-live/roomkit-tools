@@ -7,14 +7,12 @@ use crate::ProcessChunk;
 #[derive(Debug)]
 pub(crate) struct Journal {
     bytes: VecDeque<u8>,
-    #[cfg(unix)]
     limit: usize,
     pub(crate) total: u64,
     pub(crate) eof: bool,
 }
 
 impl Journal {
-    #[cfg(unix)]
     pub(crate) fn new(limit: usize) -> Self {
         Self {
             bytes: VecDeque::new(),
@@ -28,7 +26,6 @@ impl Journal {
         self.total - self.bytes.len() as u64
     }
 
-    #[cfg(unix)]
     pub(crate) fn push(&mut self, bytes: &[u8]) -> std::io::Result<()> {
         self.total = self
             .total

@@ -1,20 +1,19 @@
-use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
-use std::process::{ExitStatus, Stdio};
+use std::process::ExitStatus;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use roomkit_tools_core::ToolError;
 use tokio::io::{AsyncRead, AsyncReadExt};
-use tokio::process::{Child, ChildStderr, ChildStdout};
+use tokio::process::Child;
 use tokio::sync::{Mutex, watch};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 use crate::journal::Journal;
 use crate::persistent::{Entry, Record};
+use crate::platform::{Group, Stderr, Stdin, Stdout};
 use crate::shell_jobs::ShellJobs;
-use crate::unix::Group;
 use crate::{CommandEnv, ProcessEnd, ProcessLimits, ProcessState, ProcessStatus};
 
 /// A spawned command with its output pipes, ready for a session to adopt.
@@ -22,8 +21,10 @@ pub(crate) struct Spawned {
     // Drop the group before the child can be reaped by Tokio.
     pub(crate) group: Group,
     pub(crate) child: Child,
-    pub(crate) stdout: ChildStdout,
-    pub(crate) stderr: ChildStderr,
+    /// `None` when the command's stdin is closed.
+    pub(crate) stdin: Option<Stdin>,
+    pub(crate) stdout: Stdout,
+    pub(crate) stderr: Stderr,
     /// When it started: its lifetime and its elapsed time count from then.
     pub(crate) started: Instant,
 }
@@ -47,22 +48,17 @@ pub(crate) fn launch(
     command: &str,
     cwd: &Path,
     env: &CommandEnv,
-    stdin: Stdio,
+    piped_stdin: bool,
 ) -> Result<Spawned, ToolError> {
-    let mut shell = crate::unix::shell_command(command, cwd, env, stdin);
     // The group stops every member on drop, the shell included; a detached
     // job's shell must outlive its dropped handle.
-    shell.kill_on_drop(false);
-    let (mut child, group) = crate::unix::spawn(shell, "spawn persistent process")?;
-    let stdout = child.stdout.take().ok_or_else(missing_pipe)?;
-    let stderr = child.stderr.take().ok_or_else(missing_pipe)?;
-    Ok(Spawned {
-        child,
-        group,
-        stdout,
-        stderr,
-        started: Instant::now(),
-    })
+    crate::platform::launch(
+        command,
+        (cwd, env),
+        piped_stdin,
+        false,
+        "spawn persistent process",
+    )
 }
 
 /// Record `owner`'s spawned `command`, then capture and stop it in its own
@@ -73,7 +69,7 @@ pub(crate) fn adopt(
     mut status: ProcessStatus,
     host: Host<'_>,
 ) -> (Arc<Entry>, ProcessStatus) {
-    let stdin = spawned.child.stdin.take();
+    let stdin = spawned.stdin.take();
     status.stdin_closed = stdin.is_none();
     let (done, receiver) = watch::channel(false);
     let outputs = host.outputs;
@@ -108,13 +104,6 @@ pub(crate) fn adopt(
         (stdout_archive, stderr_archive, archive_timeout),
     ));
     (entry, status)
-}
-
-fn missing_pipe() -> ToolError {
-    ToolError::Io {
-        operation: "open process pipe",
-        source: std::io::Error::other("missing pipe"),
-    }
 }
 
 async fn drain(
@@ -220,7 +209,7 @@ async fn clean_up(
 ) {
     // Release any pending stdin writer.
     entry.stop.cancel();
-    let pgid = kept.as_ref().and_then(|_| group.release());
+    let left = kept.as_ref().and_then(|_| group.release());
     let (stopped, reaped) = if kept.is_some() {
         (Ok(()), Some(child.wait().await))
     } else {
@@ -228,10 +217,10 @@ async fn clean_up(
     };
     entry.stdin.lock().await.take();
     let drained = finish_capture(capture, kept.is_some()).await;
-    if let (Some(jobs), Some(pgid)) = (kept, pgid) {
+    if let (Some(jobs), Some(left)) = (kept, left) {
         let cwd = entry.record.lock().await.status.cwd.clone();
         let end = crate::shell_jobs::left_running(entry.owner.clone(), entry.command.clone(), cwd);
-        jobs.follow(pgid, end, entry.started);
+        jobs.follow(left, end, entry.started);
     }
     (stopped, reaped, drained)
 }
@@ -267,7 +256,7 @@ async fn leave_running(
     entry.stdin.lock().await.take();
     release.cancel();
     if let Ok(Captured::Released(stdout, stderr)) = capture.await {
-        crate::unix::hand_off(stdout, stderr);
+        crate::platform::hand_off(stdout, stderr);
     }
     drop(child);
     done.send_replace(true);
@@ -277,7 +266,7 @@ async fn leave_running(
 /// when its job was let go.
 enum Captured {
     Drained(std::io::Result<((), ())>),
-    Released(ChildStdout, ChildStderr),
+    Released(Stdout, Stderr),
 }
 
 /// Capture both streams in their own task, which outlives the wait so that
@@ -285,8 +274,8 @@ enum Captured {
 /// record lock. The first token is cancelled when capture fails; cancelling
 /// the second makes the task give the pipes back.
 fn spawn_capture(
-    mut stdout: ChildStdout,
-    mut stderr: ChildStderr,
+    mut stdout: Stdout,
+    mut stderr: Stderr,
     record: Arc<Mutex<Record>>,
     (stdout_archive, stderr_archive): (Option<crate::output::Sink>, Option<crate::output::Sink>),
 ) -> (JoinHandle<Captured>, CancellationToken, CancellationToken) {
@@ -351,7 +340,7 @@ async fn finish_capture(
         Ok(Captured::Drained(Ok(_))) => Drained::Complete,
         Ok(Captured::Drained(Err(_))) | Err(_) => Drained::Failed,
         Ok(Captured::Released(stdout, stderr)) => {
-            crate::unix::hand_off(stdout, stderr);
+            crate::platform::hand_off(stdout, stderr);
             Drained::CutShort
         }
     }
@@ -418,15 +407,15 @@ async fn publish(
     } else {
         end
     });
-    record.status.exit_code = status.and_then(|status| status.code());
-    record.status.signal = status.and_then(|status| status.signal());
+    (record.status.exit_code, record.status.signal) =
+        status.map_or((None, None), crate::platform::exit);
     record.status.output_complete =
         drained == Drained::Complete && record.stdout.eof && record.stderr.eof;
     record.status.stdin_closed = true;
     record.status.error = error.map(str::to_owned);
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use rustix::process::{Signal, kill_process_group};
@@ -435,7 +424,7 @@ mod tests {
     async fn refused_stop_finishes_the_job_as_failed() {
         let root = tempfile::tempdir().unwrap();
         let env = CommandEnv::default();
-        let mut spawned = launch("sleep 30", root.path(), &env, Stdio::piped()).unwrap();
+        let mut spawned = launch("sleep 30", root.path(), &env, true).unwrap();
         let pid = spawned.group.pid().unwrap();
         // A shell under other credentials refuses every signal.
         spawned.group.refuse_all();

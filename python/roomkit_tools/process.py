@@ -34,7 +34,8 @@ class ProcessSession:
     environment selected by inherit_env and env (as for ShellTool), a new
     session without a controlling terminal, and no PTY or sandbox.
     Workspace is accepted as a path only. Closing stops process groups; escaped
-    groups and already-performed effects are not undone.
+    groups and already-performed effects are not undone. Windows runs commands
+    in the sh of Git for Windows and stops them with their job object.
     """
 
     def __init__(

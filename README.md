@@ -310,7 +310,7 @@ permissions:
 | 0.8.0 wheels | Linux x86_64 (glibc 2.34+), macOS arm64 and Windows x86_64 |
 | Rust | 1.94 or later |
 | RoomKit Python | `roomkit>=0.123` |
-| Commands and processes | Linux. Other Unix systems run the same code without validation; non-Unix systems return an unsupported error |
+| Commands and processes | Linux, and Windows with Git for Windows. Other Unix systems run the same code without validation |
 
 Release 0.8.0 builds one `roomkit-tools` distribution with native wheels for
 Linux x86_64, macOS arm64 and Windows x86_64. Each build installs and exercises

@@ -1,22 +1,15 @@
 use std::fs::File;
-#[cfg(unix)]
-use std::os::unix::fs::FileExt;
 use std::sync::Arc;
-#[cfg(unix)]
 use std::sync::atomic::Ordering;
-#[cfg(unix)]
 use std::time::Duration;
 
-#[cfg(unix)]
 use tokio::sync::mpsc;
 
 use super::{OutputArchive, Record};
-#[cfg(unix)]
 use super::{OutputLimits, lock};
 
 /// One pipe producer. Pending bytes survive cancellation of a drain future.
 #[derive(Debug)]
-#[cfg(unix)]
 pub(crate) struct Sink {
     record: Arc<Record>,
     sender: Option<mpsc::Sender<Vec<u8>>>,
@@ -25,7 +18,6 @@ pub(crate) struct Sink {
     ended: bool,
 }
 
-#[cfg(unix)]
 impl Sink {
     pub(super) fn new(
         record: Arc<Record>,
@@ -145,7 +137,6 @@ impl Sink {
     }
 }
 
-#[cfg(unix)]
 impl Drop for Sink {
     fn drop(&mut self) {
         if !self.ended {
@@ -163,7 +154,6 @@ impl View {
     pub(crate) fn snapshot(&self) -> OutputArchive {
         self.0.snapshot()
     }
-    #[cfg(unix)]
     pub(crate) async fn wait(&self, timeout_ms: u64) {
         if tokio::time::timeout(Duration::from_millis(timeout_ms), self.0.wait())
             .await
@@ -174,7 +164,6 @@ impl View {
     }
 }
 
-#[cfg(unix)]
 pub(super) async fn run(record: Arc<Record>, receiver: mpsc::Receiver<Vec<u8>>) {
     let directory = Arc::clone(&record.directory);
     let file = tokio::task::spawn_blocking(move || tempfile::tempfile_in(directory.path())).await;
@@ -186,7 +175,6 @@ pub(super) async fn run(record: Arc<Record>, receiver: mpsc::Receiver<Vec<u8>>) 
     record.done.send_replace(true);
 }
 
-#[cfg(unix)]
 async fn copy(record: &Arc<Record>, mut receiver: mpsc::Receiver<Vec<u8>>, file: File) {
     let file = Arc::new(file);
     *lock(&record.file) = Some(Arc::clone(&file));
@@ -211,11 +199,10 @@ async fn copy(record: &Arc<Record>, mut receiver: mpsc::Receiver<Vec<u8>>, file:
     }
 }
 
-#[cfg(unix)]
 fn write(file: &File, bytes: &[u8], offset: u64) -> (usize, bool) {
     let mut written = 0;
     while let Some(remaining) = bytes.get(written..).filter(|v| !v.is_empty()) {
-        let result = file.write_at(remaining, offset + written as u64);
+        let result = write_at(file, remaining, offset + written as u64);
         match result {
             Ok(0) => return (written, true),
             Ok(count) => written += count,
@@ -226,20 +213,35 @@ fn write(file: &File, bytes: &[u8], offset: u64) -> (usize, bool) {
     (written, false)
 }
 
+#[cfg(unix)]
+fn write_at(file: &File, bytes: &[u8], offset: u64) -> std::io::Result<usize> {
+    std::os::unix::fs::FileExt::write_at(file, bytes, offset)
+}
+
+#[cfg(unix)]
+fn read_at(file: &File, bytes: &mut [u8], offset: u64) -> std::io::Result<usize> {
+    std::os::unix::fs::FileExt::read_at(file, bytes, offset)
+}
+
+/// Moves the file's cursor, which nothing uses: every access names its offset.
+#[cfg(windows)]
+fn write_at(file: &File, bytes: &[u8], offset: u64) -> std::io::Result<usize> {
+    std::os::windows::fs::FileExt::seek_write(file, bytes, offset)
+}
+
+/// Moves the file's cursor, which nothing uses: every access names its offset.
+#[cfg(windows)]
+fn read_at(file: &File, bytes: &mut [u8], offset: u64) -> std::io::Result<usize> {
+    std::os::windows::fs::FileExt::seek_read(file, bytes, offset)
+}
+
 pub(super) fn read(file: Option<&File>, offset: u64, count: u64) -> std::io::Result<Vec<u8>> {
     let count = usize::try_from(count).map_err(|_| std::io::Error::other("invalid page size"))?;
     let mut bytes = vec![0; count];
     let mut total = 0;
     while let Some(remaining) = bytes.get_mut(total..).filter(|v| !v.is_empty()) {
         let file = file.ok_or_else(|| std::io::Error::other("archive file unavailable"))?;
-        #[cfg(unix)]
-        let result = file.read_at(remaining, offset + total as u64);
-        #[cfg(not(unix))]
-        let result = {
-            let _ = (file, offset, remaining);
-            Err::<usize, _>(std::io::Error::other("unsupported platform"))
-        };
-        match result {
+        match read_at(file, remaining, offset + total as u64) {
             Ok(0) => {
                 return Err(std::io::Error::new(
                     std::io::ErrorKind::UnexpectedEof,
@@ -254,7 +256,7 @@ pub(super) fn read(file: Option<&File>, offset: u64, count: u64) -> std::io::Res
     Ok(bytes)
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::future::Future;
@@ -264,7 +266,6 @@ mod tests {
     use tokio::sync::watch;
     use tokio_util::sync::CancellationToken;
 
-    #[expect(clippy::unwrap_used, reason = "test fixture creation must succeed")]
     fn fixture() -> (Sink, mpsc::Receiver<Vec<u8>>) {
         let (done, _) = watch::channel(false);
         let record = Arc::new(Record {

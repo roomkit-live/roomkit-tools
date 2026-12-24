@@ -5,9 +5,9 @@ processes (`process_start`, `process_status`, `process_read`,
 `process_write`, `process_stop`) owned by a `ProcessSession`, and an
 `OutputStore` that archives long output for paged reads. Output is bounded,
 each command leads its own session and its process group is stopped on
-cleanup. Commands run with the host's permissions and only the environment
+cleanup. On Windows, commands run in the `sh` of Git for Windows and a job
+object holds their processes. Commands run with the host's permissions and only the environment
 the host selects with `CommandEnv`: the working directory is not a sandbox.
-Unix only; other platforms return an explicit refusal.
 
 ## Features
 

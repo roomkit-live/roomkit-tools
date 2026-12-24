@@ -85,13 +85,13 @@ Rust and needs the build environment described above. See the [example index](..
 | GitHub v0.2.0 wheel | Linux x86_64, glibc 2.34+ |
 | Rust minimum | 1.94 |
 | RoomKit Python adapter | Dependency range `>=0.123`; automated checks use 0.124.0 |
-| Shell and persistent processes | Linux; Unix process-group implementation |
+| Shell and persistent processes | Linux; Windows x86_64 with [Git for Windows](processes.md#windows) |
 | 0.8.0 wheels | Linux x86_64, macOS arm64 and Windows x86_64. See [release validation](releasing.md) for the checks on each platform |
 
 The stable ABI allows compatible standard CPython versions; it is not a claim
 that every version or platform has been tested. Source builds on other targets
-are not a supported-platform promise. Process tools return an unsupported error
-on non-Unix systems.
+are not a supported-platform promise. On Windows, process tools need Git for
+Windows and return an unsupported error without it.
 
 ## Verify the installation
 
