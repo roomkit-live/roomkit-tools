@@ -105,14 +105,22 @@ impl ShellJobs {
     }
 
     async fn watch(self: Arc<Self>, left: Jobs, mut end: JobEnd, started: Instant) {
+        // On Windows, what a shell itself leaves, such as its console, ends
+        // right after it: a group empty by the first check held no job.
+        let mut held_a_job = !cfg!(windows);
         let ended = loop {
             tokio::select! {
                 biased;
                 () = self.closed.cancelled() => break false,
                 () = tokio::time::sleep(POLL) => {}
             }
-            if !left.running() {
+            if left.running() {
+                held_a_job = true;
+            } else if held_a_job {
                 break true;
+            } else {
+                self.followed.send_modify(|count| *count -= 1);
+                return;
             }
         };
         if ended {

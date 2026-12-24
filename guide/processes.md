@@ -316,9 +316,10 @@ host's key: filter by it before telling anyone.
 A shell command's background jobs are followed while their process group has a
 member left, checked every 250 ms, and are told once, when the last one ends.
 They are not the host's children, so `exit_code` and `signal` are null. A job
-that leaves the group, such as a daemon (`setsid`), is not followed. The
-followed jobs stop with `await shell.close()`, which tells them `stopped`, or
-are let go untold with `await shell.detach()`; both refuse later commands.
+that leaves the group, such as a daemon (`setsid`), is not followed, nor on
+Windows one that ends within 250 ms of its shell. The followed jobs stop with
+`await shell.close()`, which tells them `stopped`, or are let go untold with
+`await shell.detach()`; both refuse later commands.
 Dropping the tool leaves them running, as before it followed them.
 
 To tell RoomKit agents, run `notify_job_ends(kit, processes.ends())`, and one for

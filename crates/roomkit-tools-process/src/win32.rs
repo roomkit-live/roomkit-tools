@@ -10,7 +10,9 @@ use std::io::{Error, Result};
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle, RawHandle};
 use std::path::PathBuf;
 
-use windows::Win32::Foundation::{ERROR_INVALID_PARAMETER, ERROR_MORE_DATA, HANDLE, WIN32_ERROR};
+use windows::Win32::Foundation::{
+    ERROR_INVALID_PARAMETER, ERROR_MORE_DATA, HANDLE, STILL_ACTIVE, WIN32_ERROR,
+};
 use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
 };
@@ -21,8 +23,9 @@ use windows::Win32::System::JobObjects::{
     TerminateJobObject,
 };
 use windows::Win32::System::Threading::{
-    OpenProcess, OpenThread, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
-    QueryFullProcessImageNameW, ResumeThread, THREAD_SUSPEND_RESUME,
+    GetExitCodeProcess, OpenProcess, OpenThread, PROCESS_NAME_WIN32,
+    PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW, ResumeThread,
+    THREAD_SUSPEND_RESUME,
 };
 use windows::core::{PCWSTR, PWSTR};
 
@@ -145,12 +148,12 @@ impl Job {
             .iter()
             .take(listed)
             .filter_map(|id| u32::try_from(*id).ok())
-            .any(|id| !gone_or_console_host(id))
+            .any(|id| !ended_or_console_host(id))
     }
 }
 
 /// Whether the process `id` ended meanwhile, or is a console host.
-fn gone_or_console_host(id: u32) -> bool {
+fn ended_or_console_host(id: u32) -> bool {
     // SAFETY: the call reads its arguments by value.
     let process = match owned(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, id) })
     {
@@ -171,6 +174,10 @@ fn gone_or_console_host(id: u32) -> bool {
             &raw mut length,
         )
     };
+    // After the name, which a process that is ending may no longer have.
+    if ended(&process) {
+        return true;
+    }
     let length = usize::try_from(length).unwrap_or_default();
     let (Ok(()), Some(name)) = (read, name.get(..length)) else {
         return false;
@@ -179,6 +186,15 @@ fn gone_or_console_host(id: u32) -> bool {
     name.file_name().is_some_and(|name| {
         name.eq_ignore_ascii_case("conhost.exe") || name.eq_ignore_ascii_case("openconsole.exe")
     })
+}
+
+/// Whether `process`, which can be queried, has an exit code.
+fn ended(process: &OwnedHandle) -> bool {
+    let mut code = 0;
+    // SAFETY: the handle is live and has the right this query needs, and
+    // `code` is written before the call returns.
+    let read = unsafe { GetExitCodeProcess(borrowed(process), &raw mut code) };
+    read.is_ok() && code != STILL_ACTIVE.0.cast_unsigned()
 }
 
 /// Let the process `id`, created suspended, run.
@@ -211,5 +227,25 @@ pub(crate) fn resume(id: u32) -> Result<()> {
         Ok(())
     } else {
         Err(Error::other("the command has no thread to resume"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The host keeps a handle on its shell, so Windows still opens it.
+    #[test]
+    fn a_process_that_ended_is_told_from_one_that_runs() {
+        let mut child = std::process::Command::new("cmd")
+            .args(["/c", "set /p wait="])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        assert!(!ended_or_console_host(child.id()));
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert!(ended_or_console_host(child.id()));
     }
 }
