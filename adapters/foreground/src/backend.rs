@@ -66,8 +66,8 @@ pub trait Travel {
     fn advance(&mut self) -> Result<bool>;
 }
 
-/// An input that takes several steps: a long press or a text. Dropping it sends
-/// nothing more and leaves no key or button down.
+/// An input that takes several steps: a long press, a stroke or a text. Dropping
+/// it sends nothing more and leaves no key or button down.
 pub trait Ongoing {
     /// Do the next part, in at most a few frames. True when it is complete.
     /// `permit` is asked before each part of a text.

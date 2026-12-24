@@ -28,7 +28,10 @@ to the package that declares them.
    the matching tool's `decode` method after handling any host approval fields.
 2. Validate **all** returned gestures against the observed main display size
    before acting. Coordinates are logical points measured from the top left.
-   A click sequence expands into individual clicks, each requiring supervision.
+   A click sequence expands into individual clicks, and a drawing into
+   individual strokes, each requiring supervision. The driver cannot tell a
+   canvas from a list of files: a stroke drags what is under it if no pen is
+   active.
    `gestures::fill_secret` adds a tool that names a saved [secret](../../guide/secrets.md).
    `begin` refuses its gesture: the host reads the value and types it itself.
 3. Keep one input writer. Verify the target, obtain consent and recheck the
@@ -38,7 +41,9 @@ to the package that declares them.
 4. Poll a returned `PointerHold` every frame. Drop it to release early. A
    mouse-up can activate a control. Check the next frame before acting again.
    `begin` types a whole text before it returns. To let the user stop in the
-   middle, open a `TextInput` and commit one chunk at a time.
+   middle, open a `TextInput` and commit one chunk at a time. In the same way,
+   `begin` draws a whole stroke, and `Drawing` draws one short part at a time.
+   It stops on Escape, a modifier, another button or a pointer moved by hand.
    A delivery error can follow partial input. Never retry automatically.
 
 The adapter uses Cua's desktop input and display sessions. Foreground events

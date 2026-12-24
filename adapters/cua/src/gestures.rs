@@ -24,6 +24,13 @@ pub enum Gesture {
     RightClick { x: u32, y: u32 },
     /// Hold the primary button for 650 ms without dragging.
     LongPress { x: u32, y: u32 },
+    /// Hold the primary button along one stroke, from its first point to its
+    /// last. The line is straight between two points, or a smooth curve through
+    /// them all. One point makes a dot.
+    Draw {
+        points: Vec<(u32, u32)>,
+        curved: bool,
+    },
     /// Hover without pressing a button.
     Move { x: u32, y: u32 },
     /// Scroll by signed lines, positive down.
@@ -38,13 +45,16 @@ pub enum Gesture {
 }
 
 const FILL: &str = "fill_secret";
+/// The most strokes of one drawing, and the most points of one stroke.
+const STROKES: usize = 24;
+const POINTS: usize = 64;
 
 fn invalid() -> ToolError {
     ToolError::InvalidInput("Invalid desktop gesture".into())
 }
 
 impl Gesture {
-    /// Pointer destination, if any.
+    /// Pointer destination, if any. A stroke starts there.
     #[must_use]
     pub fn point(&self) -> Option<(u32, u32)> {
         match *self {
@@ -54,6 +64,7 @@ impl Gesture {
             | Self::LongPress { x, y }
             | Self::Move { x, y }
             | Self::Scroll { x, y, .. } => Some((x, y)),
+            Self::Draw { ref points, .. } => points.first().copied(),
             Self::Observe | Self::Type { .. } | Self::Press { .. } | Self::Fill { .. } => None,
         }
     }
@@ -77,12 +88,19 @@ impl Gesture {
                 Err(invalid())
             }
             Self::Press { key } => parse_shortcut(key).map(|_| ()),
+            Self::Draw { points, .. }
+                if !(1..=POINTS).contains(&points.len())
+                    || points.iter().any(|&(x, y)| x >= width || y >= height) =>
+            {
+                Err(invalid())
+            }
             _ if self.point().is_some_and(|(x, y)| x >= width || y >= height) => Err(invalid()),
             Self::Observe
             | Self::Click { .. }
             | Self::DoubleClick { .. }
             | Self::RightClick { .. }
             | Self::LongPress { .. }
+            | Self::Draw { .. }
             | Self::Move { .. }
             | Self::Scroll { .. }
             | Self::Type { .. }
@@ -98,6 +116,7 @@ impl Gesture {
                 | Self::DoubleClick { .. }
                 | Self::RightClick { .. }
                 | Self::LongPress { .. }
+                | Self::Draw { .. }
         )
     }
     /// Stable tool name for an individual gesture.
@@ -108,6 +127,7 @@ impl Gesture {
             Self::DoubleClick { .. } => "double_click",
             Self::RightClick { .. } => "right_click",
             Self::LongPress { .. } => "long_press",
+            Self::Draw { .. } => "draw",
             Self::Move { .. } => "move",
             Self::Scroll { .. } => "scroll",
             Self::Press { .. } => "press",
@@ -225,6 +245,56 @@ struct Sequence {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+struct Drawing {
+    // The schema leaves the limits to the description and to the decoder.
+    // Providers that compile a schema can refuse long lists in one another.
+    #[schemars(with = "Vec<Stroke>")]
+    strokes: Vec<Map<String, Value>>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(inline)]
+struct Stroke {
+    // One text for the whole line. A figure can have a hundred points, and an
+    // object for each would take the model many more tokens.
+    #[schemars(description = "Pairs x,y separated by spaces, such as 200,300 200,520 480,520.")]
+    points: String,
+    #[schemars(
+        description = "True for a smooth curve through the points, such as a circle that ends on its first point. False for straight lines between them."
+    )]
+    curved: bool,
+}
+
+// The points of a stroke, written as in the `points` of an SVG polyline: whole
+// numbers between spaces or commas, two for each point.
+fn line(points: &str) -> Result<Vec<(u32, u32)>, ToolError> {
+    let numbers: Vec<u32> = points
+        .split(|c: char| c == ',' || c.is_ascii_whitespace())
+        .filter(|number| !number.is_empty())
+        .map(|number| number.parse().map_err(|_| invalid()))
+        .collect::<Result<_, _>>()?;
+    let (points, rest) = numbers.as_chunks();
+    if !rest.is_empty() || !(1..=POINTS).contains(&points.len()) {
+        return Err(invalid());
+    }
+    Ok(points.iter().map(|&[x, y]| (x, y)).collect())
+}
+
+// The coordinates of an ordered list of points, never as positional arrays.
+fn places(points: Vec<Map<String, Value>>) -> Result<Vec<(u32, u32)>, ToolError> {
+    points
+        .into_iter()
+        .map(|point| {
+            let Point { x, y } =
+                serde_json::from_value(Value::Object(point)).map_err(|_| invalid())?;
+            Ok((x, y))
+        })
+        .collect()
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct Scroll {
     x: u32,
     y: u32,
@@ -265,14 +335,8 @@ pub fn catalog() -> &'static [GestureTool] {
                     if !(2..=12).contains(&points.len()) {
                         return Err(invalid());
                     }
-                    points
-                        .into_iter()
-                        .map(|point| {
-                            let Point { x, y } = serde_json::from_value(Value::Object(point))
-                                .map_err(|_| invalid())?;
-                            Ok(Gesture::Click { x, y })
-                        })
-                        .collect()
+                    let clicks = places(points)?.into_iter();
+                    Ok(clicks.map(|(x, y)| Gesture::Click { x, y }).collect())
                 },
             ),
             tool("click", "Left click", |Point { x, y }| {
@@ -290,6 +354,25 @@ pub fn catalog() -> &'static [GestureTool] {
                 "long_press",
                 "Hold the primary mouse button at one point for 650 ms, then release. No dragging.",
                 |Point { x, y }| Ok(vec![Gesture::LongPress { x, y }]),
+            ),
+            tool(
+                "draw",
+                "Draw freehand on a canvas: 1 to 24 strokes of 1 to 64 points, in order. Each stroke holds the primary mouse button from its first point to its last, then releases it. One point makes a dot. A pen or a brush must be active: any other tool would select or move what is under the stroke.",
+                |Drawing { strokes }| {
+                    if !(1..=STROKES).contains(&strokes.len()) {
+                        return Err(invalid());
+                    }
+                    strokes
+                        .into_iter()
+                        .map(|stroke| {
+                            let Stroke { points, curved } =
+                                serde_json::from_value(Value::Object(stroke))
+                                    .map_err(|_| invalid())?;
+                            let points = line(&points)?;
+                            Ok(Gesture::Draw { points, curved })
+                        })
+                        .collect()
+                },
             ),
             tool("move", "Hover without clicking", |Point { x, y }| {
                 Ok(vec![Gesture::Move { x, y }])
@@ -388,6 +471,10 @@ mod tests {
             ("double_click", point.clone()),
             ("right_click", point.clone()),
             ("long_press", point.clone()),
+            (
+                "draw",
+                json!({"strokes":[{"points":"0,1 4,6","curved":true}]}),
+            ),
             ("move", point),
             ("scroll", json!({"x":4,"y":6,"lines":-1})),
             ("press", json!({"key":"cmd+shift+d"})),
@@ -416,6 +503,7 @@ mod tests {
             }
             for action in actions {
                 assert!(action.validate((5, 7)).is_ok());
+                // The last point of a stroke counts as much as its first one.
                 if action.point().is_some() {
                     assert!(action.validate((4, 7)).is_err());
                     assert!(action.validate((5, 6)).is_err());
@@ -443,6 +531,63 @@ mod tests {
         let item = &tool.definition().input_schema["properties"]["points"]["items"];
         assert_eq!(item["additionalProperties"], false);
         assert_eq!(item["properties"]["x"]["type"], "integer");
+    }
+
+    #[test]
+    fn a_drawing_is_one_gesture_for_each_stroke() {
+        let tool = lookup("draw");
+        let dot = json!({"points":"4,6","curved":false});
+        let line = json!({"points":"4,6 9,2","curved":true});
+        assert_eq!(
+            tool.decode(json!({"strokes":[line, dot]})).unwrap(),
+            [
+                Gesture::Draw {
+                    points: vec![(4, 6), (9, 2)],
+                    curved: true
+                },
+                Gesture::Draw {
+                    points: vec![(4, 6)],
+                    curved: false
+                },
+            ]
+        );
+        for count in [0, 1, STROKES, STROKES + 1] {
+            let args = json!({"strokes":vec![dot.clone(); count]});
+            assert_eq!(
+                tool.decode(args).is_ok(),
+                (1..=STROKES).contains(&count),
+                "{count} strokes"
+            );
+        }
+        for count in [0, 1, POINTS, POINTS + 1] {
+            let args = json!({"strokes":[{"points":"4,6 ".repeat(count),"curved":false}]});
+            let allowed = (1..=POINTS).contains(&count);
+            assert_eq!(tool.decode(args).is_ok(), allowed, "{count} points");
+            let points = vec![(4, 6); count];
+            let stroke = Gesture::Draw {
+                points,
+                curved: false,
+            };
+            assert_eq!(stroke.validate((5, 7)).is_ok(), allowed);
+        }
+        for wrong in [
+            json!({"strokes":[["4,6", true]]}),
+            json!({"strokes":[{"points":[[4, 6]],"curved":true}]}),
+            json!({"strokes":[{"points":"4,6"}]}),
+            json!({"strokes":[{"points":"4,6","curved":true,"width":3}]}),
+        ] {
+            assert!(tool.decode(wrong.clone()).is_err(), "{wrong}");
+        }
+        for wrong in ["4", "4,6 9", "4,-6", "4,6.5", "4;6", "M4,6", "4,4294967296"] {
+            assert!(super::line(wrong).is_err(), "{wrong}");
+        }
+        for spaced in ["4,6 9,2", " 4, 6  9, 2 ", "4 6 9 2", "4,6,9,2", "4,6\n9,2"] {
+            assert_eq!(super::line(spaced).unwrap(), [(4, 6), (9, 2)], "{spaced:?}");
+        }
+        let stroke = &tool.definition().input_schema["properties"]["strokes"]["items"];
+        assert_eq!(stroke["additionalProperties"], false);
+        assert_eq!(stroke["required"], json!(["points", "curved"]));
+        assert_eq!(stroke["properties"]["points"]["type"], "string");
     }
 
     #[test]

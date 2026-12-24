@@ -69,8 +69,9 @@ sharing session, and on Windows the UI Automation thread.
    Never retry it automatically.
 5. Poll the returned `Ongoing` every frame until it is complete. A text is typed
    in short parts and `permit` is asked before each one, with
-   `NextKey::Activating` when the key could press a focused button. Dropping it
-   stops the text and releases a held button.
+   `NextKey::Activating` when the key could press a focused button. A stroke of
+   a drawing moves a few pixels at each poll, with the button down. Dropping it
+   stops the text or the stroke and releases a held button.
 6. No backend delivers `Gesture::Fill`. Read the [secret](../../guide/secrets.md)
    after the user approves, then type it with `Filling::begin`. It starts and
    continues only while the keyboard is in a field that hides its text, and
@@ -79,6 +80,10 @@ sharing session, and on Windows the UI Automation thread.
 Cua refuses keyboard input to the security prompts it recognizes on macOS. The
 Linux and Windows backends have no such list: Windows only refuses a window with
 more privileges than the host. The host owns every other restriction.
+
+On macOS and Windows a stroke or a long press stops when the user moves the
+pointer, presses another button or a key such as Escape. The Linux portal does
+not report local input: there the host must watch for a stop itself.
 
 `Host::log` receives no typed text, label, window title, key, path or address.
 

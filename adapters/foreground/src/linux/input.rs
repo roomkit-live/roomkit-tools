@@ -5,6 +5,7 @@ use crate::{
     gestures::{Gesture, parse_shortcut},
     typing::Typing,
 };
+use roomkit_tools_cua::stroke::{Place, Stroke};
 use std::{
     collections::HashMap,
     sync::Arc,
@@ -34,7 +35,7 @@ impl Portal {
             .map_err(self.host.logged(step(), FAILED))
         })
     }
-    pub(super) fn motion(&self, point: (u32, u32)) -> Result<()> {
+    pub(super) fn motion<T: Into<f64>>(&self, point: (T, T)) -> Result<()> {
         let motion = self.pointer.motion(point).ok_or_else(|| {
             self.host
                 .failed("input · pointer", "no stream size yet", FAILED)
@@ -146,23 +147,22 @@ struct Session {
     _desktop: PortalForeground,
 }
 
-struct Hold {
+/// The left button, down until it is released or dropped.
+struct Press {
     session: Session,
-    start: Instant,
     pressed: bool,
 }
 
-impl Hold {
-    fn press(session: Session) -> Result<Self> {
+impl Press {
+    fn new(session: Session) -> Result<Self> {
         // A press without an answer can still have happened. Dropping the
         // guard releases it.
-        let hold = Self {
+        let press = Self {
             session,
-            start: Instant::now(),
             pressed: true,
         };
-        hold.session.portal.button(LEFT, true)?;
-        Ok(hold)
+        press.session.portal.button(LEFT, true)?;
+        Ok(press)
     }
 
     fn release(&mut self) -> Result<()> {
@@ -172,17 +172,39 @@ impl Hold {
     }
 }
 
+struct Hold {
+    press: Press,
+    start: Instant,
+}
+
 impl Ongoing for Hold {
     fn poll(&mut self, _: &dyn Fn(NextKey) -> Permit) -> Result<bool> {
         if self.start.elapsed() < Duration::from_millis(650) {
             return Ok(false);
         }
-        self.release().map_err(|_| Error::Interrupted)?;
+        self.press.release().map_err(|_| Error::Interrupted)?;
         Ok(true)
     }
 }
 
-impl Drop for Hold {
+struct Drawing {
+    press: Press,
+    stroke: Stroke,
+}
+
+impl Ongoing for Drawing {
+    fn poll(&mut self, _: &dyn Fn(NextKey) -> Permit) -> Result<bool> {
+        let step: Option<Place> = self.stroke.advance();
+        match step {
+            Some(place) => self.press.session.portal.motion(place),
+            None => self.press.release(),
+        }
+        .map_err(|_| Error::Interrupted)?;
+        Ok(step.is_none())
+    }
+}
+
+impl Drop for Press {
     fn drop(&mut self) {
         if self.pressed {
             let _ = self.release().or_else(|_| self.release());
@@ -239,7 +261,18 @@ impl PortalForeground {
                 "NotifyPointerAxisDiscrete",
                 (&portal.path, Options::new(), 0u32, *lines),
             )?,
-            Gesture::LongPress { .. } => return Ok(Some(Box::new(Hold::press(session())?))),
+            Gesture::LongPress { .. } => {
+                return Ok(Some(Box::new(Hold {
+                    press: Press::new(session())?,
+                    start: Instant::now(),
+                })));
+            }
+            Gesture::Draw { points, curved } => {
+                let press = Press::new(session())?;
+                let size = portal.monitor.size;
+                let stroke = Stroke::new(points, *curved, size).ok_or(FAILED)?;
+                return Ok(Some(Box::new(Drawing { press, stroke })));
+            }
             Gesture::Press { key } => portal.chord(&keys(key)?)?,
             Gesture::Type { text } => {
                 let symbols: Vec<_> = text.chars().map(unicode_key).collect();

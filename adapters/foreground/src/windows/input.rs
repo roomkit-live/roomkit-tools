@@ -14,6 +14,7 @@ use crate::{
     gestures::{Gesture, parse_shortcut},
     typing::Typing,
 };
+use roomkit_tools_cua::stroke::Stroke;
 use std::{
     sync::Arc,
     time::{Duration, Instant},
@@ -373,42 +374,89 @@ impl Travel for Glide {
     }
 }
 
-/// A primary press held for a long press. Dropping it releases the button.
-struct Hold {
+/// The primary button, down at one point or along a stroke. Dropping it
+/// releases the button.
+struct Press {
     desktop: Arc<Shared>,
+    // Where the pointer must be.
     point: POINT,
     tolerance: f64,
     owner: Option<i32>,
-    started: Instant,
     pressed: bool,
 }
 
-impl Hold {
+impl Press {
+    fn new(desktop: &Arc<Shared>, point: POINT, tolerance: f64) -> Result<Self> {
+        desktop.send_inputs(&[mouse(MOUSEEVENTF_LEFTDOWN, 0)])?;
+        Ok(Self {
+            desktop: desktop.clone(),
+            point,
+            tolerance,
+            owner: desktop.identities.front(),
+            pressed: true,
+        })
+    }
+
+    /// False on local input or a change of foreground.
+    fn undisturbed(&self) -> bool {
+        !modifiers_or_escape()
+            && !other_buttons()
+            && pointer().is_ok_and(|p| near(p, self.point, self.tolerance))
+            && self.desktop.identities.front() == self.owner
+    }
+
     fn release(&mut self) -> Result<()> {
         self.pressed = false;
         self.desktop.send_inputs(&[mouse(MOUSEEVENTF_LEFTUP, 0)])
     }
 }
 
+struct Hold {
+    press: Press,
+    started: Instant,
+}
+
 impl Ongoing for Hold {
     // Releases after 650 ms, or early on local input or a focus change.
     fn poll(&mut self, _: &dyn Fn(NextKey) -> Permit) -> Result<bool> {
-        if !self.pressed {
+        if !self.press.pressed {
             return Ok(true);
         }
-        let active = !modifiers_or_escape()
-            && !other_buttons()
-            && pointer().is_ok_and(|p| near(p, self.point, self.tolerance))
-            && self.desktop.identities.front() == self.owner;
+        let active = self.press.undisturbed();
         if active && self.started.elapsed() < HOLD {
             return Ok(false);
         }
-        self.release().map_err(|_| Error::Interrupted)?;
+        self.press.release().map_err(|_| Error::Interrupted)?;
         active.then_some(true).ok_or(Error::Interrupted)
     }
 }
 
-impl Drop for Hold {
+struct Drawing {
+    press: Press,
+    stroke: Stroke,
+    monitor: Monitor,
+}
+
+impl Ongoing for Drawing {
+    // Stops on the same conditions as a long press. The user's pointer can only
+    // be told apart between two steps.
+    fn poll(&mut self, _: &dyn Fn(NextKey) -> Permit) -> Result<bool> {
+        let press = &mut self.press;
+        if !press.pressed {
+            return Ok(true);
+        }
+        let active = press.undisturbed();
+        if let Some(place) = active.then(|| self.stroke.advance()).flatten() {
+            press.point = self.monitor.to_physical(place);
+            press.desktop.place(press.point)?;
+            return Ok(false);
+        }
+        press.release().map_err(|_| Error::Interrupted)?;
+        active.then_some(true).ok_or(Error::Interrupted)
+    }
+}
+
+impl Drop for Press {
     fn drop(&mut self) {
         if self.pressed {
             let _ = self.release();
@@ -474,14 +522,20 @@ impl Shared {
                 self.send_inputs(&[mouse(MOUSEEVENTF_WHEEL, wheel(*lines, wheel_lines()))])?;
             }
             Gesture::LongPress { x, y } => {
-                self.send_inputs(&[mouse(MOUSEEVENTF_LEFTDOWN, 0)])?;
+                let point = monitor.to_physical((*x, *y));
                 return Ok(Some(Box::new(Hold {
-                    desktop: self.clone(),
-                    point: monitor.to_physical((*x, *y)),
-                    tolerance: monitor.tolerance(),
-                    owner: self.identities.front(),
+                    press: Press::new(self, point, monitor.tolerance())?,
                     started: Instant::now(),
-                    pressed: true,
+                })));
+            }
+            Gesture::Draw { points, curved } => {
+                let start = target.ok_or(FAILED)?;
+                let press = Press::new(self, start, monitor.tolerance())?;
+                let stroke = Stroke::new(points, *curved, monitor.size).ok_or(FAILED)?;
+                return Ok(Some(Box::new(Drawing {
+                    press,
+                    stroke,
+                    monitor,
                 })));
             }
             Gesture::Press { key } => self.send_inputs(&chord(&keys(key, layout_key)?))?,

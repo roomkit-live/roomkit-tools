@@ -18,7 +18,7 @@ use roomkit_tools_computer_use::{
     desktop::{self, inspect},
 };
 use roomkit_tools_core::ToolError;
-use roomkit_tools_cua::{DRIVER, TextInput};
+use roomkit_tools_cua::{DRIVER, Drawing, TextInput};
 use std::cell::Cell;
 
 /// The Mac's main display, with input delivered by Cua.
@@ -293,6 +293,8 @@ impl ForegroundBackend for CuaForeground {
                     input,
                 }) as _)
             }),
+            Gesture::Draw { .. } => Drawing::begin(gesture, app, check)
+                .map(|drawing| Some(Box::new(Stroke(drawing)) as _)),
             _ => roomkit_tools_cua::begin(gesture, app, check)
                 .map(|hold| hold.map(|hold| Box::new(Hold(hold)) as _)),
         };
@@ -346,6 +348,16 @@ impl Ongoing for Hold {
     }
 }
 
+struct Stroke(Drawing);
+
+impl Ongoing for Stroke {
+    // The application under the first point receives the whole stroke, and the
+    // drawing itself checks the foreground.
+    fn poll(&mut self, _: &dyn Fn(NextKey) -> Permit) -> Result<bool> {
+        self.0.poll(|| true).map_err(|_| Error::Interrupted)
+    }
+}
+
 struct Text {
     backend: CuaForeground,
     typing: Typing,
@@ -380,6 +392,10 @@ mod tests {
         for gesture in [
             Gesture::Click { x: 0, y: 0 },
             Gesture::LongPress { x: 0, y: 0 },
+            Gesture::Draw {
+                points: vec![(0, 0), (9, 9)],
+                curved: true,
+            },
             Gesture::Type {
                 text: "test".into(),
             },

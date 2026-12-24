@@ -31,7 +31,7 @@ pub use error::{Error, Result};
 pub use frame::{DesktopWindow, DisplayArea, Frame, FrameReader, Labels, Surfaces};
 pub use host::{Host, Log};
 pub use raw_window_handle;
-pub use roomkit_tools_cua::gestures;
+pub use roomkit_tools_cua::{gestures, stroke};
 pub use secret::Filling;
 
 #[cfg(target_os = "macos")]

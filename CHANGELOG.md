@@ -4,6 +4,13 @@ User-visible changes by release.
 
 ## Unreleased
 
+- The gesture catalogue has a `draw` tool for freehand drawing, on macOS, Linux
+  and Windows. One call holds up to 24 strokes, straight or curved, and gives one
+  `Gesture::Draw` for each. The points of a stroke are one text, such as
+  `200,300 200,520`, to keep the reply of the model short. The pointer follows
+  the stroke at the speed of a hand, in steps, so a host can stop in the middle,
+  and the button is always released. The Cua adapter has `Drawing` for this, as
+  `TextInput` for a text, and a `stroke` module with the geometry.
 - `ShellTool`, `ProcessSession` and `OutputStore` work on Windows, where they
   returned an unsupported error. Commands run in the `sh` of
   [Git for Windows](guide/processes.md#windows), without a window. A timeout, a

@@ -50,11 +50,12 @@ impl Monitor {
         self.size != (self.width, self.height)
     }
 
-    /// The physical pixel at the center of a screenshot pixel.
-    pub fn to_physical(self, (x, y): (u32, u32)) -> POINT {
+    /// The physical pixel at the center of a screenshot pixel, or of a place
+    /// between two of them.
+    pub fn to_physical<T: Into<f64>>(self, (x, y): (T, T)) -> POINT {
         let (sx, sy) = self.scale();
-        let at = |value: u32, scale: f64, origin: i32, extent: u32| {
-            let offset = ((f64::from(value) + 0.5) * scale).floor() as i64;
+        let at = |value: T, scale: f64, origin: i32, extent: u32| {
+            let offset = ((value.into() + 0.5) * scale).floor() as i64;
             origin + offset.clamp(0, i64::from(extent) - 1) as i32
         };
         POINT {

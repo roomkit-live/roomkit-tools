@@ -62,9 +62,11 @@ impl Mapping {
         }
     }
 
-    pub fn motion(&self, (x, y): (u32, u32)) -> Option<Motion> {
+    /// How to reach a pixel, or a place between two of them.
+    pub fn motion<T: Into<f64>>(&self, (x, y): (T, T)) -> Option<Motion> {
+        let (x, y) = (x.into(), y.into());
         let (w, h) = self.logical;
-        if x >= w || y >= h {
+        if x >= f64::from(w) || y >= f64::from(h) {
             return None;
         }
         let Stream::Bound((sw, sh)) = *self.stream.lock().ok()? else {
@@ -82,9 +84,9 @@ impl Mapping {
 // Mutter divides absolute stream coordinates by monitor scale, but the
 // portal bounds each absolute axis by the advertised logical size. Anchor
 // inside those bounds and complete any remaining distance in logical units.
-fn axis(point: u32, logical: u32, stream: u32) -> (f64, f64) {
+fn axis(point: f64, logical: u32, stream: u32) -> (f64, f64) {
     let scale = f64::from(stream) / f64::from(logical);
-    let target = f64::from(point) * scale;
+    let target = point * scale;
     let anchor = target.min(f64::from(logical - 1));
     (anchor, (target - anchor) / scale)
 }

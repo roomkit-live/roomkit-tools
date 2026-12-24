@@ -2993,6 +2993,7 @@ name = "roomkit-tools-cua"
 version = "0.8.0"
 dependencies = [
  "cua-driver-core",
+ "objc2-core-graphics",
  "platform-macos",
  "roomkit-tools-computer-use",
  "roomkit-tools-core",

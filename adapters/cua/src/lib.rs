@@ -3,8 +3,9 @@
 #![warn(missing_docs)]
 
 pub mod gestures;
+pub mod stroke;
 
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
-pub use macos::{DRIVER, TextInput, begin};
+pub use macos::{DRIVER, Drawing, TextInput, begin};
