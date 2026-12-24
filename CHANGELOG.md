@@ -30,6 +30,9 @@ User-visible changes by release.
 - On macOS, the foreground adapter reports `LocalInput` when a key or a mouse
   button held by the user stops an input, as on Windows. A click that stopped a
   long text was reported as a keyboard failure.
+- `FolderEventSource` works on Windows. It failed with "access denied" as soon as
+  the folder held a file. It also sees a file that another program keeps open
+  without sharing, and goes on when a deleted file is still being read.
 
 ## 0.7.0
 

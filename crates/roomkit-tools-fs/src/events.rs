@@ -134,11 +134,17 @@ fn scan(dir: &File, cancel: &CancellationToken) -> Result<Snapshot, ToolError> {
 
 #[cfg(windows)]
 fn scan(dir: &File, cancel: &CancellationToken) -> Result<Snapshot, ToolError> {
+    use fs_at::os::windows::OpenOptionsExt;
+    use std::io::ErrorKind;
     use std::os::windows::fs::MetadataExt;
+    // The right to read size and times, which fs_at does not ask for by itself.
+    // It is no right on the content, so a file another program holds without
+    // sharing, such as a download in progress, still opens.
+    const FILE_READ_ATTRIBUTES: u32 = 0x80;
     let mut files = Snapshot::new();
     let mut listing = dir.try_clone().map_err(io)?;
     let mut options = fs_at::OpenOptions::default();
-    options.follow(false);
+    options.follow(false).desired_access(FILE_READ_ATTRIBUTES);
     for (index, entry) in fs_at::read_dir(&mut listing).map_err(io)?.enumerate() {
         check_entry(index, cancel)?;
         let entry = entry.map_err(io)?;
@@ -151,7 +157,11 @@ fn scan(dir: &File, cancel: &CancellationToken) -> Result<Snapshot, ToolError> {
         let meta = match options.open_path_at(dir, name).and_then(|f| f.metadata()) {
             Ok(m) if m.is_file() && m.file_attributes() & 0x400 == 0 => m,
             Ok(_) => continue,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            // Windows refuses to open a deleted file while another program
+            // still reads it, and lists its name until that program closes it.
+            Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::PermissionDenied) => {
+                continue;
+            }
             Err(e) => return Err(io(e)),
         };
         files.insert(
@@ -333,5 +343,66 @@ mod tests {
             .unwrap();
         source.close();
         assert!(source.next().await.is_none());
+    }
+
+    #[tokio::test]
+    async fn a_folder_of_many_entries_lists_each_file_once_and_no_subfolder() {
+        let root = tempfile::tempdir().unwrap();
+        for index in 0..200 {
+            let name = format!("rapport d'activité numéro {index:03}.txt");
+            std::fs::write(root.path().join(name), "x").unwrap();
+        }
+        std::fs::create_dir(root.path().join("folder")).unwrap();
+        let dir = Arc::new(open_directory(root.path()).unwrap());
+        for _ in 0..2 {
+            let files = snapshot(Arc::clone(&dir)).await.unwrap();
+            assert_eq!(files.len(), 200);
+            assert!(files.contains_key("rapport d'activité numéro 199.txt"));
+        }
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_file_another_program_holds_alone_is_observed() {
+        use std::io::Write;
+        use std::os::windows::fs::OpenOptionsExt;
+        let root = tempfile::tempdir().unwrap();
+        let dir = Arc::new(open_directory(root.path()).unwrap());
+        let mut held = File::options()
+            .write(true)
+            .create_new(true)
+            .share_mode(0)
+            .open(root.path().join("download"))
+            .unwrap();
+        held.write_all(b"half").unwrap();
+        held.sync_all().unwrap();
+        assert!(File::open(root.path().join("download")).is_err());
+        let files = snapshot(dir).await.unwrap();
+        assert_eq!(files["download"].bytes, 4);
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_file_being_deleted_does_not_end_the_observation() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let root = tempfile::tempdir().unwrap();
+        let dir = Arc::new(open_directory(root.path()).unwrap());
+        std::fs::write(root.path().join("kept"), "x").unwrap();
+        let path = root.path().join("leaving");
+        std::fs::write(&path, "x").unwrap();
+        let reader = File::open(&path).unwrap();
+        // Closed, it marks the file for deletion, which waits for the reader.
+        drop(
+            File::options()
+                .access_mode(0x0001_0000) // DELETE
+                .custom_flags(0x0400_0000) // FILE_FLAG_DELETE_ON_CLOSE
+                .open(&path)
+                .unwrap(),
+        );
+        assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 2);
+        assert!(File::open(&path).is_err());
+        let files = snapshot(dir).await.unwrap();
+        assert_eq!(files.keys().collect::<Vec<_>>(), ["kept"]);
+        drop(reader);
     }
 }
