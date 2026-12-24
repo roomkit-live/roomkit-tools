@@ -4,6 +4,8 @@ User-visible changes by release.
 
 ## Unreleased
 
+## 0.8.0
+
 - Add [secret references](guide/secrets.md) for Rust, Python and RoomKit. A model
   names a password with `secret://portal/password` and `list_secrets` tells it
   which ones exist. The host checks the application, asks the person and reads
