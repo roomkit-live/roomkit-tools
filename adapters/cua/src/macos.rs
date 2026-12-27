@@ -22,7 +22,7 @@ use roomkit_tools_core::ToolError;
 use std::time::{Duration, Instant};
 
 /// Driver identifier for host diagnostics.
-pub const DRIVER: &str = "cua-driver-rs/0.84.1";
+pub const DRIVER: &str = "cua-driver-rs/0.87.0";
 
 type Result<T> = std::result::Result<T, ToolError>;
 
@@ -364,10 +364,13 @@ pub fn begin(
         Gesture::Click { x, y } => {
             // The cursor is already at the destination. This API lets the
             // host veto the press after Cua's final hover settles.
-            mouse::click_at_xy_desktop_preserving_cursor(
+            mouse::click_desktop(
                 Refuse,
-                f64::from(*x),
-                f64::from(*y),
+                (f64::from(*x), f64::from(*y)),
+                PointerButton::Left,
+                1,
+                &[],
+                true,
                 &|| {
                     verify(point)?;
                     Ok(())
@@ -377,11 +380,12 @@ pub fn begin(
         }
         Gesture::DoubleClick { x, y } | Gesture::RightClick { x, y } => {
             let (count, button) = if matches!(gesture, Gesture::RightClick { .. }) {
-                (1, "right")
+                (1, PointerButton::Right)
             } else {
-                (2, "left")
+                (2, PointerButton::Left)
             };
-            mouse::click_at_xy_desktop(Refuse, f64::from(*x), f64::from(*y), count, button)
+            let at = (f64::from(*x), f64::from(*y));
+            mouse::click_desktop(Refuse, at, button, count, &[], false, &|| Ok(()))
                 .map_err(failed)?;
         }
         Gesture::LongPress { x, y } | Gesture::Scroll { x, y, .. } => {

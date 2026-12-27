@@ -2,7 +2,7 @@
 
 Use this Rust adapter when a host supervises the foreground desktop, including the
 Dock, menu bar and system search. The adapter links
-[Cua Driver 0.84.1](https://github.com/trycua/cua/releases/tag/cua-driver-rs-v0.84.1)
+[Cua Driver 0.87.0](https://github.com/trycua/cua/releases/tag/cua-driver-rs-v0.87.0)
 directly on macOS. It starts no server and requires no Python runtime.
 The separate workspace keeps the Cua Git checkout out of the base tools.
 

@@ -19,6 +19,8 @@ User-visible changes by release.
   they wrote `//?/C:/Users/you/shared`. `WorkspaceRoot::scoped` recognizes folders
   written with or without the `\\?\` of canonical paths. An excluded folder
   written without it was not excluded.
+- The Cua adapter uses Cua Driver 0.87.0, which no longer builds the QuickJS
+  script engine. The adapter never called it.
 
 ## 0.8.0
 
