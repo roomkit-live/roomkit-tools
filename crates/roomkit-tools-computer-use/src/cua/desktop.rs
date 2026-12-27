@@ -162,6 +162,7 @@ impl CuaDriver {
 
     /// Deliver one physical pointer action on the primary display in screenshot
     /// pixels. Accepts `move_cursor`, `click`, `double_click`, `right_click`, `drag` or `scroll`.
+    /// `move_cursor` needs Cua Driver 0.87.0 or later.
     /// Use the window tools for keyboard input. Never forward unapproved model input.
     ///
     /// # Errors
@@ -223,14 +224,14 @@ fn pointer_request(action: Value) -> Result<(&'static str, Map<String, Value>), 
     let (name, args) = if action.get("type").and_then(Value::as_str) == Some("move_cursor") {
         let Motion::MoveCursor { x, y } =
             serde_json::from_value(action).map_err(|_| unsupported())?;
-        ("move_cursor", json!({"x":x,"y":y}))
+        ("hover", json!({"x":x,"y":y}))
     } else {
         use ComputerAction::{Click, DoubleClick, Drag, RightClick, Scroll};
         let action: ComputerAction = serde_json::from_value(action).map_err(|_| unsupported())?;
         match action {
-            DoubleClick { x, y } => ("click", json!({"x":x,"y":y,"count":2})),
-            RightClick { x, y } => ("click", json!({"x":x,"y":y,"button":"right"})),
-            Click { .. } | Scroll { .. } | Drag { .. } => action.request()?,
+            Click { .. } | DoubleClick { .. } | RightClick { .. } | Scroll { .. } | Drag { .. } => {
+                action.request()?
+            }
             ComputerAction::ClickElement { .. }
             | ComputerAction::TypeText { .. }
             | ComputerAction::PressKey { .. }

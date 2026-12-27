@@ -219,8 +219,8 @@ impl ComputerAction {
         self.validate()?;
         match self {
             Self::Click { x, y } => Ok(("click", json!({ "x":x, "y":y }))),
-            Self::DoubleClick { x, y } => Ok(("double_click", json!({ "x":x, "y":y }))),
-            Self::RightClick { x, y } => Ok(("right_click", json!({ "x":x, "y":y }))),
+            Self::DoubleClick { x, y } => Ok(("click", json!({ "x":x, "y":y, "count":2 }))),
+            Self::RightClick { x, y } => Ok(("click", json!({ "x":x, "y":y, "button":"right" }))),
             Self::ClickElement { row, name } => Ok(("click", json!({ "row":row, "name":name }))),
             Self::Drag {
                 from_x,

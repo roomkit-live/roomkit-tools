@@ -21,6 +21,9 @@ User-visible changes by release.
   written without it was not excluded.
 - The Cua adapter uses Cua Driver 0.87.0, which no longer builds the QuickJS
   script engine. The adapter never called it.
+- `CuaDriver` sends double-clicks, right-clicks and desktop pointer moves to Cua
+  Driver 0.87.0. Cua removed the tools it called for them in 0.86.0. On the
+  desktop, `move_cursor` now needs 0.87.0 or later.
 
 ## 0.8.0
 

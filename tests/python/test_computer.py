@@ -1,5 +1,6 @@
 """Both desktop tools over a real stdio exchange with a deterministic Cua peer."""
 
+import json
 import os
 import sys
 import tempfile
@@ -55,13 +56,17 @@ for line in sys.stdin:
                 continue
             else:
                 assert args["delivery_mode"] == "foreground"
-                if params["name"] in ("click", "drag", "right_click", "double_click", "scroll"):
+                assert params["name"] in ("click", "drag", "press_key", "scroll", "type_text")
+                if params["name"] in ("click", "drag", "scroll"):
                     assert observed
-                if params["name"] in ("right_click", "double_click", "scroll"):
-                    assert (args["x"], args["y"]) == (10, 20) and "capture_id" not in args
+                if params["name"] == "click" and "x" in args:
+                    assert (args["x"], args["y"], args["capture_id"]) == (10, 20, "frame")
                 if params["name"] == "scroll":
+                    assert (args["x"], args["y"]) == (10, 20) and "capture_id" not in args
                     assert (args["direction"], args["amount"], args["by"]) == ("down", 3, "line")
-                data = {"summary":"Input sent.", "hint":"Continue with run_steps."}
+                sent = [params["name"], args.get("button"), args.get("count")]
+                data = {"summary":f"Input sent. {json.dumps(sent)}",
+                        "hint":"Continue with run_steps."}
         elif params["name"] in ("press_key", "click"):
             assert args["window_id"] == 34 and args["pid"] == 12
             if params["name"] == "click" and "x" in args:
@@ -125,17 +130,22 @@ class DesktopTools(unittest.IsolatedAsyncioTestCase):
         )
         target = {"window_id": "12:34"}
         key = {"type": "press_key", "key": "l", "modifiers": ["ctrl"]}
-        for action in (
-            key,
-            {"type": "type_text", "text": "roomkit.live"},
-            {"type": "click_element", "row": 3, "name": "Total"},
-            {"type": "click", "x": 10, "y": 20},
-            {"type": "right_click", "x": 10, "y": 20},
-            {"type": "double_click", "x": 10, "y": 20},
-            {"type": "scroll", "x": 10, "y": 20, "delta_x": 0, "delta_y": -3},
-            {"type": "drag", "from_x": 2, "from_y": 3, "to_x": 10, "to_y": 20},
+        point = {"x": 10, "y": 20}
+        for action, sent in (
+            (key, ["press_key", None, None]),
+            ({"type": "type_text", "text": "roomkit.live"}, ["type_text", None, None]),
+            ({"type": "click_element", "row": 3, "name": "Total"}, ["click", None, None]),
+            ({"type": "click", **point}, ["click", None, None]),
+            ({"type": "right_click", **point}, ["click", "right", None]),
+            ({"type": "double_click", **point}, ["click", None, 2]),
+            ({"type": "scroll", **point, "delta_x": 0, "delta_y": -3}, ["scroll", None, None]),
+            (
+                {"type": "drag", "from_x": 2, "from_y": 3, "to_x": 10, "to_y": 20},
+                ["drag", None, None],
+            ),
         ):
             result = await tool.call({**target, "delivery_mode": "foreground", "action": action})
+            self.assertIn(json.dumps(sent), result["text"])
             self.assertIn("computer_inspect_window", result["text"])
             self.assertNotIn("run_steps", result["text"])
         with self.assertRaisesRegex(UnsupportedResourceError, "foreground alongside window_id"):

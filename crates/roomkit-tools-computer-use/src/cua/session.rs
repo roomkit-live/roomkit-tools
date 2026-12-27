@@ -125,10 +125,7 @@ impl CuaDriver {
                 Some(desktop)
             };
             let session = Session::open(self).await?;
-            if matches!(
-                name,
-                "click" | "right_click" | "double_click" | "drag" | "scroll" | "bring_to_front"
-            ) {
+            if matches!(name, "click" | "drag" | "scroll" | "bring_to_front") {
                 prepare_window(&session, name, &mut arguments).await?;
             }
             if cancel.is_cancelled() {

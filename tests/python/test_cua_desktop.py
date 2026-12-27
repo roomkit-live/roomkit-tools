@@ -82,7 +82,7 @@ class CuaDesktop(unittest.IsolatedAsyncioTestCase):
         pos = {"x": 31, "y": 23}
         drag = {"from_x": 31, "from_y": 0, "to_x": 1, "to_y": 23}
         for action, name, args in (
-            ({"type": "move_cursor", **pos}, "move_cursor", pos),
+            ({"type": "move_cursor", **pos}, "hover", pos),
             ({"type": "click", **pos}, "click", pos),
             ({"type": "right_click", **pos}, "click", {**pos, "button": "right"}),
             ({"type": "double_click", **pos}, "click", {**pos, "count": 2}),
