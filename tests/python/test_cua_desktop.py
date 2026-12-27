@@ -65,6 +65,11 @@ for line in sys.stdin:
             assert mode in ("ok", "legacy")
             assert reads >= 2
             assert args.pop("target") == {"kind":"desktop","display_id":"primary"}
+            if args.pop("delivery_mode", None) != "foreground":
+                out = {"isError":True,"structuredContent":{"code":"background_unavailable"},
+                       "content":[{"type":"text","text":"The app at this point is not in front."}]}
+                print(json.dumps({"jsonrpc":"2.0","id":req["id"],"result":out}), flush=True)
+                continue
             result = json.dumps([name, args])
             out = {"structuredContent":{"effect":"sent","summary":result},"content":[]}
     print(json.dumps({"jsonrpc":"2.0","id":req["id"],"result":out}), flush=True)

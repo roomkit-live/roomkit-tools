@@ -607,6 +607,8 @@ The list does not establish keyboard focus.
 Use top-left **screenshot pixels** for `move_cursor`, `click`, `double_click`,
 `right_click`, `drag` and `scroll`. These control the actual desktop pointer.
 `move_cursor` needs Cua Driver 0.87.0 or later, which moves it with `hover`.
+The application at the point receives the action, even when it is not in front.
+A click can bring it forward.
 Use window tools for text and keys. Timed button holds are unsupported.
 The result contains `effect` and `message`. A receipt does not prove an
 application processed the input.

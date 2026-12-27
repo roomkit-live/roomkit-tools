@@ -163,6 +163,7 @@ impl CuaDriver {
     /// Deliver one physical pointer action on the primary display in screenshot
     /// pixels. Accepts `move_cursor`, `click`, `double_click`, `right_click`, `drag` or `scroll`.
     /// `move_cursor` needs Cua Driver 0.87.0 or later.
+    /// The application at the point receives it, even when it is not in front.
     /// Use the window tools for keyboard input. Never forward unapproved model input.
     ///
     /// # Errors
@@ -245,5 +246,8 @@ fn pointer_request(action: Value) -> Result<(&'static str, Map<String, Value>), 
         "target".into(),
         json!({"kind":"desktop","display_id":"primary"}),
     );
+    // The host approved this exact point. On macOS Cua otherwise refuses one over
+    // an application that is not in front.
+    args.insert("delivery_mode".into(), "foreground".into());
     Ok((name, args))
 }
