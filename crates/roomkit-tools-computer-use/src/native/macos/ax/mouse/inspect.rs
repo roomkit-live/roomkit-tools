@@ -198,6 +198,22 @@ pub fn focused_secure() -> bool {
         .unwrap_or_else(keyboard_protected)
 }
 
+/// Whether the control that has the keyboard takes a text, as a field or an
+/// editor does. Elsewhere, the key that erases a character deletes what is
+/// selected, such as a message or a shape. False too for a page that does not
+/// describe its fields. `None` if the application did not answer.
+#[must_use]
+pub fn focused_text() -> Option<bool> {
+    let Some(item) = focused().ok()? else {
+        return Some(false);
+    };
+    let Some(role) = item.text("AXRole").ok()? else {
+        return Some(false);
+    };
+    let secure = item.secure(&role).ok()?;
+    Some(hides(&role, secure).is_some())
+}
+
 // None if the control is not known to take a text. A terminal or a password
 // manager can protect the keyboard while an ordinary field has the focus.
 fn hides(role: &str, secure: bool) -> Option<bool> {

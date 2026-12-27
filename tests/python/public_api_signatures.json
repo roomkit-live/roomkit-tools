@@ -1329,6 +1329,9 @@
   "roomkit_tools.foreground.focused_secure": {
     "__call__": ["def"]
   },
+  "roomkit_tools.foreground.focused_text": {
+    "__call__": ["def"]
+  },
   "roomkit_tools.foreground.has_modal_dialog": {
     "__call__": ["def", "pid"]
   },

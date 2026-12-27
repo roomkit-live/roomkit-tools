@@ -11,6 +11,11 @@ User-visible changes by release.
   the stroke at the speed of a hand, in steps, so a host can stop in the middle,
   and the button is always released. The Cua adapter has `Drawing` for this, as
   `TextInput` for a text, and a `stroke` module with the geometry.
+- The foreground adapter tells whether the control that has the keyboard takes a
+  text, with `focused_text`. A host can then ask before the key that erases a
+  character, which deletes the selected message or shape in a list or a canvas.
+  Only macOS tells it so far. Rust and Python hosts on macOS can also call
+  [`focused_text`](guide/python.md#supervised-foreground-access-on-macos).
 - `ShellTool`, `ProcessSession` and `OutputStore` work on Windows, where they
   returned an unsupported error. Commands run in the `sh` of
   [Git for Windows](guide/processes.md#windows), without a window. A timeout, a

@@ -308,6 +308,7 @@
     "focused_labels",
     "focused_pid",
     "focused_secure",
+    "focused_text",
     "has_modal_dialog",
     "menu_bar_item",
     "panel_hit",
