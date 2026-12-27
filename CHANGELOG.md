@@ -24,6 +24,10 @@ User-visible changes by release.
 - `CuaDriver` sends double-clicks, right-clicks and desktop pointer moves to Cua
   Driver 0.87.0. Cua removed the tools it called for them in 0.86.0. On the
   desktop, `move_cursor` now needs 0.87.0 or later.
+- On Linux, a D-Bus message with an unknown header field no longer cuts the
+  desktop tools and the Secret Service store off from the bus. They use zbus
+  6.9.0, which corrects RUSTSEC-2026-0724. The foreground adapter still uses
+  zbus 5, which `atspi` needs.
 
 ## 0.8.0
 
