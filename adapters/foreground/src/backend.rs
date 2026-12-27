@@ -186,6 +186,13 @@ pub trait ForegroundBackend: Debug + Send + Sync {
     /// is typed.
     fn focused_labels(&self) -> Labels;
 
+    /// Whether the control that has the keyboard takes a text. Elsewhere, the
+    /// key that erases a character can delete what is selected. None if the
+    /// application did not answer in time, or on a system that does not tell.
+    fn focused_text(&self) -> Option<bool> {
+        None
+    }
+
     /// A button of the system at this point: a menu bar item, a dock or a
     /// taskbar button. The value changes with the button or its place, so it
     /// can be compared later even if the rest of the screen changed.

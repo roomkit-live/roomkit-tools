@@ -47,6 +47,7 @@ class DesktopContracts(unittest.TestCase):
                 (fg.focused_pid, ()),
                 (fg.focused_labels, ()),
                 (fg.focused_secure, ()),
+                (fg.focused_text, ()),
                 (fg.application_exited, (7,)),
                 (fg.has_modal_dialog, (7,)),
                 (fg.button_labels, (POINT,)),
@@ -86,6 +87,7 @@ class DesktopContracts(unittest.TestCase):
             lambda: fg.capture(1),
             fg.focused_labels,
             fg.focused_secure,
+            fg.focused_text,
             lambda: fg.ForegroundInput.Text("test").send(1, check),
             lambda: fg.PointerTravel.advance(fg.PointerTravel(), POINT),
         ):
@@ -128,6 +130,7 @@ class NativeSafeguards(unittest.TestCase):
             "focused_pid",
             "focused_labels",
             "focused_secure",
+            "focused_text",
             "application_exited",
             "has_modal_dialog",
             "menu_bar_item",

@@ -241,6 +241,10 @@ impl ForegroundBackend for CuaForeground {
         }
     }
 
+    fn focused_text(&self) -> Option<bool> {
+        inspect::focused_text()
+    }
+
     fn system_item(&self, point: Point) -> Option<u64> {
         inspect::menu_bar_item(point)
     }

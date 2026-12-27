@@ -156,7 +156,7 @@ observe state before retrying.
 
 ## Supervised foreground access on macOS
 
-The 18 host APIs in `roomkit_tools.foreground` use the same Rust driver as the
+The 19 host APIs in `roomkit_tools.foreground` use the same Rust driver as the
 [macOS foreground adapter](../crates/roomkit-tools-computer-use/README.md#integrate-a-supervised-foreground-desktop).
 Importing the module performs no capture, input or model tool registration.
 Calls that require the native desktop raise `UnsupportedResourceError` on
@@ -169,16 +169,17 @@ in a `Snapshot`. Its pixels include other applications. Unpack
 per logical point. `windows`, `background` and `panels` hold `DesktopWindow`
 bounds. `right` and `bottom` are exclusive.
 
-`focused_pid`, `focused_labels`, `focused_secure`, `button_labels`,
-`control_labels`, `sheet_button`, `close_owner`, `panel_hit`, `menu_bar_item`,
-`quit_menu_item`, `application_exited` and `has_modal_dialog` inspect the
-desktop without sending input. Use them to recheck the specific target the
+`focused_pid`, `focused_labels`, `focused_secure`, `focused_text`,
+`button_labels`, `control_labels`, `sheet_button`, `close_owner`, `panel_hit`,
+`menu_bar_item`, `quit_menu_item`, `application_exited` and `has_modal_dialog`
+inspect the desktop without sending input. Use them to recheck the specific target the
 user approved. A PID alone cannot identify a control or a panel.
 The three functions that read labels return an empty list for a control without
 a label and `None` if the application did not answer. Treat `None` as an unknown
 control, not as a harmless one.
 Before typing, `focused_secure` tells whether the field hides its text, as a
-password field does.
+password field does. Before the key that erases a character, `focused_text` tells
+whether it edits a text or can delete what is selected.
 
 ```python
 from roomkit_tools.foreground import ForegroundInput

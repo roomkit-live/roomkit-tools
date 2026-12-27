@@ -81,6 +81,11 @@ def focused_secure() -> bool:
     return _host()._focused_secure()
 
 
+def focused_text() -> bool | None:
+    """Tell whether the focused control takes a text. None if the application did not answer."""
+    return _host()._focused_text()
+
+
 def application_exited(pid: int) -> bool:
     """Check whether the previously observed process has terminated."""
     return _host()._application_exited(pid)
