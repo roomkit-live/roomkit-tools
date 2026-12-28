@@ -10,6 +10,9 @@
 *.egg-info/
 __pycache__/
 *.py[cod]
+# Built in place by maturin or uv.
+/python/roomkit_tools/_native.abi3.so
+/uv.lock
 *.profraw
 
 # Local credentials and demo databases must not be published.
