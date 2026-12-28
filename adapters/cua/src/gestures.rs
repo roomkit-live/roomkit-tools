@@ -7,6 +7,8 @@ use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Map, Value, json};
 use std::sync::LazyLock;
 
+const MAX_SCROLL_LINES: i32 = 20;
+
 /// One operation on the main display, in logical points from the top left.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[expect(
@@ -84,7 +86,9 @@ impl Gesture {
             {
                 Err(invalid())
             }
-            Self::Scroll { lines, .. } if !(1..=20).contains(&lines.unsigned_abs()) => {
+            Self::Scroll { lines, .. }
+                if *lines == 0 || !(-MAX_SCROLL_LINES..=MAX_SCROLL_LINES).contains(lines) =>
+            {
                 Err(invalid())
             }
             Self::Press { key } => parse_shortcut(key).map(|_| ()),
@@ -298,7 +302,19 @@ fn places(points: Vec<Map<String, Value>>) -> Result<Vec<(u32, u32)>, ToolError>
 struct Scroll {
     x: u32,
     y: u32,
+    #[schemars(schema_with = "scroll_lines_schema")]
     lines: i32,
+}
+
+// Zero is not a scroll. Express both directions in the tool contract as
+// well as checking them at the input boundary for unconstrained clients.
+fn scroll_lines_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({
+        "anyOf": [
+            { "type": "integer", "minimum": -MAX_SCROLL_LINES, "maximum": -1 },
+            { "type": "integer", "minimum": 1, "maximum": MAX_SCROLL_LINES }
+        ]
+    })
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -379,7 +395,7 @@ pub fn catalog() -> &'static [GestureTool] {
             }),
             tool(
                 "scroll",
-                "Scroll here by 1 to 20 lines. Positive is down.",
+                "Scroll over the visible content at (x, y). Use 1 to 20 lines down or -1 to -20 up. For longer distances, inspect the next image before continuing.",
                 |Scroll { x, y, lines }| Ok(vec![Gesture::Scroll { x, y, lines }]),
             ),
             tool(
@@ -512,6 +528,29 @@ mod tests {
             args["approved"] = json!(true);
             assert!(tool.decode(args).is_err());
             assert!(tool.decode(json!([])).is_err());
+        }
+    }
+
+    #[test]
+    fn scroll_schema_and_validation_agree_in_both_directions() {
+        let tool = lookup("scroll");
+        let ranges = tool.definition().input_schema["properties"]["lines"]["anyOf"]
+            .as_array()
+            .unwrap();
+        for lines in [i32::MIN, -21, -20, -1, 0, 1, 20, 21, i32::MAX] {
+            let allowed = matches!(lines, -20..=-1 | 1..=20);
+            let in_schema = ranges.iter().any(|range| {
+                range["type"] == "integer"
+                    && range["minimum"].as_i64().unwrap() <= i64::from(lines)
+                    && i64::from(lines) <= range["maximum"].as_i64().unwrap()
+            });
+            assert_eq!(in_schema, allowed);
+            let actions = tool
+                .decode(json!({"x": 99, "y": 79, "lines": lines}))
+                .unwrap();
+            assert_eq!(actions[0].validate((100, 80)).is_ok(), allowed);
+            assert!(actions[0].validate((99, 80)).is_err());
+            assert!(actions[0].validate((100, 79)).is_err());
         }
     }
 

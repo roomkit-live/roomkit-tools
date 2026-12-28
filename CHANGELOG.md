@@ -16,6 +16,8 @@ User-visible changes by release.
   character, which deletes the selected message or shape in a list or a canvas.
   Only macOS tells it so far. Rust and Python hosts on macOS can also call
   [`focused_text`](guide/python.md#supervised-foreground-access-on-macos).
+- The `scroll` tool of the gesture catalogue gives its limits in its schema: 1 to
+  20 lines down, or -1 to -20 up. Zero was refused, but only after the call.
 - `ShellTool`, `ProcessSession` and `OutputStore` work on Windows, where they
   returned an unsupported error. Commands run in the `sh` of
   [Git for Windows](guide/processes.md#windows), without a window. A timeout, a
