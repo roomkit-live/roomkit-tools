@@ -142,7 +142,7 @@ impl CuaDriver {
     /// # Errors
     /// Reports cancellation, timeout, transport, capture and geometry failures.
     pub async fn capture_desktop(&self, cancel: &CancellationToken) -> Result<Value, ToolError> {
-        bounded(cancel, async {
+        bounded(cancel, async || {
             let mut desktop = self.desktop.lock().await;
             desktop.invalidate();
             // Take ownership during I/O so a dropped future kills the child too.
@@ -175,7 +175,7 @@ impl CuaDriver {
         action: Value,
         cancel: &CancellationToken,
     ) -> Result<Value, ToolError> {
-        bounded(cancel, async {
+        bounded(cancel, async || {
             let (name, arguments) = pointer_request(action)?;
             let mut desktop = self.desktop.lock().await;
             let Some((current, frame)) = &desktop.frame else {

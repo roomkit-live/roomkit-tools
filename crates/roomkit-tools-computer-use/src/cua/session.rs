@@ -30,14 +30,16 @@ fn deadline_error() -> ToolError {
     )
 }
 
+// Construct the operation inside the timeout so the enclosing future only
+// stores its captures alongside the running operation.
 pub(super) async fn bounded<T>(
     cancel: &CancellationToken,
-    operation: impl Future<Output = Result<T, ToolError>>,
+    operation: impl AsyncFnOnce() -> Result<T, ToolError>,
 ) -> Result<T, ToolError> {
     tokio::select! {
         biased;
         () = cancel.cancelled() => Err(ToolError::Cancelled),
-        result = tokio::time::timeout(Duration::from_secs(30), operation) =>
+        result = tokio::time::timeout(Duration::from_secs(30), operation()) =>
             result.map_err(|_| deadline_error())?,
     }
 }
@@ -116,7 +118,7 @@ impl CuaDriver {
         cancel: &CancellationToken,
     ) -> Result<DriverReply, ToolError> {
         let deadline = Instant::now() + Duration::from_secs(30);
-        let (session, response) = bounded(cancel, async {
+        let (session, response) = bounded(cancel, async || {
             let _guard = if matches!(name, "list_windows" | "get_window_state") {
                 None
             } else {
