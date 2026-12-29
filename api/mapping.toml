@@ -253,6 +253,22 @@ covers = [
   "python roomkit_tools.roomkit_telephony.RoomKitTelephonyBackend (unmatched)",
 ]
 
+[[missing]]
+approved = 2026-12-29
+decision = "Maintainer decision on 2026-12-29, vision adapters first in Python, then Rust"
+reason = "One-shot descriptions and visual pointing using the Python SDK vision client. The existing desktop tools deliver image parts or act on accessibility rows."
+covers = [
+  "python roomkit_tools.roomkit.vision.DescribeScreenTool (unmatched)",
+  "python roomkit_tools.roomkit.vision.DescribeWebcamTool (unmatched)",
+  "python roomkit_tools.roomkit.vision.ListWebcamsTool (unmatched)",
+  "python roomkit_tools.roomkit.vision.ScreenInputTools (unmatched)",
+  "python roomkit_tools.roomkit.vision.WebcamInfo (unmatched)",
+  "python roomkit_tools.roomkit.vision.capture_screen_frame (unmatched)",
+  "python roomkit_tools.roomkit.vision.capture_webcam_frame (unmatched)",
+  "python roomkit_tools.roomkit.vision.list_webcams (unmatched)",
+  "python roomkit_tools.roomkit.vision.save_frame (unmatched)",
+]
+
 # ---------------------------------------------------------------------------
 # HIDDEN: the public items #[doc(hidden)] hides from the documentation, which
 # rustdoc shows on no page; each is listed with its decision. An item only

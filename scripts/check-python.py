@@ -342,6 +342,22 @@ def install_and_test(
             ],
         )
 
+    # Run the migrated SDK tests last so their test runner cannot mask
+    # an undeclared dependency in either of the installation checks.
+    run("uv", "pip", "install", "--python", str(python), "pytest>=8", "pytest-asyncio>=1", cwd=work)
+    run(
+        str(python),
+        "-I",
+        "-m",
+        "pytest",
+        "--asyncio-mode=auto",
+        "-o",
+        "asyncio_default_fixture_loop_scope=function",
+        "-q",
+        str(root / "tests/python/vision"),
+        cwd=work,
+    )
+
 
 def main() -> None:
     root = Path(__file__).resolve().parents[1]

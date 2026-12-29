@@ -625,6 +625,17 @@
     "ShowUi",
     "UpdateUi"
   ],
+  "roomkit_tools.roomkit.vision": [
+    "DescribeScreenTool",
+    "DescribeWebcamTool",
+    "ListWebcamsTool",
+    "ScreenInputTools",
+    "WebcamInfo",
+    "capture_screen_frame",
+    "capture_webcam_frame",
+    "list_webcams",
+    "save_frame"
+  ],
   "roomkit_tools.roomkit.watches": [
     "ManageWatches"
   ],

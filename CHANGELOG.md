@@ -4,6 +4,11 @@ User-visible changes by release.
 
 ## Unreleased
 
+- Python hosts can use [one-shot screen and webcam descriptions](guide/desktop.md#describing-an-image-in-python)
+  from `roomkit_tools.roomkit.vision`. The chat receives text. Visual clicks
+  account for the captured monitor's position and scale, and reject invalid
+  locations. Camera capture releases the device even when a read raises.
+
 - The gesture catalogue has a `draw` tool for freehand drawing, on macOS, Linux
   and Windows. One call holds up to 24 strokes, straight or curved, and gives one
   `Gesture::Draw` for each. The points of a stroke are one text, such as

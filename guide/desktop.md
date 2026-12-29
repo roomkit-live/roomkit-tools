@@ -88,6 +88,63 @@ desktop, a remote session for example: `supports(name)` says which tools it
 serves, and each action it does not implement reports
 `UnsupportedResourceError`.
 
+## Describing an image in Python
+
+Use `roomkit_tools.roomkit.vision` when the conversation should receive text
+and a separate vision provider should receive the pixels. The desktop
+`CameraCapture` and `ScreenCapture` adapters send image parts to the chat
+model. Choose one path per use case. These description adapters are available
+in Python. The Rust desktop tools keep their existing image results.
+
+From a checkout, install the packages for the devices you intend to use.
+
+```sh
+python -m pip install '.[roomkit]' 'roomkit[local-video,screen-capture]'
+```
+
+```python
+from roomkit_tools.roomkit.vision import (
+    DescribeScreenTool,
+    DescribeWebcamTool,
+    ListWebcamsTool,
+)
+
+
+def describe_tools(vision):
+    return [
+        DescribeScreenTool(vision, monitor=2),
+        DescribeWebcamTool(vision, device=0),
+        ListWebcamsTool(),
+    ]
+```
+
+Pass the list to `AIChannel(tools=...)`. The application chooses a RoomKit
+`VisionProvider` and closes it after the channel stops. Each question takes
+a new frame. Screen capture uses MSS monitor indices. Camera capture uses
+OpenCV device numbers and discards five initial frames by default.
+`ListWebcamsTool` opens devices briefly to read their resolutions. Prefer
+`CameraList` if listing names without opening any camera is important.
+
+`DescribeWebcamTool` saves nothing by default. Set `save_dir` in the host
+only if you intend to keep every capture. Each call gets a separate JPEG.
+The model can choose the device and query, never a path. For programmatic
+access, use `capture_webcam_frame`, `capture_screen_frame`, `list_webcams`
+and `save_frame` from the same module.
+
+### Optional keyboard and mouse control
+
+Install `roomkit[screen-input,screen-capture]` only on hosts that allow
+desktop input. A host can pass `ScreenInputTools(vision=vision, monitor=2)`
+to a RoomKit channel separately from the description tools. It exposes
+`type_text`, `press_key` and `scroll`, and adds `click_element` when given
+a vision provider. The click uses a visual description and the selected
+monitor's position in the desktop. PyAutoGUI must support the target
+display and session. Its corner failsafe stays under host control.
+
+Screen text can mislead a model. Limit the tools you offer, require approval
+for actions and verify the result of a click. For a window selected by the
+host and an inspected accessibility row, use `ComputerAct` instead.
+
 ## Rust
 
 The `roomkit-tools-desktop` crate has the same tools, `LocalDesktop` and the

@@ -1410,6 +1410,44 @@
   "roomkit_tools.reported_events": {
     "__call__": ["def", "name", "open_events", "*", "to_message=None"]
   },
+  "roomkit_tools.roomkit.vision.DescribeScreenTool": {
+    "__init__": ["def", "vision", "*", "monitor=1"],
+    "analyze": ["async def", "query"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
+  "roomkit_tools.roomkit.vision.DescribeWebcamTool": {
+    "__init__": ["def", "vision", "*", "device=0", "save_dir=None"],
+    "analyze": ["async def", "query", "*", "device=None"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
+  "roomkit_tools.roomkit.vision.ListWebcamsTool": {
+    "__init__": ["def", "*", "max_devices=10"],
+    "definition": ["property"],
+    "handler": ["async def", "name", "arguments"],
+    "list": ["def"]
+  },
+  "roomkit_tools.roomkit.vision.ScreenInputTools": {
+    "__init__": ["def", "*", "vision=None", "monitor=1"],
+    "definitions": ["property"],
+    "handler": ["async def", "name", "arguments"]
+  },
+  "roomkit_tools.roomkit.vision.WebcamInfo": {
+    "__init__": ["def", "device", "name", "width", "height"]
+  },
+  "roomkit_tools.roomkit.vision.capture_screen_frame": {
+    "__call__": ["def", "monitor=1"]
+  },
+  "roomkit_tools.roomkit.vision.capture_webcam_frame": {
+    "__call__": ["def", "device=0", "*", "warmup_frames=5"]
+  },
+  "roomkit_tools.roomkit.vision.list_webcams": {
+    "__call__": ["def", "*", "max_devices=10"]
+  },
+  "roomkit_tools.roomkit.vision.save_frame": {
+    "__call__": ["def", "frame", "path"]
+  },
   "roomkit_tools.roomkit_agents.AgentConfig": {
     "__init__": ["def", "provider_factory", "system_prompt", "tools_factory=<class 'list'>", "max_tool_rounds=12", "tool_timeout_seconds=30", "tool_loop_timeout_seconds=180"]
   },
