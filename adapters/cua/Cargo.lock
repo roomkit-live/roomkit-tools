@@ -2222,7 +2222,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-computer-use"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "base64 0.23.1",
  "block2 0.6.2",
@@ -2245,7 +2245,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-core"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "schemars",
  "serde",
@@ -2255,7 +2255,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-cua"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "cua-driver-core",
  "objc2-core-graphics",
@@ -2269,7 +2269,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-image"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "base64 0.23.1",
  "image",

@@ -115,12 +115,16 @@ through the camera and read the clipboard without filtering anything, so the
 person keeps passwords and other secrets off the screen and out of the
 clipboard before asking.
 
+For a chat that receives text, the [Python vision tools](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/desktop.md#describing-an-image-in-python)
+send the screen or webcam frame to a separate vision provider. A host can
+also opt into visual clicks on a selected monitor.
+
 ## Quick start
 
-With CPython 3.12 or newer, install the 0.8.0 release with its RoomKit integration:
+With CPython 3.12 or newer, install the 0.9.0 release with its RoomKit integration:
 
 ```sh
-python -m pip install 'roomkit-tools[roomkit]==0.8.0'
+python -m pip install 'roomkit-tools[roomkit]==0.9.0'
 ```
 
 Omit `[roomkit]` to use the tools without RoomKit: the base package has no
@@ -307,12 +311,12 @@ permissions:
 | Component | Validated |
 | --- | --- |
 | Python | CPython 3.12 and 3.14; the wheel targets the 3.12+ stable ABI |
-| 0.8.0 wheels | Linux x86_64 (glibc 2.34+), macOS arm64 and Windows x86_64 |
+| 0.9.0 wheels | Linux x86_64 (glibc 2.34+), macOS arm64 and Windows x86_64 |
 | Rust | 1.94 or later |
 | RoomKit Python | `roomkit>=0.123` |
 | Commands and processes | Linux, and Windows with Git for Windows. Other Unix systems run the same code without validation |
 
-Release 0.8.0 builds one `roomkit-tools` distribution with native wheels for
+Release 0.9.0 builds one `roomkit-tools` distribution with native wheels for
 Linux x86_64, macOS arm64 and Windows x86_64. Each build installs and exercises
 its wheel. See the [release checks](https://github.com/roomkit-live/roomkit-tools/blob/main/guide/releasing.md) for the platform-specific coverage.
 

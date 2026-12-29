@@ -2229,7 +2229,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-accounts"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "jiff 1.1.1",
  "roomkit-tools-core",
@@ -2242,7 +2242,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-agenda"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "block2",
  "jiff 1.1.1",
@@ -2259,7 +2259,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-agents"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "roomkit-tools-core",
  "schemars",
@@ -2270,7 +2270,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-automations"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "jiff 1.1.1",
  "roomkit-tools-core",
@@ -2283,7 +2283,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-checklist"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "roomkit-tools-core",
  "schemars",
@@ -2296,7 +2296,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-clock"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "jiff 1.1.1",
  "roomkit-tools-core",
@@ -2309,7 +2309,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-code"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "roomkit-tools-core",
  "schemars",
@@ -2326,7 +2326,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-coding-agent"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "roomkit",
  "roomkit-ai",
@@ -2343,7 +2343,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-computer-use"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "base64",
  "block2",
@@ -2366,7 +2366,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-core"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "schemars",
  "serde",
@@ -2376,7 +2376,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-desktop"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "base64",
  "block2",
@@ -2404,7 +2404,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-docs"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "roomkit-tools-core",
  "schemars",
@@ -2417,7 +2417,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-fs"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "fs_at",
  "futures-util",
@@ -2437,7 +2437,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-home"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "roomkit-tools-core",
  "schemars",
@@ -2449,7 +2449,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-http"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "reqwest",
  "roomkit-tools-core",
@@ -2461,7 +2461,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-image"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "base64",
  "image",
@@ -2475,7 +2475,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-maps"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "reqwest",
  "roomkit-tools-core",
@@ -2489,7 +2489,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-memory"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "roomkit-tools-core",
  "schemars",
@@ -2503,7 +2503,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-network"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "futures-util",
  "quick-xml",
@@ -2520,7 +2520,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-ocr"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "roomkit-tools-core",
  "roomkit-tools-image",
@@ -2533,7 +2533,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-pdf"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "roomkit-tools-core",
  "roomkit-tools-image",
@@ -2550,7 +2550,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-plans"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "roomkit-tools-core",
  "schemars",
@@ -2561,7 +2561,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-process"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "futures-core",
  "roomkit-tools-core",
@@ -2576,7 +2576,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-recipe"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "roomkit-tools-core",
  "schemars",
@@ -2588,7 +2588,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-roomkit"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "base64",
  "futures-core",
@@ -2635,7 +2635,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-schedule"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "futures-core",
  "jiff 1.1.1",
@@ -2647,7 +2647,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-search"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "reqwest",
  "roomkit-tools-core",
@@ -2662,7 +2662,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-secrets"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "roomkit-tools-core",
  "schemars",
@@ -2674,7 +2674,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-telephony"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "roomkit-tools-core",
  "schemars",
@@ -2685,7 +2685,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-ui"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "jiff 1.1.1",
  "roomkit-tools-core",
@@ -2698,7 +2698,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-watches"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "jiff 1.1.1",
  "reqwest",
@@ -2716,7 +2716,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-weather"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "jiff 1.1.1",
  "reqwest",
@@ -2731,7 +2731,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-web"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "htmlmark",
  "reqwest",
