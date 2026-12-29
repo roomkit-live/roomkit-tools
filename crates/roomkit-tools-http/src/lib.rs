@@ -178,14 +178,14 @@ pub async fn checked_client(
         .map_err(|e| io_error("create HTTP client", e))
 }
 
-/// TLS with the ring provider and the bundled Mozilla roots, so certificate
+/// TLS with the aws-lc-rs provider and the bundled Mozilla roots, so certificate
 /// trust is the same on every host, including one without a system store.
 fn tls_config() -> Result<rustls::ClientConfig, ToolError> {
     let roots = rustls::RootCertStore {
         roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
     };
     Ok(rustls::ClientConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
+        rustls::crypto::aws_lc_rs::default_provider(),
     ))
     .with_safe_default_protocol_versions()
     .map_err(|e| io_error("configure TLS", e))?
@@ -251,7 +251,7 @@ mod tests {
     use super::*;
 
     #[tokio::test]
-    async fn https_clients_build_with_the_bundled_roots_and_ring() {
+    async fn https_clients_build_with_the_bundled_roots_and_aws_lc() {
         let url = parse_url("https://127.0.0.1:8443/", 8192).unwrap();
         let policy = NetworkPolicy {
             allowed_origins: None,
@@ -262,7 +262,7 @@ mod tests {
         let config = tls_config().unwrap();
         assert_eq!(
             config.crypto_provider().cipher_suites,
-            rustls::crypto::ring::default_provider().cipher_suites
+            rustls::crypto::aws_lc_rs::default_provider().cipher_suites
         );
     }
 

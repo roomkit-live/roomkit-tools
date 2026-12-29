@@ -59,7 +59,7 @@ class ReadTests(unittest.IsolatedAsyncioTestCase):
         )
         # scripts/check-python.py checks every locked dependency; these span
         # the runtime, bridge, serialization, transport, parsing and codecs.
-        for package in ["tokio", "pyo3", "serde", "regex", "reqwest", "rustls", "ring"]:
+        for package in ["tokio", "pyo3", "serde", "regex", "reqwest", "rustls", "aws-lc-sys"]:
             with self.subTest(package=package):
                 self.assertRegex(notices, rf"\n--- {package}-[0-9][^/]*/")
         # Nested components carry their own notices, such as Unicode data.

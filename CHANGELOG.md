@@ -37,6 +37,13 @@ User-visible changes by release.
   desktop tools and the Secret Service store off from the bus. They use zbus
   6.9.0, which corrects RUSTSEC-2026-0724. The foreground adapter still uses
   zbus 5, which `atspi` needs.
+- HTTPS uses the aws-lc-rs provider of rustls instead of ring, which rustls
+  deprecated. Connections prefer a post-quantum key exchange, X25519MLKEM768,
+  when the server supports it. A Rust host that also links ring must name its
+  provider or call `install_default`: with both compiled in, rustls no longer
+  chooses one, and `ClientConfig::builder()` panics.
+- `RustoOcr` runs its models with RTen 0.28, which corrects wrong results of
+  quantized (INT8) models. The other models read the same text as before.
 
 ## 0.8.0
 

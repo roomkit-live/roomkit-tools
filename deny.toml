@@ -18,7 +18,10 @@ exceptions = [
     # Tree-sitter build metadata enables serde_json's ordered-map dependencies.
     { crate = "foldhash", allow = ["Zlib"] },
     # reqwest/rustls transport: cryptography and public certificate-root data.
-    { crate = "ring", allow = ["ISC"] },
+    { crate = "aws-lc-rs", allow = ["ISC"] },
+    # Its Jitter Entropy code is offered under BSD-3-Clause or GPL-2.0: Amazon
+    # distributes it under BSD-3-Clause.
+    { crate = "aws-lc-sys", allow = ["ISC", "BSD-3-Clause"] },
     { crate = "rustls-webpki", allow = ["ISC"] },
     { crate = "untrusted", allow = ["ISC"] },
     { crate = "subtle", allow = ["BSD-3-Clause"] },

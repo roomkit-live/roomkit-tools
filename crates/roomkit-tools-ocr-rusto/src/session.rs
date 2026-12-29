@@ -27,14 +27,17 @@ impl Session {
                 Tensor::from_data(input.shape(), input.iter().copied().collect::<Vec<f32>>()),
             ));
         }
-        let outputs = self.model.run(
-            owned
-                .iter()
-                .map(|(id, tensor)| (*id, tensor.view().into()))
-                .collect(),
-            self.model.output_ids(),
-            Some(RunOptions::default().with_thread_pool(Some(Arc::clone(&self.pool)))),
-        )?;
+        let outputs = self
+            .model
+            .run(
+                owned
+                    .iter()
+                    .map(|(id, tensor)| (*id, tensor.view().into()))
+                    .collect(),
+                self.model.output_ids(),
+                Some(RunOptions::default().with_thread_pool(Some(Arc::clone(&self.pool)))),
+            )
+            .map_err(|error| EngineError::OutputError(error.to_string()))?;
         self.model
             .output_ids()
             .iter()

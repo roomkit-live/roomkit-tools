@@ -27,8 +27,10 @@ roomkit-tools-ocr = { version = "0.8.0", path = "crates/roomkit-tools-ocr" }
 roomkit-tools-ocr-rusto = { version = "0.8.0", path = "crates/roomkit-tools-ocr-rusto" }
 roomkit-tools-ocr-llama = { version = "0.8.0", path = "crates/roomkit-tools-ocr-llama" }
 rusto-rs = { version = "0.3.2", default-features = false }
-rten = { version = "0.27", default-features = false, features = ["onnx_format", "rten_format"] }
-rten-tensor = "0.27"
+# RustO still builds against RTen 0.27, but runs the sessions the OCR crate gives
+# it, which are of this version.
+rten = { version = "0.28", default-features = false, features = ["onnx_format", "rten_format"] }
+rten-tensor = "0.28"
 ndarray = "0.16"
 rayon = "1"
 roomkit-tools-pdf = { version = "0.8.0", path = "crates/roomkit-tools-pdf" }
@@ -135,9 +137,10 @@ rustix = { version = "1", features = ["process"] }
 trash = "5.4"
 # Independent HTTP fetching and HTML conversion; never in core.
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "gzip"] }
-# TLS for reqwest: ring and the bundled Mozilla roots, the same on every host,
-# including containers without a system certificate store.
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+# TLS for reqwest: aws-lc-rs, for its post-quantum key exchange, and the bundled
+# Mozilla roots, the same on every host, including containers without a system
+# certificate store.
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 webpki-roots = "1"
 url = "2"
 # UPnP device descriptions in the network crate: a pull parser that resolves
