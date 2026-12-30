@@ -59,7 +59,7 @@ class Shell(_ToolAdapter[ShellTool]):
         if self._tool._outputs is not None:
             owner = _roomkit_owner("shell archive")
         else:
-            from roomkit.core.exceptions import ToolRefusedError
+            from roomkit import ToolRefusedError
 
             try:
                 owner = _roomkit_owner("shell")

@@ -59,7 +59,7 @@ class _ToolAdapter[T]:
     async def handler(self, name: str, arguments: dict[str, Any]) -> str:
         """Return the text for the model and hand the data to the call's
         structured content, preserving refusal, failure and cancellation."""
-        from roomkit.core.exceptions import UnservedToolCallError
+        from roomkit import UnservedToolCallError
 
         if name != self.definition["name"]:
             raise UnservedToolCallError(name)
@@ -72,7 +72,7 @@ class _ToolAdapter[T]:
 async def _mapped[T](call: Awaitable[T]) -> T:
     """Explicit refusals and resource failures as RoomKit's, with their public
     messages; I/O and other tool errors propagate for RoomKit to report."""
-    from roomkit.core.exceptions import ToolFailedError, ToolRefusedError
+    from roomkit import ToolFailedError, ToolRefusedError
 
     try:
         return await call
@@ -87,8 +87,8 @@ def _trusted_caller(tools: str) -> tuple[str, str]:
 
     Model arguments never select them. Outside a RoomKit tool call, refuse.
     """
-    from roomkit.core.exceptions import ToolRefusedError
-    from roomkit.tools.context import current_tool_call, current_tool_room_id
+    from roomkit import ToolRefusedError
+    from roomkit.tools import current_tool_call, current_tool_room_id
 
     room, call = current_tool_room_id(), current_tool_call()
     actor = call.channel_id if call is not None else None
@@ -104,7 +104,7 @@ def _structured(result: dict[str, Any]) -> str:
     ``{"data": ...}``, which the model never reads. Outside a RoomKit tool
     call nobody reads the data.
     """
-    from roomkit.tools.context import current_tool_call
+    from roomkit.tools import current_tool_call
 
     context = current_tool_call()
     if context is not None:

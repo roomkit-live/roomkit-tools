@@ -20,7 +20,7 @@ class ComputerInspectWindow(_ToolAdapter[ComputerInspectWindowTool]):
     _tool_type = ComputerInspectWindowTool
 
     async def handler(self, name: str, arguments: dict[str, Any]) -> str | list[Any]:
-        from roomkit.core.exceptions import UnservedToolCallError
+        from roomkit import UnservedToolCallError
 
         if name != "computer_inspect_window":
             raise UnservedToolCallError(name)
@@ -34,7 +34,7 @@ class ComputerAct(_ToolAdapter[ComputerActTool]):
     _tool_type = ComputerActTool
 
     async def handler(self, name: str, arguments: dict[str, Any]) -> str | list[Any]:
-        from roomkit.core.exceptions import UnservedToolCallError
+        from roomkit import UnservedToolCallError
 
         if name != "computer_act":
             raise UnservedToolCallError(name)

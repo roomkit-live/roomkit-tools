@@ -16,7 +16,7 @@ class _DocsAdapter[T](_ToolAdapter[T]):
         other tool errors propagate for RoomKit to report without host details.
         The model reads the text; the data is the call's structured content.
         """
-        from roomkit.core.exceptions import UnservedToolCallError
+        from roomkit import UnservedToolCallError
 
         if name != self._tool.name:
             raise UnservedToolCallError(name)

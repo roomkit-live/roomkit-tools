@@ -24,7 +24,7 @@ class ViewImage(_ToolAdapter[ViewImageTool]):
 
     async def handler(self, name: str, arguments: dict[str, Any]) -> list[Any]:
         """Return AITextPart metadata and an AIImagePart carrying real pixels."""
-        from roomkit.core.exceptions import UnservedToolCallError
+        from roomkit import UnservedToolCallError
         from roomkit.providers.ai import AIImagePart, AITextPart
 
         if name != "view_image":

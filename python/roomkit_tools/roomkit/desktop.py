@@ -45,7 +45,7 @@ class ScreenCapture(_ToolAdapter[ScreenCaptureTool]):
     _tool_type = ScreenCaptureTool
 
     async def handler(self, name: str, arguments: dict[str, Any]) -> str | list[Any]:
-        from roomkit.core.exceptions import UnservedToolCallError
+        from roomkit import UnservedToolCallError
 
         if name != "screen_capture":
             raise UnservedToolCallError(name)
@@ -64,7 +64,7 @@ class CameraCapture(_ToolAdapter[CameraCaptureTool]):
     _tool_type = CameraCaptureTool
 
     async def handler(self, name: str, arguments: dict[str, Any]) -> str | list[Any]:
-        from roomkit.core.exceptions import UnservedToolCallError
+        from roomkit import UnservedToolCallError
 
         if name != "camera_capture":
             raise UnservedToolCallError(name)

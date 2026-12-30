@@ -17,8 +17,8 @@ from ._adapter import _ToolAdapter, _trusted_caller
 
 class _PhoneAdapter[T](_ToolAdapter[T]):
     async def _call(self, arguments: dict[str, Any]) -> dict[str, Any]:
-        from roomkit.core.exceptions import ToolRefusedError
-        from roomkit.tools.context import current_tool_call
+        from roomkit import ToolRefusedError
+        from roomkit.tools import current_tool_call
 
         room, actor = _trusted_caller("telephony")
         call = current_tool_call()

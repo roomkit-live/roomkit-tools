@@ -27,7 +27,7 @@ class _AgentAdapter[T](_ToolAdapter[T]):
         A call outside a RoomKit tool call is refused. The model reads the
         text; the data is the call's structured content.
         """
-        from roomkit.core.exceptions import UnservedToolCallError
+        from roomkit import UnservedToolCallError
 
         if name != self._tool.name:
             raise UnservedToolCallError(name)
@@ -90,7 +90,7 @@ def ask_user_handler(timeout: float) -> HumanInputToolHandler:
     them, and settles the request with ``kit.answer_input``, or with
     ``kit.reject_input`` and the reason, which the model reads.
     """
-    from roomkit.providers.ai.base import AITool
+    from roomkit.providers.ai import AITool
     from roomkit.tools import HumanInputToolHandler
 
     definition = AskUserTool.definition()

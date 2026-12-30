@@ -58,7 +58,7 @@ async def _tell(kit: RoomKit, room_id: str, channel_id: str, notice: str) -> Non
     the notice wait for a turn of its own.
     """
     import roomkit
-    from roomkit.models.steering import InjectMessage
+    from roomkit.models import InjectMessage
 
     try:
         reached = await kit.steer(room_id, channel_id, InjectMessage(content=notice))

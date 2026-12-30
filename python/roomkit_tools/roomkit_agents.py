@@ -24,7 +24,7 @@ from .agents import AgentScope
 
 if TYPE_CHECKING:
     from roomkit import RoomKit
-    from roomkit.providers.ai.base import AIProvider
+    from roomkit.providers.ai import AIProvider
 
 
 @dataclass(frozen=True)
@@ -459,7 +459,7 @@ class RoomKitAgentBackend:
         )
 
     async def _send(self, session, record, message, receipt):
-        from roomkit.models.steering import InjectMessage
+        from roomkit.models import InjectMessage
 
         try:
             if session.current is not record or record.status != "running" or not session.available:
