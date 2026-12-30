@@ -4,6 +4,10 @@ User-visible changes by release.
 
 ## Unreleased
 
+- The Linux desktop tools and Secret Service store now lock zbus 6.10.0.
+  The foreground adapter uses 5.19.2 for compatibility with AT-SPI. Both
+  versions address [RUSTSEC-2026-0740](https://rustsec.org/advisories/RUSTSEC-2026-0740.html).
+
 ## 0.9.0
 
 - Python hosts can use [one-shot screen and webcam descriptions](guide/desktop.md#describing-an-image-in-python)
