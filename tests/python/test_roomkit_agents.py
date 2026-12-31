@@ -3,6 +3,7 @@
 import asyncio
 import json
 import unittest
+from types import ModuleType
 from unittest.mock import patch
 
 from roomkit import (
@@ -109,6 +110,12 @@ class RoomKitAgentTests(unittest.IsolatedAsyncioTestCase):
                 {"profile": profile, "task": "Inspect the source"}, scope=self.scope
             )
         )["data"]
+
+    def test_older_sdk_is_rejected_before_starting_a_worker(self):
+        with patch.dict("sys.modules", {"roomkit.tasks": ModuleType("roomkit.tasks")}):
+            with self.assertRaisesRegex(ImportError, "deliver_task_result"):
+                self.backend(profiles={"reader": self.config()})
+        self.assertEqual(self.workers, [])
 
     @bounded
     async def test_static_profiles_make_distinct_instances_and_relay_then_release(self):

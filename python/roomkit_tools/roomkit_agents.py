@@ -183,6 +183,11 @@ class RoomKitAgentBackend:
                 or not 0 < value <= maximum
             ):
                 raise InvalidInputError(f"{name} must be in (0, {maximum}] seconds")
+        # Check SDK support before admitting work. A late import failure in
+        # the completion callback would leave a task waiting for its receipt.
+        from roomkit.tasks import deliver_task_result
+
+        self._deliver_task_result = deliver_task_result
         self.kit, self.scope = kit, scope
         self.allowed_profiles = names
         self._resolver = resolver
@@ -369,8 +374,6 @@ class RoomKitAgentBackend:
             raise
 
     async def _complete(self, record, result):
-        from roomkit.tasks import deliver_task_result
-
         self._remember(record, result.task_id, result.child_room_id)
         record.status = str(result.status)
         raw = (result.output or result.error or "").encode()
@@ -390,7 +393,7 @@ class RoomKitAgentBackend:
                 f"task_id={record.task_id}, agent_id={record.session.agent_id}]\n"
                 f"Task: {record.task}"
             )
-            outcome = await deliver_task_result(
+            outcome = await self._deliver_task_result(
                 self.kit,
                 self.scope.room_id,
                 self.scope.caller_id,
