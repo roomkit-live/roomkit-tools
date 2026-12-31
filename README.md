@@ -314,7 +314,12 @@ permissions:
 | 0.9.0 wheels | Linux x86_64 (glibc 2.34+), macOS arm64 and Windows x86_64 |
 | Rust | 1.94 or later |
 | RoomKit Python | `roomkit>=0.123` |
+| Python vision and background delegation | The SDK revision below or a release with the same exports |
 | Commands and processes | Linux, and Windows with Git for Windows. Other Unix systems run the same code without validation |
+
+For vision and background delegation on the development branch, check the
+installed SDK with `python -c "from roomkit.tasks import deliver_task_result"`.
+Until a release includes these helpers, install the [tested SDK revision](https://github.com/roomkit-live/roomkit/commit/c8d40f003f5a856805651230c3bf3238727133fe).
 
 Release 0.9.0 builds one `roomkit-tools` distribution with native wheels for
 Linux x86_64, macOS arm64 and Windows x86_64. Each build installs and exercises

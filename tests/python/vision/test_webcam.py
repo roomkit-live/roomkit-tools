@@ -450,7 +450,7 @@ class TestSaveFrame:
             height=10,
         )
         with patch(
-            "roomkit.video.vision.encode.frame_to_jpeg",
+            "roomkit.video.vision.frame_to_jpeg",
             return_value=b"\xff\xd8fake-jpeg",
         ):
             result = save_frame(frame, str(dest) if as_str else dest)

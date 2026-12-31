@@ -51,7 +51,7 @@ def _locate_prompt(element: str, width: int, height: int) -> str:
     """The prompt that asks a vision model where *element* is on a screen of
     *width* by *height*: the element, a tool call's argument, quoted
     (RFC §6.4)."""
-    from roomkit._text import quoted
+    from roomkit.tools import quoted
 
     return _LOCATE_PROMPT.format(w=width, h=height, element=quoted(element, _ELEMENT_CHARS))
 
@@ -157,7 +157,7 @@ def _parse_json_response(text: str) -> dict[str, Any] | None:
         return result if isinstance(result, dict) else None
     except json.JSONDecodeError:
         pass
-    from roomkit.telemetry.redaction import redact
+    from roomkit.telemetry import redact
 
     match = re.search(r"\{.*\}", text, re.DOTALL)
     if match:
@@ -204,7 +204,7 @@ async def _locate(vision: VisionProvider, frame: Any, prompt: str) -> dict[str, 
     goes through the repairs of :func:`_parse_json_response`.
     """
     from roomkit import ResponseSchemaError
-    from roomkit.telemetry.redaction import log_content, redact
+    from roomkit.telemetry import log_content, redact
 
     if vision.supports_response_schema:
         try:
@@ -236,7 +236,7 @@ async def _find_element(
     Captures a screenshot, sends it to the vision provider with a
     locate prompt, parses coordinates, and applies DPI scaling.
     """
-    from roomkit.telemetry.redaction import log_content
+    from roomkit.telemetry import log_content
 
     scale = _get_scale_factor()
     capture = _capture(monitor)

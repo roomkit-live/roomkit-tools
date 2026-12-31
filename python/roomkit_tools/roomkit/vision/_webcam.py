@@ -144,7 +144,7 @@ def save_frame(frame: VideoFrame, path: str | Path) -> Path:
     Returns:
         The resolved :class:`Path` that was written.
     """
-    from roomkit.video.vision.encode import frame_to_jpeg
+    from roomkit.video.vision import frame_to_jpeg
 
     dest = Path(path).expanduser().resolve()
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -375,7 +375,7 @@ class DescribeWebcamTool:
     ) -> str:
         """Tool handler for describe_webcam."""
         from roomkit import UnservedToolCallError
-        from roomkit.telemetry.redaction import log_content
+        from roomkit.telemetry import log_content
 
         if name != TOOL_NAME:
             raise UnservedToolCallError(f"tool {name!r} is not served here")

@@ -256,7 +256,6 @@ class RoomKitAgentBackend:
 
     async def _launch(self, record: _Record) -> dict[str, Any]:
         from roomkit import AIChannel
-        from roomkit.tasks.handback import CALLER_HANDS_BACK
 
         session = record.session
         try:
@@ -293,7 +292,7 @@ class RoomKitAgentBackend:
                 session.agent_id,
                 f"[{session.profile}] {record.task}",
                 brief=record.task,
-                notify=CALLER_HANDS_BACK,
+                notify=False,
                 share_channels=[],
                 conversation=0,
                 on_complete=lambda result: self._complete(record, result),
@@ -370,7 +369,7 @@ class RoomKitAgentBackend:
             raise
 
     async def _complete(self, record, result):
-        from roomkit.tasks.handback import bounded, hand_back, result_text
+        from roomkit.tasks import deliver_task_result
 
         self._remember(record, result.task_id, result.child_room_id)
         record.status = str(result.status)
@@ -391,12 +390,12 @@ class RoomKitAgentBackend:
                 f"task_id={record.task_id}, agent_id={record.session.agent_id}]\n"
                 f"Task: {record.task}"
             )
-            outcome = await hand_back(
+            outcome = await deliver_task_result(
                 self.kit,
                 self.scope.room_id,
                 self.scope.caller_id,
-                result_text(header, bounded(result.output or result.error or "")),
-                0,
+                header=header,
+                output=result.output or result.error or "",
                 metadata={
                     "task_id": record.task_id,
                     "agent_id": record.session.agent_id,

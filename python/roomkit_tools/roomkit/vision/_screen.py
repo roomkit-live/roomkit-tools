@@ -168,7 +168,7 @@ class DescribeScreenTool:
     ) -> str:
         """Tool handler for describe_screen."""
         from roomkit import UnservedToolCallError
-        from roomkit.telemetry.redaction import log_content
+        from roomkit.telemetry import log_content
 
         if name != TOOL_NAME:
             raise UnservedToolCallError(f"tool {name!r} is not served here")

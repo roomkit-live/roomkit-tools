@@ -317,7 +317,7 @@ class ScreenInputTools:
 
     @staticmethod
     def _type_text(args: dict[str, Any]) -> str:
-        from roomkit.telemetry.redaction import redact
+        from roomkit.telemetry import redact
 
         text = str(args["text"])
         logger.debug("type_text(%s)", redact(text))
@@ -348,7 +348,7 @@ class ScreenInputTools:
         if self._vision is None:
             return "click_element unavailable: no vision provider."
 
-        from roomkit.telemetry.redaction import log_content
+        from roomkit.telemetry import log_content
 
         element = str(args["element"])
         button = args.get("button", "left")
