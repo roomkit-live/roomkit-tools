@@ -16,9 +16,10 @@ User-visible changes by release.
   `roomkit.tasks.deliver_task_result`. Install the SDK revision listed in
   the README before upgrading these adapters.
 
-- The Linux desktop tools and Secret Service store now lock zbus 6.10.0.
-  The foreground adapter uses 5.19.2 for compatibility with AT-SPI. Both
-  versions address [RUSTSEC-2026-0740](https://rustsec.org/advisories/RUSTSEC-2026-0740.html).
+- The Linux desktop tools and Secret Service store now lock zbus 6.12.0.
+  The foreground adapter uses 5.19.3 for compatibility with AT-SPI. Both
+  versions address [RUSTSEC-2026-0740](https://rustsec.org/advisories/RUSTSEC-2026-0740.html)
+  and [RUSTSEC-2026-0752](https://rustsec.org/advisories/RUSTSEC-2026-0752.html).
 
 ## 0.9.0
 
