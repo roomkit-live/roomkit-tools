@@ -60,6 +60,7 @@ impl FrameReader for Frames {
         let pixels = reader.next()?;
         Ok(Frame {
             keyboard_owner: Some(app),
+            display: None,
             pixels,
             // The portal exposes composited pixels, never window identities.
             // Keep the whole-display and local pixel checks.

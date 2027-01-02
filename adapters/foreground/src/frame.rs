@@ -41,6 +41,9 @@ pub struct Frame {
     /// The application that has the keyboard, which can be a system panel in
     /// front of the foreground application.
     pub keyboard_owner: Option<AppId>,
+    /// Which display this is, where the controlled one can change. Compare it
+    /// with [`crate::ForegroundBackend::display`]. None elsewhere.
+    pub display: Option<DisplayArea>,
     /// One pixel per logical point.
     pub pixels: RgbImage,
     /// Whether the lists below are complete.

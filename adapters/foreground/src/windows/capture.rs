@@ -1,11 +1,11 @@
-//! Primary-monitor screenshots and the visible windows above it.
+//! Screenshots of the controlled monitor and the visible windows on it.
 //!
 //! The host's own windows are excluded from capture while a request reads
 //! frames, as macOS excludes the host app. If Windows refuses, the frame falls
 //! back to a composited image, as on Linux, and lists the host's bounds instead.
 use super::{
     Shared,
-    display::{self, Monitor},
+    display::Monitor,
     focus::{self, Identities},
 };
 use crate::{AppId, Error, Frame, FrameReader, Result, Surfaces};
@@ -45,12 +45,13 @@ impl FrameReader for Capture {
     fn capture(&mut self, app: AppId) -> Result<Frame> {
         let desktop = self.desktop.clone();
         let failed = |cause| desktop.host.failed("video", cause, Error::Capture);
-        let monitor = display::primary().ok_or_else(|| failed("no primary monitor"))?;
+        let monitor = desktop.controlled().ok_or_else(|| failed("no monitor"))?;
         let listed = desktop_windows(&desktop.identities);
         let excluded = self.exclude(&listed);
         let pixels = grab(&monitor).ok_or_else(|| failed("screen copy failed"))?;
         let mut screen = Frame {
             keyboard_owner: desktop.identities.front(),
+            display: Some(monitor.area()),
             pixels,
             surfaces: Surfaces::Listed,
             windows: Vec::new(),

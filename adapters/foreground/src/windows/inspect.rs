@@ -5,7 +5,7 @@
 //! the next attempt for the same control takes it. An application that stays
 //! silent, or whose provider fails, leaves the control unanswered. Only the
 //! proposed control is inspected, never the whole tree.
-use super::{Shared, display};
+use super::{Shared, focus::class};
 use crate::{Host, Labels};
 use std::{
     cell::Cell,
@@ -18,7 +18,7 @@ use std::{
     time::{Duration, Instant},
 };
 use windows::Win32::{
-    Foundation::{HWND, POINT},
+    Foundation::POINT,
     System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx},
     UI::{
         Accessibility::{
@@ -30,7 +30,7 @@ use windows::Win32::{
             UIA_ProcessIdPropertyId, UIA_SplitButtonControlTypeId, UIA_WindowControlTypeId,
         },
         WindowsAndMessaging::{
-            GA_ROOT, GetAncestor, GetClassNameW, MSG, PM_NOREMOVE, PM_QS_SENDMESSAGE, PeekMessageW,
+            GA_ROOT, GetAncestor, MSG, PM_NOREMOVE, PM_QS_SENDMESSAGE, PeekMessageW,
             WindowFromPoint,
         },
     },
@@ -388,13 +388,6 @@ fn focused(reader: &Reader) -> Option<Labels> {
     })
 }
 
-fn class(window: HWND) -> String {
-    let mut buffer = [0u16; 64];
-    // SAFETY: the buffer length bounds the write.
-    let length = unsafe { GetClassNameW(window, &mut buffer) };
-    String::from_utf16_lossy(&buffer[..usize::try_from(length).unwrap_or(0)])
-}
-
 // A single enabled button on a taskbar, identified by its kind, label and
 // bounds. Pixels elsewhere on the screen do not change its identity.
 fn taskbar_button(reader: &Reader, point: POINT) -> Option<u64> {
@@ -430,11 +423,11 @@ fn taskbar_button(reader: &Reader, point: POINT) -> Option<u64> {
     None
 }
 
-fn physical(point: (u32, u32)) -> Option<POINT> {
-    Some(display::primary()?.to_physical(point))
-}
-
 impl Shared {
+    fn physical(&self, point: (u32, u32)) -> Option<POINT> {
+        Some(self.controlled()?.to_physical(point))
+    }
+
     fn ask(&self, query: Query) -> Option<Answer> {
         let questions = self.questions.get_or_init(|| Questions::start(&self.host));
         questions.as_ref()?.ask(query)
@@ -459,7 +452,7 @@ impl Shared {
     }
 
     pub(super) fn button_labels(&self, point: (u32, u32)) -> Labels {
-        match physical(point) {
+        match self.physical(point) {
             Some(point) => self.labels(Query::Point(point)),
             None => Labels::known(Vec::new()),
         }
@@ -475,7 +468,7 @@ impl Shared {
 
     /// A taskbar button, like a macOS menu bar item or a GNOME dock button.
     pub(super) fn taskbar_button(&self, point: (u32, u32)) -> Option<u64> {
-        match self.ask(Query::TaskbarButton(physical(point)?)) {
+        match self.ask(Query::TaskbarButton(self.physical(point)?)) {
             Some(Answer::Item(item)) => item,
             _ => {
                 self.host

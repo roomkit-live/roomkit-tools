@@ -175,6 +175,21 @@ pub trait ForegroundBackend: Debug + Send + Sync {
         None
     }
 
+    /// Control the display that shows the foreground window instead of the main
+    /// one, or stop doing so. False if this system cannot, and then nothing
+    /// changes.
+    ///
+    /// The model then receives the image of any display, so obtain consent for
+    /// all of them. The controlled display can change between a frame and a
+    /// gesture, and a [`Point`] means nothing on another one. Before each
+    /// gesture, and in its `still_target`, compare [`Frame::display`] with
+    /// [`Self::display`].
+    ///
+    /// [`Frame::display`]: crate::Frame::display
+    fn follow_foreground(&self, _follow: bool) -> bool {
+        false
+    }
+
     /// Start reading frames, on the calling thread. The host's own windows can
     /// be hidden from other captures until the reader is dropped.
     fn reader(&self) -> Box<dyn FrameReader>;

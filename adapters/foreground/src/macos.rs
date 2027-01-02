@@ -321,6 +321,7 @@ impl FrameReader for Reader {
         let list = |windows: Vec<_>| windows.into_iter().map(portable).collect();
         Ok(Frame {
             keyboard_owner: frame.keyboard_owner,
+            display: None,
             pixels: frame.pixels,
             surfaces: Surfaces::Listed,
             windows: list(frame.windows),

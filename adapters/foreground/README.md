@@ -48,7 +48,9 @@ sharing session, and on Windows the UI Automation thread.
   screen, the pointer and the keyboard. `Host::grant` names the private file that
   restores this grant at the next start.
 - **Windows:** make the process per-monitor DPI aware, as winit does. There is no
-  permission to request.
+  permission to request. The backend controls the primary monitor. After
+  `follow_foreground(true)` it controls the monitor of the foreground window, one
+  at a time. macOS and Linux return `false` and keep their only display.
 
 ## Host responsibilities
 
@@ -56,7 +58,10 @@ sharing session, and on Windows the UI Automation thread.
    display, whichever application is passed. When `Surfaces::Composited`, the
    host's own windows are in the image and no other window is listed.
 2. Decode gestures with the re-exported `gestures::catalog()`. Coordinates are
-   pixels of the last frame.
+   pixels of the last frame. After `follow_foreground(true)`, they only make sense
+   on the display of that frame: compare `Frame::display` with `display()` before
+   each gesture and in `still_target`, and drop the gesture if they differ.
+   Obtain consent for every display first.
 3. Read `labels_at` or `focused_labels` before a gesture. `answered: false` means
    that the application stayed silent: treat the control as unknown, not as
    harmless. `focused_labels` also sets `secure` for a field that hides what is

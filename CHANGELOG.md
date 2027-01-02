@@ -4,6 +4,13 @@ User-visible changes by release.
 
 ## Unreleased
 
+- On Windows, a host of the foreground adapter can control the monitor that shows
+  the foreground window, with `follow_foreground`, instead of the primary one
+  only. `Frame` has a new `display` field: a host compares it with `display()`
+  before a gesture, so that a point of one monitor is never used on another.
+  The pointer also crosses monitors of different sizes without stopping at the
+  gap between them.
+
 - Python vision tools now use the public RoomKit logging, quoting and JPEG
   helpers. Background agents return results through
   `roomkit.tasks.deliver_task_result`. Install the SDK revision listed in

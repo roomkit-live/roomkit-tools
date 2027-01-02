@@ -6,7 +6,14 @@
 //! different documents. Identities stay negative so they never collide with
 //! the host's real process ID.
 use super::Shared;
-use std::{collections::HashMap, path::PathBuf, sync::Mutex};
+use std::{
+    collections::HashMap,
+    path::PathBuf,
+    sync::{
+        Mutex,
+        atomic::{AtomicIsize, Ordering},
+    },
+};
 use windows::{
     Win32::{
         Foundation::{CloseHandle, HWND},
@@ -15,8 +22,9 @@ use windows::{
             QueryFullProcessImageNameW,
         },
         UI::WindowsAndMessaging::{
-            FindWindowExW, GA_ROOTOWNER, GetAncestor, GetForegroundWindow, GetShellWindow,
-            GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, SetForegroundWindow,
+            FindWindowExW, GA_ROOTOWNER, GetAncestor, GetClassNameW, GetForegroundWindow,
+            GetShellWindow, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible,
+            SetForegroundWindow,
         },
     },
     core::{PWSTR, w},
@@ -24,9 +32,16 @@ use windows::{
 
 /// Identities seen recently, to find the window again for restoration.
 #[derive(Default)]
-pub(super) struct Identities(Mutex<HashMap<i32, isize>>);
+pub(super) struct Identities {
+    known: Mutex<HashMap<i32, isize>>,
+    /// The last external window with the keyboard. A dialog counts for itself:
+    /// it can be on another monitor than the window that owns it.
+    front: AtomicIsize,
+}
 
 const REMEMBERED: usize = 1024;
+// The empty desktop, with or without a slideshow behind its icons.
+const DESKTOPS: [&str; 2] = ["Progman", "WorkerW"];
 
 pub(super) fn identity_of(handle: isize) -> i32 {
     (handle as usize as u32 | 0x8000_0000) as i32
@@ -37,7 +52,7 @@ impl Identities {
     pub(super) fn of(&self, window: HWND) -> i32 {
         let root = root_owner(window);
         let identity = identity_of(root.0 as isize);
-        if let Ok(mut known) = self.0.lock() {
+        if let Ok(mut known) = self.known.lock() {
             if known.len() >= REMEMBERED && !known.contains_key(&identity) {
                 known.clear();
             }
@@ -47,14 +62,26 @@ impl Identities {
     }
 
     fn window(&self, identity: i32) -> Option<HWND> {
-        let handle = *self.0.lock().ok()?.get(&identity)?;
+        let handle = *self.known.lock().ok()?.get(&identity)?;
         Some(HWND(handle as *mut _))
     }
 
     /// The external window with the keyboard. None while the host has it.
     pub(super) fn front(&self) -> Option<i32> {
-        let root = root_owner(foreground()?);
-        (!own(root)).then(|| self.of(root))
+        let window = foreground()?;
+        let root = root_owner(window);
+        (!own(root)).then(|| {
+            self.front.store(window.0 as isize, Ordering::Relaxed);
+            self.of(root)
+        })
+    }
+
+    /// The external window with the keyboard, or the last one that had it while
+    /// the host has it. None if it is gone, or if it is the empty desktop.
+    pub(super) fn last_front(&self) -> Option<HWND> {
+        self.front();
+        let window = HWND(self.front.load(Ordering::Relaxed) as *mut _);
+        (usable(window) && !DESKTOPS.contains(&class(window).as_str())).then_some(window)
     }
 
     /// The name of the executable that owns the window, without its extension.
@@ -103,6 +130,13 @@ fn executable(process: u32) -> Option<PathBuf> {
     }
     let path = path.get(..length as usize)?;
     Some(String::from_utf16_lossy(path).into())
+}
+
+pub(super) fn class(window: HWND) -> String {
+    let mut buffer = [0u16; 64];
+    // SAFETY: the buffer length bounds the write.
+    let length = unsafe { GetClassNameW(window, &mut buffer) };
+    String::from_utf16_lossy(&buffer[..usize::try_from(length).unwrap_or(0)])
 }
 
 pub(super) fn own(window: HWND) -> bool {
@@ -171,5 +205,15 @@ mod tests {
             assert!(identity_of(handle) < 0);
         }
         assert_ne!(identity_of(0x0001_0042), identity_of(0x0001_0044));
+    }
+
+    #[test]
+    fn the_empty_desktop_is_not_a_window_to_follow() {
+        // SAFETY: no arguments. Null in a session without a shell.
+        let shell = unsafe { GetShellWindow() };
+        if !shell.is_invalid() {
+            assert!(DESKTOPS.contains(&class(shell).as_str()));
+        }
+        assert!(!usable(HWND::default()));
     }
 }

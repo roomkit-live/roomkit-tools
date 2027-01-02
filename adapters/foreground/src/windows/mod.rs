@@ -1,7 +1,8 @@
 //! Windows, through Win32 and UI Automation.
 //!
-//! The backend controls the primary monitor. Screenshots use its logical
-//! pixels, like macOS points, and exclude the host's own windows. Window
+//! The backend controls one monitor at a time: the primary one, or the one that
+//! shows the foreground window if the host asks for it. Screenshots use its
+//! logical pixels, like macOS points, and exclude the host's own windows. Window
 //! bounds, the pointer and input use physical pixels and are converted at this
 //! boundary. Windows asks for no permission, so consent stays with the host.
 mod capture;
@@ -18,19 +19,41 @@ use focus::Identities;
 use inspect::Questions;
 use std::{
     fmt,
-    sync::{Arc, OnceLock},
+    sync::{
+        Arc, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_TAB;
 
-/// The primary monitor. Clones share the known windows and one UI Automation
-/// thread, which starts at the first question.
+/// The primary monitor, or the one of the foreground window. Clones share this
+/// choice, the known windows and one UI Automation thread, which starts at the
+/// first question.
 #[derive(Clone)]
 pub struct Win32Foreground(Arc<Shared>);
 
 struct Shared {
     host: Host,
     identities: Identities,
+    /// Control the monitor of the foreground window.
+    follows: AtomicBool,
     questions: OnceLock<Option<Questions>>,
+}
+
+impl Shared {
+    fn new(host: Host) -> Self {
+        Self {
+            host,
+            identities: Identities::default(),
+            follows: AtomicBool::new(false),
+            questions: OnceLock::new(),
+        }
+    }
+
+    #[cfg(test)]
+    fn test() -> Self {
+        Self::new(Host::test())
+    }
 }
 
 impl Win32Foreground {
@@ -39,11 +62,7 @@ impl Win32Foreground {
     /// # Errors
     /// None on this system.
     pub fn new(host: Host) -> std::io::Result<Self> {
-        Ok(Self(Arc::new(Shared {
-            host,
-            identities: Identities::default(),
-            questions: OnceLock::new(),
-        })))
+        Ok(Self(Arc::new(Shared::new(host))))
     }
 }
 
@@ -96,7 +115,12 @@ impl ForegroundBackend for Win32Foreground {
     }
 
     fn display(&self) -> Option<DisplayArea> {
-        display::area()
+        Some(self.0.controlled()?.area())
+    }
+
+    fn follow_foreground(&self, follow: bool) -> bool {
+        self.0.follows.store(follow, Ordering::Relaxed);
+        true
     }
 
     fn reader(&self) -> Box<dyn FrameReader> {

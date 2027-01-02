@@ -108,7 +108,8 @@ impl Shared {
     }
 
     fn monitor(&self) -> Result<Monitor> {
-        display::primary().ok_or_else(|| self.host.failed("input", "no primary monitor", FAILED))
+        self.controlled()
+            .ok_or_else(|| self.host.failed("input", "no monitor", FAILED))
     }
 
     fn send_inputs(&self, inputs: &[INPUT]) -> Result<()> {
@@ -347,7 +348,8 @@ impl Travel for Glide {
         let desktop = &self.desktop;
         let monitor = desktop.monitor()?;
         let end = monitor.to_physical(self.to);
-        // The target moves on the desktop if the display settings change.
+        // The target moves on the desktop if the display settings or the
+        // controlled monitor change.
         let Some(route) = self.route.as_mut().filter(|route| route.end == end) else {
             let start = desktop.pointer()?;
             self.route = Some(Route {
@@ -364,10 +366,10 @@ impl Travel for Glide {
         let progress = (route.began.elapsed().as_secs_f64() / TRAVEL.as_secs_f64()).min(1.);
         let eased = 1. - (1. - progress).powi(3);
         let along = |a: i32, b: i32| a + (f64::from(b - a) * eased).round() as i32;
-        let next = POINT {
+        let next = display::reachable(POINT {
             x: along(route.start.x, route.end.x),
             y: along(route.start.y, route.end.y),
-        };
+        });
         desktop.place(next)?;
         route.last = next;
         Ok(progress >= 1.)
@@ -487,8 +489,13 @@ impl Shared {
         if matches!(gesture, Gesture::Observe) {
             return Ok(None);
         }
-        let check = || still_target().then_some(()).ok_or(Error::Refused);
         let monitor = self.monitor()?;
+        // The point only makes sense on the monitor that the host checked.
+        let check = || {
+            (still_target() && self.controlled() == Some(monitor))
+                .then_some(())
+                .ok_or(Error::Refused)
+        };
         check()?;
         gesture.validate(monitor.size).map_err(|_| FAILED)?;
         let target = gesture.point().map(|point| monitor.to_physical(point));
